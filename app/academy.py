@@ -285,9 +285,14 @@ def route(path,d):
     prompt=tutor.prompt(action,c,l,d)
     if state.get('mode')=='plan':
         if action=='live': raise Problem('CONFIG')
-        content,record=plan.complete(prompt)
-        bill(c['id'],record)
-        return tutor.validate(action,content,d,l)
+        for attempt in range(2):
+            content,record=plan.complete(prompt)
+            bill(c['id'],record)
+            try:
+                return tutor.validate(action,content,d,l)
+            except tutor.LessonFormat as error:
+                if action!='plan' or attempt or current()[0]!=d['rev']: raise
+                prompt+='\nRegenerate the complete lesson JSON. Fix this validation error (zero-based indices): '+error.detail
     if state.get('mode')!='api': raise Problem('CONFIG')
     if action=='live':
         return {'sdp':ai.rtc(ai.key(get('keys',{}),'OpenAI'),get('liveModel',ai.VOICE),prompt,d['sdp']),'instructions':prompt}
@@ -350,6 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,recognize(self.rfile.read(size)))
             d=json.loads(self.rfile.read(size))
             self.send(200,route(self.path[5:],d))
+        except tutor.LessonFormat as e: self.send(400,{'error':'FORMAT','detail':e.detail})
         except Problem as e: self.send(400,{'error':str(e)})
         except Exception as e:
             if '--open' not in sys.argv:

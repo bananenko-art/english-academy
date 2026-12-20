@@ -1,4 +1,5 @@
 import re, json
+from contextlib import contextmanager
 from providers import Problem
 
 def strictness(c):
@@ -108,6 +109,7 @@ Keep one warm-up. For tasks 3, 4, 5 and 6, put a second DIFFERENT activity insid
 "followup":{"ask":"...","ru":"...","hint":"...","audio":"..."}. Use the same fields and language rules as the first.
 Listening must have a second different 50-80 word passage and question. The second role play adds a complication,
 writing requires replying to a different message and the final task tests transfer in a new situation.
+For task 6 and its followup set "hint" to "". For tasks 1-5 and their followups provide non-empty hints.
 Three useful phrases per lesson.
 Every fourth regular lesson must test the previous goals in unfamiliar situations."""
 OUTLINE='''{"title":"short target-language title","grammar":"one named grammar target","lexis":"concrete lexical field in Russian","lexisEN":"same topic in English","goal":"can-do outcome in Russian","goalEN":"same in English"}'''
@@ -117,7 +119,8 @@ Each is {"kind":"choice","prompt":"sentence with ___","options":["a","b","c"],"a
 1 choice: choose the correct grammar form from two to four distinct options, exactly one correct, answers[0] identical to it.
 2 gap: grammar gap with exactly one ___ and a base word cue when needed. Answer is only the missing form.
 3 lex: a collocation in a complete sentence with ___ for a word from the lesson vocabulary, answer is the missing word.
-4 order: scramble ALL the words of one sentence, separated by " / ". Answer is the natural sentence.
+4 order: scramble 2-28 meaningful words or chunks separated by " / ". Choose a longer sentence if needed.
+Keep attached particles and endings with their word. Answer is the natural sentence.
 5 translate: prompt in Russian, answers in the target language, include natural alternative translations.
 Use options only for choice. Use concise unambiguous sentences, not labels or instructions as prompts.
 All ten items, examples, activities, listening scripts, role play and homework must practise the assigned grammar
@@ -288,8 +291,31 @@ def trainer_topic(r):
     if len({w['term'].casefold() for w in words})!=4: raise Problem('FORMAT')
     return dict(title=clean(r['title'],100),goal=clean(r['goal'],350),tasks=tasks,words=words)
 
-def task(x,listening):
-    return {**fields(x,'ask ru hint'),'audio':clean(x.get('audio',''),3500,not listening) if listening else ''}
+class LessonFormat(Problem):
+    def __init__(self,detail):
+        super().__init__('FORMAT')
+        self.detail=detail
+
+@contextmanager
+def lesson_field(path):
+    try:
+        yield
+    except LessonFormat as e:
+        raise LessonFormat(path+'.'+e.detail) from e
+    except KeyError as e:
+        raise LessonFormat(path+'.'+str(e.args[0])+': missing') from e
+    except (TypeError,ValueError,IndexError,AttributeError,Problem) as e:
+        if isinstance(e,Problem) and str(e)!='FORMAT': raise
+        raise LessonFormat(path+': invalid value') from e
+
+def task(x,listening,final=False):
+    result={}
+    for name in ('ask','ru','hint'):
+        with lesson_field(name):
+            result[name]=clean(x.get(name,''),optional=final and name=='hint')
+    with lesson_field('audio'):
+        result['audio']=clean(x.get('audio','')) if listening else ''
+    return result
 
 def outline_row(x):
     return dict(title=clean(x['title'],120),**fields(x,'grammar lexis lexisEN goal goalEN'))
@@ -297,37 +323,57 @@ def outline_row(x):
 def exercises(items,kinds=BOOK_KINDS):
     if not isinstance(items,list) or len(items)!=len(kinds):raise Problem('FORMAT')
     result=[]
-    for kind,x in zip(kinds,items):
-        if x['kind']!=kind or not isinstance(x['answers'],list) or not 1<=len(x['answers'])<=10:raise Problem('FORMAT')
-        prompt=clean(x['prompt'],600)
-        if kind in ('choice','gap','lex'):
-            prompt=re.sub(r'_{2,}','___',prompt)
-            if prompt.count('___')!=1:raise Problem('FORMAT')
-        if kind=='order':
-            tokens=[s.strip() for s in prompt.split('/')]
-            if not 2<=len(tokens)<=28 or not all(tokens):raise Problem('FORMAT')
-            prompt=' / '.join(tokens)
-        q=dict(kind=kind,prompt=prompt,answers=[clean(a,500) for a in x['answers']])
-        if kind=='choice':
-            if not isinstance(x['options'],list) or not 2<=len(x['options'])<=4:raise Problem('FORMAT')
-            q['options']=[clean(a,100) for a in x['options']]
-            if len(set(q['options']))!=len(q['options']) or q['answers'][0] not in q['options']:raise Problem('FORMAT')
-            q['answers']=q['answers'][:1]
-        if any(old['prompt'].casefold()==prompt.casefold() for old in result):raise Problem('FORMAT')
-        result.append(q)
+    for i,(kind,x) in enumerate(zip(kinds,items)):
+        with lesson_field(f'exercises[{i}] ({kind})'):
+            if x['kind']!=kind or not isinstance(x['answers'],list) or not 1<=len(x['answers'])<=10:raise Problem('FORMAT')
+            prompt=clean(x['prompt'],600)
+            if kind in ('choice','gap','lex'):
+                prompt=re.sub(r'_{2,}','___',prompt)
+                if prompt.count('___')!=1:raise Problem('FORMAT')
+            if kind=='order':
+                tokens=[s.strip() for s in prompt.split('/')]
+                if not 2<=len(tokens)<=28 or not all(tokens):raise LessonFormat('prompt: expected 2-28 chunks separated by /')
+                prompt=' / '.join(tokens)
+            q=dict(kind=kind,prompt=prompt,answers=[clean(a,500) for a in x['answers']])
+            if kind=='choice':
+                if not isinstance(x['options'],list) or not 2<=len(x['options'])<=4:raise Problem('FORMAT')
+                q['options']=[clean(a,100) for a in x['options']]
+                if len(set(q['options']))!=len(q['options']) or q['answers'][0] not in q['options']:raise Problem('FORMAT')
+                q['answers']=q['answers'][:1]
+            if any(old['prompt'].casefold()==prompt.casefold() for old in result):raise Problem('FORMAT')
+            result.append(q)
     return result
 
 def lesson_tasks(items):
     result=[]
     for i,x in enumerate(items):
-        first=task(x,i==2)
+        with lesson_field(f'tasks[{i}]'):
+            first=task(x,i==2,i==5)
         if i>=2:
-            follow=task(x['followup'],i==2)
+            with lesson_field(f'tasks[{i}].followup'):
+                follow=task(x.get('followup'),i==2,i==5)
             if first['ask'].casefold()==follow['ask'].casefold() or i==2 and first['audio']==follow['audio']:
-                raise Problem('FORMAT')
+                raise LessonFormat(f'tasks[{i}].followup: repeated question or audio')
             first['followup']=follow
         result.append(first)
     return result
+
+def validate_lesson(a,d):
+    with lesson_field('tasks'):
+        if not isinstance(a['tasks'],list) or len(a['tasks'])!=6: raise Problem('FORMAT')
+    with lesson_field('words'):
+        if not isinstance(a['words'],list) or not 1<=len(a['words'])<=8: raise Problem('FORMAT')
+        words=[fields(w,'term meaning example') for w in a['words']]
+    with lesson_field('plan'):
+        row=outline_row(d.get('outline') or {**a,**a['plan']})
+        plan={k:row.pop(k) for k in ('grammar','lexis','lexisEN')}
+        plan.update(fields(a['plan'],'rule ruleEN example'))
+    with lesson_field('homework'):
+        homework=clean(a['homework'])
+    if not isinstance(a.get('exercises'),list) or len(a['exercises'])!=10:
+        raise LessonFormat('exercises: expected 10 items')
+    return {**row,'plan':plan,'exercises':exercises(a['exercises']),'homework':homework,
+            'tasks':lesson_tasks(a['tasks']),'words':words}
 
 def validate(action,content,d,l):
     try:
@@ -356,18 +402,10 @@ def validate(action,content,d,l):
             if len(r['lessons'])!=d['count']:raise Problem('FORMAT')
             return [outline_row(a) for a in r['lessons']]
         if action=='plan':
-            if len(r['lessons'])!=d['count']: raise Problem('FORMAT')
-            result=[]
-            for a in r['lessons']:
-                if len(a['tasks'])!=6 or not 1<=len(a['words'])<=8: raise Problem('FORMAT')
-                row=outline_row(d.get('outline') or {**a,**a['plan']})
-                plan={k:row.pop(k) for k in ('grammar','lexis','lexisEN')}
-                plan.update(fields(a['plan'],'rule ruleEN example'))
-                result.append({**row,'plan':plan,'exercises':exercises(a['exercises']),'homework':clean(a['homework']),
-                    'tasks':lesson_tasks(a['tasks']),
-                    'words':[fields(w,'term meaning example') for w in a['words']]})
-            return result
-        if action=='adapt': return task(r,l['index']==2)
+            with lesson_field('lessons'):
+                if not isinstance(r['lessons'],list) or len(r['lessons'])!=d['count']: raise Problem('FORMAT')
+                return [validate_lesson(a,d) for a in r['lessons']]
+        if action=='adapt': return task(r,l['index']==2,l['index']==5)
         if action in ('grade','live_review'):
             res=fields(r,'summary')
             res['success']=r['success']
@@ -384,5 +422,7 @@ def validate(action,content,d,l):
             if r.get('word'): res['word']=fields(r['word'],'term meaning example')
             return res
         return fields(r,'text')
-    except (TypeError,ValueError,KeyError,IndexError): raise Problem('FORMAT')
+    except (TypeError,ValueError,KeyError,IndexError):
+        if action=='plan': raise LessonFormat('JSON: invalid or incomplete document')
+        raise Problem('FORMAT')
 

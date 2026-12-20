@@ -101,7 +101,7 @@ async function api(path,data={},options={}){
  const r=await fetch('/api/'+path,{method:'POST',headers:{'X-Academy':$('meta[name=token]').content,'Content-Type':'application/json'},body:JSON.stringify(data),...options})
  if(r.status===403)throw Error('STALE')
  const obj=await r.json()
- if(!r.ok)throw Error(obj.error)
+ if(!r.ok)throw Object.assign(Error(obj.error),{detail:obj.detail})
  return obj
 }
 function save(){
@@ -127,7 +127,8 @@ async function ask(action,data={}){
  const epoch=uiEpoch,controller=new AbortController()
  requestController=controller
  const waiting=t('Преподаватель думает…','Thinking…')
- if(dialog.open) {$('#modalMsg').textContent=waiting;dialog.querySelectorAll('button[type=submit]').forEach(x=>x.disabled=true)}
+ const building=dialog.open&&$('#building')
+ if(dialog.open&&!building) {$('#modalMsg').textContent=waiting;dialog.querySelectorAll('button[type=submit]').forEach(x=>x.disabled=true)}
  if($('#wait'))$('#wait').textContent=waiting
  try{
    await save()
@@ -138,7 +139,7 @@ async function ask(action,data={}){
    if(requestController===controller){
     busy=false;requestController=null
     if($('#wait'))$('#wait').textContent=''
-    if(dialog.open){$('#modalMsg').textContent='';dialog.querySelectorAll('button[type=submit]').forEach(x=>x.disabled=false)}
+    if(dialog.open&&!building){$('#modalMsg').textContent='';dialog.querySelectorAll('button[type=submit]').forEach(x=>x.disabled=false)}
    }
  }
 }
@@ -1003,29 +1004,70 @@ function generate(custom){
  if(webMode())return webPlan(custom)
  const title=custom?t('Урок на свою тему','Custom lesson'):t('Составить программу','Build a course')
  if(!cfg())return connectPrompt()
- let outline=null,topic='',generated=[]
+ const course=C,count=custom?1:4,number=regular().length+1
+ const key=JSON.stringify([C.language,C.baseLanguage,C.level,C.goals,C.prompt,number,regular().at(-1)?.id])
+ let draft=!custom&&C.courseDraft?.key===key?C.courseDraft:null
+ const create=t('Создать','Generate'),resume=t('Продолжить','Continue')
+ const ready=()=>t('Готово уроков: ','Lessons ready: ')+draft.generated.length+' / '+count
  modal(title,`<p>${custom?t('Дополнительное занятие сохранится отдельно от основной программы.','This lesson will be added as extra practice.'):t('ИИ составит план грамматики и лексики для четырёх уроков.','AI will plan the grammar and vocabulary for four lessons.')}</p>
- ${box('topic',custom?t('О чём поговорим?','What shall we discuss?'):t('Цели программы','Course goals'),custom?'':C.goals,800)}
- <div id="building" class="small green" role="status"></div>
- <small>${h(tutorName())} · ${h(C.language)} · ${C.level} · ${planMode()?t('По подписке ChatGPT','ChatGPT plan'):t('Платный запрос API','Billable API request')}</small>`,t('Создать','Generate'),async d=>{
- const count=custom?1:4,number=regular().length+1,progress=$('#building')
- if(!outline||topic!==d.topic){
-  progress.textContent=t('Подбираю темы грамматики и лексики…','Planning grammar and vocabulary…')
-  outline=await ask('outline',{count,number,topic:d.topic})
-  generated=[];topic=d.topic
- }
- while(generated.length<count){
-  const i=generated.length,row=outline[i]
-  progress.textContent=t('Готовлю урок ','Creating lesson ')+(i+1)+' / '+count+' · '+row.grammar+' · '+t(row.lexis,row.lexisEN)
-  const [data]=await ask('plan',{count:1,number:number+i,topic,outline:row})
-  if(data.exercises?.length!==10||!data.tasks?.slice(2).every(task=>task.followup))throw Error('FORMAT')
-  generated.push(data)
- }
- const lessons=generated.map(x=>lesson(x,custom?'extra':'course'))
- C.lessons.push(...lessons)
- await save();close()
- if(custom)await start(lessons[0]);else go('course')
+ ${box('topic',custom?t('О чём поговорим?','What shall we discuss?'):t('Цели программы','Course goals'),draft?.topic??(custom?'':C.goals),800)}
+ <div id="building" class="small green" role="status">${draft?ready():''}</div>
+ <small>${h(tutorName())} · ${h(C.language)} · ${C.level} · ${planMode()?t('По подписке ChatGPT','ChatGPT plan'):t('Платный запрос API','Billable API request')}</small>`,draft?resume:create,async ({topic})=>{
+  if(submit.disabled)return
+  const epoch=uiEpoch
+  const active=()=>epoch===uiEpoch&&dialog.open&&progress.isConnected
+  submit.disabled=field.readOnly=true
+  error.textContent=''
+  let stage=''
+  try{
+   if(!draft||draft.topic!==topic){
+    stage=t('план программы','course outline')
+    progress.textContent=t('Подбираю темы грамматики и лексики…','Planning grammar and vocabulary…')
+    const outline=await ask('outline',{count,number,topic})
+    draft={key,topic,outline,generated:[]}
+    if(!custom)course.courseDraft=draft
+   }
+   // ask() saves the current draft before requesting each next lesson.
+   while(draft.generated.length<count){
+    const i=draft.generated.length,row=draft.outline[i]
+    stage=t('урок ','lesson ')+(i+1)+t(' из ',' of ')+count
+    progress.textContent=t('Готовлю ','Creating ')+stage+' · '+row.grammar+' · '+t(row.lexis,row.lexisEN)
+    const [data]=await ask('plan',{count:1,number:number+i,topic,outline:row})
+    if(data.exercises?.length!==10||data.tasks?.length!==6||!data.tasks.slice(2).every(task=>task.followup))throw Error('FORMAT')
+    draft.generated.push(data)
+   }
+   stage=''
+   progress.textContent=t('Сохраняю…','Saving…')
+   const lessons=draft.generated.map(x=>lesson(x,custom?'extra':'course'))
+   course.lessons.push(...lessons)
+   if(!custom)delete course.courseDraft
+   try{await save()}catch(err){
+    course.lessons=course.lessons.filter(x=>!lessons.includes(x))
+    if(!custom)course.courseDraft=draft
+    throw err
+   }
+  }catch(err){
+   if(!active())return
+   progress.textContent=draft?.topic===topic?ready():''
+   submit.textContent=t('Повторить','Retry')
+   if(stage&&err.message==='FORMAT'){
+    error.textContent=t('Не удалось подготовить ','Could not prepare ')+stage+t('. Повторите попытку.','. Please retry.')+(err.detail?' ('+err.detail+')':'')
+    return
+   }else throw err
+  }finally{
+   submit.disabled=field.readOnly=false
+  }
+  if(!active())return
+  close()
+  if(custom)await start(course.lessons.at(-1));else await go('course')
  })
+ const progress=$('#building'),error=$('#modalMsg'),field=dialog.querySelector('textarea'),submit=dialog.querySelector('[type=submit]')
+ field.oninput=()=>{
+  const same=draft?.topic===field.value
+  error.textContent=''
+  progress.textContent=same?ready():''
+  submit.textContent=same?resume:create
+ }
 }
 function connectPrompt(){
  if(planMode())return planSettings()

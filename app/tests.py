@@ -252,6 +252,31 @@ class AcademyTest(unittest.TestCase):
             self.assertFalse(req.call_args.kwargs['body']['store'])
             account.disconnect()
             self.assertFalse(account.status()['connected'])
+    def test_korean_lesson_retry(self):
+        self.c.update(language='Korean',level='A1',locale='ko-KR',lessons=[])
+        self.state.update(mode='plan')
+        academy.route('save',dict(state=self.state,rev=0))
+        row=dict(title='안녕하세요',grammar='이에요/예요',lexis='Знакомство',
+                 lexisEN='Greetings',goal='Представиться',goalEN='Introduce yourself')
+        request=dict(action='plan',count=1,number=1,outline=row,topic='Поездка в Корею',
+                     rev=1,cid=self.c['id'],request=str(uuid4()))
+        final=self.l['tasks'][5]
+        final.pop('hint')
+        final['followup']['hint']=''
+        good=json.dumps(dict(lessons=[self.l]))
+        self.l['tasks'][2]['followup']['hint']=''
+        bad=json.dumps(dict(lessons=[self.l]))
+        record=dict(provider='ChatGPT',model='test',inp=1,out=2)
+        with patch.object(academy.plan,'complete',side_effect=[(bad,record),(good,record)]) as ask:
+            lesson=academy.route('ask',request)[0]
+            self.assertEqual(lesson['tasks'][5]['hint'],'')
+            self.assertEqual(lesson['title'],row['title'])
+            self.assertIn('tasks[2].followup.hint',ask.call_args.args[0])
+        with patch.object(academy.plan,'complete',return_value=(bad,record)) as ask:
+            with self.assertRaises(tutor.LessonFormat):
+                academy.route('ask',dict(request,request=str(uuid4())))
+            self.assertEqual(ask.call_count,2)
+
     def test_plan_no_paid_fallback(self):
         self.state.update(mode='plan')
         academy.route('save',dict(state=self.state,rev=0))
