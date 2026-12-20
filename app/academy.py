@@ -1,0 +1,387 @@
+"""Single Windows user, multiple learner profiles. Loopback only."""
+import os,sys,sqlite3,threading,time,secrets,json,webbrowser,urllib.request,collections,subprocess
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from datetime import date
+from contextlib import contextmanager, closing
+import providers as ai, tutor, folders, welcome, lesson_start, hashlib
+from plan import Plan
+from live import Live
+from urllib.parse import parse_qsl
+from providers import Problem
+
+BASE=Path(__file__).resolve().parent
+VERSION='1.3'
+def build_id():
+    digest=hashlib.sha256()
+    for path in sorted([*BASE.glob('*.py'),BASE/'voices.json',*(BASE/'web').glob('*')]):
+        if path.is_file() and path.name!='tests.py':
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+# Capture the loaded version once. Replacing files doesn't reload Python modules.
+BUILD=build_id()
+class DifferentVersion(Exception): pass
+
+def check_server(status):
+    if status.get('app')!='english-academy' or status.get('build')!=BUILD or build_id()!=BUILD:
+        raise DifferentVersion()
+
+ROOT=Path(os.environ.get('ACADEMY_HOME',Path(os.environ['LOCALAPPDATA'])/'English Academy'))
+PORT=int(os.environ.get('ACADEMY_PORT',18743))
+HOST=f'127.0.0.1:{PORT}'
+ORIGIN='http://'+HOST
+TOKEN=secrets.token_hex(32)
+lock=threading.RLock()
+sync=threading.Event()
+stat={'status':'off'}
+attempts=set()
+requests=collections.deque()
+cache={}
+@contextmanager
+def connect():
+    with closing(sqlite3.connect(ROOT/'memory.sqlite',timeout=15)) as db:
+        with db:
+            yield db
+def init():
+    ROOT.mkdir(parents=True,exist_ok=True)
+    with connect() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS history(rev INTEGER PRIMARY KEY,state TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS usage(cid TEXT,record TEXT)')
+    if get('folder'): schedule()
+
+def get(k,default=None):
+    with connect() as db:
+        r=db.execute('SELECT v FROM prefs WHERE k=?',(k,)).fetchone()
+        return json.loads(r[0]) if r else default
+def put(k,v):
+    with connect() as db: db.execute('REPLACE INTO prefs VALUES (?,?)',(k,json.dumps(v,ensure_ascii=False)))
+plan=Plan(get,put,ORIGIN)
+def current():
+    with connect() as db:
+        r=db.execute('SELECT * FROM history ORDER BY rev DESC LIMIT 1').fetchone()
+        return (r[0],json.loads(r[1])) if r else (0,None)
+def charges(cid):
+    with connect() as db: return [json.loads(r[0]) for r in db.execute('SELECT record FROM usage WHERE cid=?',(cid,))]
+def bill(cid,record):
+    record.update(date=date.today().isoformat())
+    rates=get('rates',{}).get(record['provider'],{})
+    if 'seconds' in record:
+        price=rates.get('minute',0)
+        if price: record['usd']=record['seconds']/60*price
+    elif rates.get('inp') and rates.get('out'):
+        record['usd']=(record['inp']*rates['inp']+record['out']*rates['out'])/1e6
+    with connect() as db: db.execute('INSERT INTO usage VALUES (?,?)',(cid,json.dumps(record)))
+    schedule()
+def schedule():
+    if get('folder'):
+        stat['status']='pending'
+        sync.set()
+
+live=Live(get,put,connect,schedule)
+
+export_lock=threading.Lock()
+def export_courses(folder):
+    import office
+    rev,state=current()
+    if not Path(folder).is_dir(): raise Problem('FOLDER')
+    for c in (state or {}).get('courses',[]): office.export(folder,c,charges(c['id']),cache)
+    return rev
+
+def select_folder(value):
+    # Only commit the preference after the first Office export has succeeded.
+    with export_lock:
+        folder=str(folders.directory(value))
+        try:
+            rev=export_courses(folder)
+        except OSError: raise Problem('FOLDER_WRITE')
+        put('folder',folder)
+        stat.pop('reason',None)
+        stat.update(status='ok',rev=rev)
+        if current()[0]!=rev or sync.is_set(): schedule()
+    return info()
+
+def worker():
+    while True:
+        sync.wait()
+        time.sleep(1)
+        with export_lock:
+            sync.clear()
+            folder=get('folder')
+            if not folder:
+                stat['status']='off'
+                continue
+            try:
+                rev=export_courses(folder)
+                stat.pop('reason',None)
+                stat.update(status='pending' if sync.is_set() else 'ok',rev=rev)
+                continue
+            except Exception as ex:
+                stat['status']='error'
+                stat['reason']=str(ex) if isinstance(ex,Problem) else type(ex).__name__
+        sync.wait(25)
+        sync.set()
+
+def choose(mode):
+    # Only the native dialog supplies a path. No user text is interpolated.
+    shell=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    program=(BASE/'picker.ps1').read_text(encoding='utf-8')
+    if mode not in ('restore','check'): raise Problem('FOLDER')
+    cmd=[str(shell),'-NoProfile','-STA','-Command',"$mode='"+mode+"'\n"+program]
+    res=subprocess.run(cmd,creationflags=subprocess.CREATE_NO_WINDOW,timeout=300,capture_output=True)
+    if res.returncode: raise Problem('FOLDER')
+    return res.stdout.decode('utf-8-sig').strip()
+def info():
+    secret=get('keys',{})
+    return dict(plan=plan.status(),live=live.status(),folder=get('folder',''),backup=stat,keys={k:bool(secret.get(k) or os.getenv(ai.ENV[k])) for k in ai.MODELS},
+                models=get('models',ai.MODELS),liveModel=get('liveModel',ai.VOICE),rates=get('rates',{}))
+
+speech_slots=threading.BoundedSemaphore(1)
+def recognize(pcm):
+    if not 3200<=len(pcm)<=1_600_000 or len(pcm)%2: raise Problem('VOICE')
+    if not speech_slots.acquire(blocking=False): raise Problem('BUSY')
+    try:
+        program=(BASE/'recognize.ps1').read_text(encoding='utf-8')
+        shell=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+        result=subprocess.run([str(shell),'-NoProfile','-NonInteractive','-Command',program],
+            input=pcm,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW,timeout=25)
+        if result.returncode: raise Problem('VOICE')
+        if not result.stdout: return {'text':'','confidence':0}
+        value=json.loads(result.stdout.decode('utf-8-sig'))
+        return {'text':value['Text'][:6000],'confidence':float(value['Confidence'])}
+    except (OSError,ValueError,subprocess.TimeoutExpired): raise Problem('VOICE')
+    finally: speech_slots.release()
+
+def validate_course(c):
+    import re
+    def uid(x): return isinstance(x,str) and re.fullmatch('[a-f0-9-]{32,36}',x)
+    if not uid(c['id']) or c['schema']!=1: raise Problem('FORMAT')
+    for k in ('name','language','locale','level','goals','prompt'): tutor.clean(c[k],5000)
+    for k in ('errors','lessons','words','scores'):
+        if not isinstance(c[k],list): raise Problem('FORMAT')
+    if not isinstance(c['activity'],dict): raise Problem('FORMAT')
+    for l in c['lessons']:
+        if not uid(l['id']) or l['kind'] not in ('course','extra','free','trainer') or not 0<=l['index']<len(l['tasks'])<=6: raise Problem('FORMAT')
+        if l['kind']=='trainer':
+            tutor.trainer_topic(l)
+            if l.get('turns') not in range(4) or l.get('liveStyle')!=welcome.voice_style(l): raise Problem('FORMAT')
+            tutor.clean(l['when'],60)
+        for k in ('title','question','goal'): tutor.clean(l[k])
+        for t in l['tasks']: tutor.fields(t,'ask')
+        for m in l['chat']:
+            if m['role'] not in ('me','note','teacher') or not isinstance(m['text'],str): raise Problem('FORMAT')
+        if type(l['seconds'])!=int or type(l['done'])!=bool: raise Problem('FORMAT')
+    for w in c['words']: tutor.fields(w,'term meaning example')
+    for e in c['errors']: tutor.fields(e,'original better why')
+    # The Office snapshot must be serializable before a revision is accepted.
+    import plistlib
+    plistlib.dumps(c,fmt=plistlib.FMT_BINARY)
+
+def route(path,d):
+    if path=='state':
+        rev,state=current()
+        return {'rev':rev,'state':state,'version':VERSION,'build':BUILD,
+                'demoGreetings':lesson_start.DEMO_GREETINGS,'voiceOptions':welcome.VOICES,
+                'correctionPolicies':[tutor.correction_policy({'strictness':n},True) for n in range(1,6)],**info()}
+    if path=='status': return info()
+    if path=='welcome':
+        _,state=current()
+        course=next(c for c in state['courses'] if c['id']==d['cid'])
+        return welcome.guide(course,state.get('ui'))
+    if path=='plan/start': return plan.start(d.get('new') is True)
+    if path=='plan/select': return plan.select(d.get('model'))
+    if path=='plan/disconnect': return plan.disconnect()
+    if path=='live/settings': return live.setup(d)
+    if path=='live/meter': return live.meter(d)
+    if path=='usage': return charges(d['cid'])
+    if path=='save':
+        state=d['state']
+        for c in state['courses']: validate_course(c)
+        with lock,connect() as db:
+            rev,_=current()
+            if d['rev']!=rev: raise Problem('CONFLICT')
+            db.execute('INSERT INTO history VALUES (?,?)',(rev+1,json.dumps(state,ensure_ascii=False)))
+            db.execute('DELETE FROM history WHERE rev<?',(rev-12,))
+        schedule()
+        return {'rev':rev+1,'status':stat['status']}
+    if path=='settings':
+        keys=get('keys',{})
+        models={}
+        rates={}
+        for p in ai.MODELS:
+            val=d['keys'].get(p,'').strip()
+            if val:
+                if len(val)>500 or not val.isascii() or not val.isprintable(): raise Problem('KEY')
+                keys[p]=ai.protect(val)
+            if p in d.get('remove',[]): keys.pop(p,None)
+            models[p]=ai.valid_model(d['models'][p])
+            rates[p]={k:min(max(float(v or 0),0),100000) for k,v in d['rates'][p].items()}
+        put('liveModel',ai.valid_model(d['liveModel']))
+        put('keys',keys)
+        put('models',models)
+        put('rates',rates)
+        return info()
+    if path=='folders': return folders.browse(d.get('path',''))
+    if path=='folder': return select_folder(d.get('path'))
+    if path=='open':
+        import office
+        folder=get('folder')
+        if not folder: raise Problem('FOLDER')
+        c=next(c for c in current()[1]['courses'] if c['id']==d['cid'])
+        p=office.output(folder,c)
+        if not p.is_dir(): raise Problem('FOLDER')
+        os.startfile(str(p))
+        return {}
+    if path=='restore':
+        import office
+        loc=choose('restore')
+        if not loc: return {}
+        c=office.restore(loc)
+        validate_course(c)
+        return {'course':c}
+    if path=='retry':
+        schedule()
+        return info()
+    if path=='time':
+        bill(d['cid'],dict(provider='OpenAI',model=get('liveModel',ai.VOICE),seconds=min(7200,max(1,int(d['seconds']))),inp=0,out=0))
+        return {}
+    if path!='ask': raise Problem('CONFIG')
+    action=d['action']
+    with lock:
+        while requests and requests[0]<time.time()-60: requests.popleft()
+        if len(requests)>36: raise Problem('LIMIT')
+        rev,state=current()
+        if rev!=d['rev']: raise Problem('CONFLICT')
+        if d['request'] in attempts: raise Problem('REPEAT')
+        attempts.add(d['request'])
+        requests.append(time.time())
+    c=next(c for c in state['courses'] if c['id']==d['cid'])
+    l=next((l for l in c['lessons'] if l['id']==d.get('lid')), {})
+    demo=c.get('demo') and c['demo']['id']==d.get('lid')
+    if d.get('demo') is True and not demo: raise Problem('CONFLICT')
+    if demo:
+        l=c['demo']
+        c={**c,'language':'English','locale':'en-US','level':'B1','lessons':[],'words':[],'errors':[],
+           'goals':l['goal'],'prompt':'Give a six-minute demo for a Russian-speaking learner.'}
+    elif action=='duplex' and d.get('intro') is True:
+        visit=welcome.guide(c,state.get('ui'))
+        if visit['target']!=d.get('lid'): raise Problem('CONFLICT')
+        l=dict(kind='intro',guide=visit,chat=[],target=welcome.target(c))
+    if action in ('duplex','live_review','live_help'):
+        if state.get('mode')!='plan' or not l: raise Problem('CONFIG')
+        if action=='duplex':
+            turns=[] if l['kind']=='demo' else d.get('welcomeTurns',[])
+            if not isinstance(turns,list) or len(turns)>6: raise Problem('FORMAT')
+            # Keep the introduction in this connection only, outside the graded course.
+            carry=[]
+            for m in turns:
+                if not isinstance(m,dict) or m.get('role') not in ('me','teacher'): raise Problem('FORMAT')
+                text=tutor.clean(m.get('text'),320,True)
+                if text: carry.append(dict(role=m['role'],text=text))
+            return live.start(c,{**l,'welcomeTurns':carry,'switchVoice':d.get('switchVoice') is True},d)
+    prompt=tutor.prompt(action,c,l,d)
+    if state.get('mode')=='plan':
+        if action=='live': raise Problem('CONFIG')
+        content,record=plan.complete(prompt)
+        bill(c['id'],record)
+        return tutor.validate(action,content,d,l)
+    if state.get('mode')!='api': raise Problem('CONFIG')
+    if action=='live':
+        return {'sdp':ai.rtc(ai.key(get('keys',{}),'OpenAI'),get('liveModel',ai.VOICE),prompt,d['sdp']),'instructions':prompt}
+    p=state['provider']
+    model=get('models',ai.MODELS)[p]
+    content,record=ai.completion(p,model,ai.key(get('keys',{}),p),prompt)
+    bill(c['id'],record)
+    return tutor.validate(action,content,d,l)
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def send(self,code,data,mime='application/json'):
+        raw=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header('Content-Type',mime+'; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header('Content-Length',str(len(raw)))
+        self.end_headers()
+        try: self.wfile.write(raw)
+        except OSError: pass
+    def do_GET(self):
+        if self.headers.get('Host')!=HOST: return self.send(403,{})
+        if self.path=='/health': return self.send(200,{'app':'english-academy','build':BUILD,'version':VERSION,'voice':2,'folders':1,'intro':1,'workbook':1,'strictness':1})
+        if self.path=='/guide.docx':
+            from guide import FILE
+            if not FILE.exists():return self.send(404,{})
+            return self.send(200,FILE.read_bytes(),'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        if self.path.split('?',1)[0]=='/auth/callback':
+            status='OK'
+            try:
+                pairs=parse_qsl(self.path.partition('?')[2],max_num_fields=32)
+                if len(dict(pairs))!=len(pairs): raise Problem('SIGNIN')
+                plan.callback_result(dict(pairs))
+            except Problem as e: status=str(e)
+            except Exception: status='SIGNIN'
+            self.send_response(303)
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Referrer-Policy','no-referrer')
+            self.send_header('Location','/#plan-'+status)
+            self.end_headers()
+            return
+        name=self.path[1:] or 'index.html'
+        types={'index.html':'text/html','style.css':'text/css','main.js':'text/javascript','seed.js':'text/javascript','voice.js':'text/javascript','icons.js':'text/javascript','fox.svg':'image/svg+xml'}
+        types['mic.js']='text/javascript'
+        types['live.js']='text/javascript'
+        types['trainer.js']='text/javascript'
+        if name not in types:return self.send(404,{})
+        self.send(200,(BASE/'web'/name).read_bytes().replace(b'__TOKEN__',TOKEN.encode()),types[name])
+    def do_POST(self):
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!=ORIGIN or self.headers.get('X-Academy')!=TOKEN or not self.path.startswith('/api/'):
+            return self.send(403,{})
+        try:
+            size=int(self.headers.get('Content-Length','0'))
+            if not 0<size<=40_000_000: raise Problem('SIZE')
+            if self.path=='/api/speech':
+                if size>1_600_000: raise Problem('SIZE')
+                return self.send(200,recognize(self.rfile.read(size)))
+            d=json.loads(self.rfile.read(size))
+            self.send(200,route(self.path[5:],d))
+        except Problem as e: self.send(400,{'error':str(e)})
+        except Exception as e:
+            if '--open' not in sys.argv:
+                import traceback
+                traceback.print_exc()
+            self.send(400,{'error':'SAVE' if self.path=='/api/save' else 'FORMAT'})
+
+class LocalServer(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR can let two launchers share a port and split sessions.
+    allow_reuse_address=sys.platform!='win32'
+
+def main():
+    try: server=LocalServer(('127.0.0.1',PORT),Handler)
+    except OSError:
+        local=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with local.open(ORIGIN+'/health',timeout=4) as r:
+            check_server(json.load(r))
+        if '--open' in sys.argv: webbrowser.open(ORIGIN)
+        return
+    with server:
+        init()
+        threading.Thread(target=worker,daemon=True).start()
+        if '--open' in sys.argv: webbrowser.open(ORIGIN)
+        # Windows can suspend background tabs for hours. Keep the local URL valid.
+        server.serve_forever(poll_interval=2)
+if __name__=='__main__':
+    try: main()
+    except DifferentVersion:
+        if '--open' not in sys.argv: raise
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0,'На компьютере уже запущена другая версия English Academy. Завершите занятие, сохраните работу и перезагрузите Windows. Затем запустите файл CMD из новой папки. Закрытие вкладки не останавливает сервер.','English Academy · Обновление',48)
+    except Exception as e:
+        if '--open' not in sys.argv: raise
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0,'Не удалось открыть приложение. Проверьте доступ к папке и порт 18743.\n'+type(e).__name__,'English Academy',16)
+

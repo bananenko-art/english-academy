@@ -1,0 +1,29 @@
+# Local app data and credentials
+.env
+.env.*
+*.pem
+*.key
+*.sqlite*
+*.db
+*.db-*
+English Academy/
+PROJECT_CONTEXT.md
+*.xlsx
+*.docx
+!/Как начать урок.docx
+
+# Local Python, generated distributions and test outputs
+*.zip
+app/runtime/
+.runtime/
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+*.log
+*.png
+~$*
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,22 @@
+{
+  "persona": {
+    "sam": {"ru":"Сэм","en":"Sam","gender":"masculine"},
+    "mia": {"ru":"Мия","en":"Mia","gender":"feminine"}
+  },
+  "pace": {
+    "slowest": {"ru":"Очень медленно","en":"Very slow","cue":"Speak very slowly, clearly lengthening the syllables. Keep pauses short."},
+    "slow": {"ru":"Медленнее","en":"Slower","cue":"Speak distinctly slower than everyday conversation. Articulate each word clearly."},
+    "normal": {"ru":"Обычный","en":"Normal","cue":"Speak at a comfortable everyday conversational pace."},
+    "fast": {"ru":"Быстрее","en":"Faster","cue":"Use a brisk, fluent conversational pace with natural connected speech."},
+    "fastest": {"ru":"Очень быстро","en":"Very fast","cue":"Use your fastest clear natural conversational delivery with minimal pauses."}
+  },
+  "accent": {
+    "us": {"ru":"Американский","en":"American","sam":"meridian","mia":"gleam","cue":"General American English"},
+    "uk": {"ru":"Британский","en":"British","sam":"vesper","mia":"halo","cue":"contemporary standard British English"},
+    "in": {"ru":"Индийский","en":"Indian","sam":"meridian","mia":"aabha","cue":"contemporary Indian English with its characteristic syllable rhythm and clear vowels"},
+    "sc": {"ru":"Шотландский","en":"Scottish","sam":"vesper","mia":"halo","cue":"Scottish Standard English from Edinburgh with rhotic R and natural Scottish vowel sounds"},
+    "ie": {"ru":"Ирландский","en":"Irish","sam":"stone","mia":"willow","cue":"contemporary Irish English from Dublin"},
+    "au": {"ru":"Австралийский","en":"Australian","sam":"ripple","mia":"pearl","cue":"General Australian English"},
+    "south": {"ru":"Юг США","en":"Southern US","sam":"cinder","mia":"delta","cue":"contemporary Southern US English"}
+  }
+}
