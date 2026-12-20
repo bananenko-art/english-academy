@@ -1,10 +1,28 @@
 # English Academy
 
-Локальное приложение для изучения английского под Windows. Включает курс, голосовые уроки, разговорный тренажёр, словарь и журнал прогресса.
+A local Windows language-learning application with courses, voice lessons, a conversation trainer, a dictionary and a progress journal.
 
-## Запуск из исходников
+## Getting started
 
-В PowerShell из корня проекта с установленным Python 3.12 x64 выполните
+Launch `Запустить English Academy.cmd` and open [English Academy](http://127.0.0.1:18743). English is the default interface language. Use RU to switch to Russian. Choose the base and target languages from the lists. The default course teaches B1 English from Russian.
+
+Open your profile and select **Add language**. Choose **Language for explanations** and **Language to study**, select your level and save. Each language has its own course and progress. Use **Edit** to change the explanation language for future materials in the current course.
+
+A full lesson targets 60 minutes across six stages. After the warm-up, complete ten grammar and vocabulary exercises. Listening, role-play, reading and writing, and the final check each include two tasks. Each stage offers extra grammar or vocabulary exercises in batches of ten. The short demo uses five exercises.
+
+Live writing supports written practice, and the questions journal keeps questions for review. The conversation trainer offers short dialogues and a review after three answers.
+
+## Voice and sign-in
+
+Sign in to ChatGPT in the app. Configure paid Live voice separately with an API key and check the spending limit on each PC. Allow microphone access for voice practice. Pause Live to stop the paid connection.
+
+## Portable setup
+
+Extract the entire portable ZIP into a new folder and run the launcher. The package includes Python. See `Transfer to another PC.txt` for setup and course transfer. Keys, sign-in sessions and progress are stored separately in the Windows profile.
+
+## Run from source
+
+Install Python 3.12 x64, then run these commands from the project root in PowerShell.
 
 ```powershell
 py -3.12 -m venv .runtime
@@ -12,11 +30,9 @@ py -3.12 -m venv .runtime
 & '.\Запустить English Academy.cmd'
 ```
 
-Откройте [English Academy](http://127.0.0.1:18743). Вход в ChatGPT и платный голос Live настраиваются отдельно в приложении. Для каждого компьютера нужна собственная настройка. Прогресс и настройки находятся в профиле Windows, за пределами репозитория.
+## Verification
 
-## Проверка
-
-Для тестов нужен Node.js. Браузерные проверки также используют Playwright и Microsoft Edge.
+Tests require Node.js. Browser checks also use Playwright and Microsoft Edge. External services are simulated.
 
 ```powershell
 .\.runtime\Scripts\python.exe -B app\tests.py
@@ -25,4 +41,4 @@ node app/tests-call.js
 node app/tests-live.js
 ```
 
-Тесты имитируют внешние сервисы. Для переносной сборки используйте `build_portable.py` и `test_portable.py` в среде CPython 3.12 x64 с зависимостями в каталоге установки Python. Готовые ZIP-архивы в историю Git не входят.
+For portable builds, use `build_portable.py` and `test_portable.py` with CPython 3.12 x64 and dependencies in the Python installation directory. Release ZIPs are excluded from Git.

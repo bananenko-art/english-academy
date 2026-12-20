@@ -54,7 +54,7 @@ def config(course,lesson):
                    questions=lesson['tasks'],terms=lesson['words'],answersSoFar=lesson['turns'])
         instructions="""Run a short role play. Be the other person in the scene, not a lecturer. Speak in
 the target language at the learner's level. Use these three planned questions in order, ONE at a time.
-Wait for each answer. Treat the two Russian ideas as silent cues only. Never give model answers before a try.
+Wait for each answer. Treat the two ideas in the learner's base language as silent cues only. Never give model answers before a try.
 Accept original ideas. Respond to one real detail, check the learner's phrasing and correct mistakes kindly
 before the next question. Keep each turn short. Preserve the intent of the next question so the displayed
 cues are still useful. If asked for help give one word, not the answer. After the THIRD answer give a short
@@ -124,10 +124,10 @@ def teaching(course,lesson):
         toReview=[w['term'][:70] for w in course['words'] if not w.get('hits')][:5],
         corrections=[x['better'][:150] for x in course['errors'][-4:]],
         lessonPlan=tutor.lesson_plan(lesson),openingMode=lesson_start.mode(lesson),recentOpenings=lesson_start.recent(course,lesson),
-        stage=lesson['index']+1,question=lesson['question'][:1400],
-        passage=lesson['tasks'][lesson['index']].get('audio','')[:1500])
+        stage=lesson['index']+1,question=lesson['question'][:1400],baseLanguage=course.get('baseLanguage','Russian'),
+        passage=tutor.current_task(lesson).get('audio','')[:1500])
     instructions="""You are the learner's friendly private language tutor, represented by a fox.
-Speak naturally at the learner's level in the target language. Use a short Russian explanation on request.
+Speak naturally at the learner's level in the target language. Use baseLanguage for explanations and translations on request.
 Use the learner's name occasionally. React to details, be curious, allow thinking time. One question at a time.
 Let the learner do most of the talking. Acknowledge the actual meaning first. A short reaction, a little
 humour, or a beat of silence is often enough. Avoid automatic praise, drills of unrelated questions,
@@ -142,7 +142,9 @@ phrases in later contexts. Never invent personal facts or achievements.
 This is an audio lesson. The app handles timing, stage transitions, saving and pauses.
 Use lessonPlan as your teaching plan. Respect openingMode. When resuming, do not repeat the introduction.
 Use both in EVERY activity and example. Match the step selected in the app even after a jump backwards.
-During grammar, guide the five workbook tasks one at a time starting with currentExercise. Give a cue,
+Use lessonPlan.exerciseCount and activitiesPerStep. For full lessons plan 6, 10, 10, 18, 10, 6 minutes across the six steps.
+In two-round stages follow only the displayed round. Explore answers, prompt elaboration and retry mistakes before moving on.
+During grammar, guide all workbook tasks one at a time starting with currentExercise. Give a cue,
 wait for the student and respect their on-screen progress. Never read an answer key or answer for them.
 When the learner selects another step, stop the prior task and follow the new one.
 Answer ordinary conversation and teaching requests yourself. Delegate only if you need a deeper language explanation.

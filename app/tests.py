@@ -172,6 +172,18 @@ class AcademyTest(unittest.TestCase):
         self.l['exercises'].pop()
         with self.assertRaises(providers.Problem):
             tutor.validate('plan',json.dumps(dict(lessons=[self.l])),params,{})
+        self.assertEqual(len(result['exercises']),10)
+        self.assertEqual(tutor.lesson_plan(self.l)['activitiesPerStep'],[1,1,2,2,2,2])
+        self.c['baseLanguage']='French'
+        self.assertIn('French',tutor.prompt('plan',self.c,{},params))
+        self.assertNotIn('Russian-speaking',tutor.prompt('plan',self.c,{},params))
+        self.l['index']=2
+        self.l['rounds']={'2':1}
+        self.assertEqual(tutor.current_task(self.l),self.l['tasks'][2]['followup'])
+        self.assertIn(self.l['tasks'][2]['followup']['ask'],tutor.prompt('grade',self.c,self.l,{}))
+        self.l['tasks'][2].pop('followup')
+        with self.assertRaises(providers.Problem):
+            tutor.validate('plan',json.dumps(dict(lessons=[self.l])),params,{})
     def test_strictness(self):
         self.assertEqual(tutor.strictness(self.c),3)
         for level in range(1,6):
@@ -297,6 +309,7 @@ class AcademyTest(unittest.TestCase):
         self.assertEqual(initial,academy.current())
 
     def test_welcome(self):
+        self.state['ui']='ru'
         self.l.update(started=False,seconds=0,draft='')
         self.c['name']='Alex'
         academy.route('save',dict(state=self.state,rev=0))

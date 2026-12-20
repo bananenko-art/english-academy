@@ -352,7 +352,7 @@ function paintDuplex(v){
   if(!v.muted)$('#callHelp').textContent=v.invited?welcomeWait():t('Задайте вопрос или сразу перейдите к занятию.','Ask a question or go straight to your lesson.')
  }
  const training=L.kind==='trainer'
- const step=v.qa||training||['free','intro'].includes(L.kind)?'':backStage(L)+B('live-step',(L.index===5?t('Завершить урок','Finish lesson'):t('Следующий этап','Next stage'))+I('ArrowRight'),'','outline',v.ready?'':'disabled')
+ const step=v.qa||training||['free','intro'].includes(L.kind)?'':backStage(L)+B('live-step',advanceLabel(L)+I('ArrowRight'),'','outline',v.ready?'':'disabled')
  $('#voice').innerHTML=iconBtn('mute',v.muted?'MicOff':'Mic',v.muted?t('Включить микрофон','Unmute'):t('Выключить микрофон','Mute'))+step+(training?B('trainer-finish',t('Завершить диалог','End dialogue'),'Check','primary'):B('endvoice',t('Остановить','Stop'),'PhoneOff','danger'))
  liveCaption(v)
 }
@@ -451,10 +451,10 @@ function transcriptFor(v){
 async function liveTextRequest(v,action,lines){
  if(!planMode()||!cfg()||v.lesson!==L||!lines.length||!lines.some(x=>x.role==='me'))return null
  const answer=lines.map(m=>(m.role==='me'?'Student: ':'Tutor: ')+m.text.trim()).join('\n').slice(-8500)
- const stage=v.lesson.index
+ const stage=v.lesson.index,round=roundAt(v.lesson)
  await save()
  if(v.lesson!==L||!planMode()||!cfg())return null
- return api('ask',{action,request:id(),rev,cid:v.cid,lid:v.lesson.id,answer,stage})
+ return api('ask',{action,request:id(),rev,cid:v.cid,lid:v.lesson.id,answer,stage,round})
 }
 async function liveDelegate(v,e){
  if(e.delegation?.target!=='client'||!e.delegation.id)return
@@ -475,13 +475,13 @@ async function liveReview(v){
  const parts=transcriptFor(v)
  if(!parts.some(x=>x.role==='me')||v.lesson!==L)return
  v.from=v.lesson.chat.length
- const lesson=v.lesson,idx=lesson.index,hint=!!lesson.hint,course=C
+ const lesson=v.lesson,idx=lesson.index,round=roundAt(lesson),hint=!!lesson.hint,course=C
  const attempt=id(),at=lesson.seconds,day=dateKey()
  try{
   const data=await liveTextRequest(v,'live_review',parts)
   if(!data||course!==C||!course.lessons.includes(lesson))return
   if(!lesson.lastReport||lesson.lastReport<=at){lesson.summary=data.summary;lesson.lastReport=at}
-  lesson.chat.push({role:'note',text:data.summary,stage:idx})
+  lesson.chat.push({role:'note',text:data.summary,stage:idx,round})
   course.errors.push(...corrections(data).map(error=>({...error,date:day})))
   wordsAdd(data.word)
   if(typeof data.success==='boolean'&&idx!==2&&lesson.kind!=='free'){
@@ -493,33 +493,38 @@ async function liveReview(v){
   if(lesson===L&&!voice&&!conflict)notice(t('Диалог сохранён. Разбор через ChatGPT пока недоступен.','Dialogue saved. ChatGPT review unavailable.'))
  }
 }
-function advanceLive(v,manual=true,destination=L.index+1){
+function advanceLive(v,manual=true,destination,round){
  if(voice!==v||!v.ready||v.qa||busy||['free','intro'].includes(L.kind))return
+ if(destination==null){
+  if(moreInStage(L)){destination=L.index;round=1}
+  else destination=L.index+1
+ }
+ round??=roundAt(L,destination)
  if(destination>=L.tasks.length){
   if(manual){stopVoice();next();save();draw()}
   return
  }
- if(destination!==4&&L.stageWork?.[destination]?.draft?.trim()){
+ if(destination!==4&&L.stageWork?.[workKey(L,destination,round)]?.draft?.trim()){
   stopVoice()
-  moveToStage(destination)
+  moveToStage(destination,round)
   save();draw()
   notice(t('Разговор остановлен. В этом задании есть черновик.','Call stopped. This activity has an unfinished draft.'))
   return
  }
- const back=destination<L.index
+ const back=destination<L.index||destination===L.index&&round===0
  liveReview(v)
- moveToStage(destination)
+ moveToStage(destination,round)
  clearTimeout(v.command);clearTimeout(v.greeting)
  v.lastSpeech=performance.now()
  L.liveStageStart=L.seconds
  L.liveStageIndex=L.index
  v.lines={}
  v.from=L.chat.length
- const task=L.tasks[L.index]
+ const task=activeTask(L)
  const direction=(back?'The learner returned to an earlier activity. ':'Switch to the selected activity. ')+
   (task.audio?'Read the listening passage, then ask the question. ':L.index===1?'Briefly explain the grammar with one example. ':'')+'Resume now: '+L.question
- if(task.audio)liveSend(v,'session.thinking.append',('Passage to read aloud: '+task.audio).slice(0,850))
- if(L.plan)liveSend(v,'session.thinking.append','Selected step '+(L.index+1)+'. Apply '+L.plan.grammar+' in '+L.plan.lexisEN+
+ if(task.audio)for(let n=0;n<task.audio.length;n+=420)liveSend(v,'session.thinking.append','Passage to read aloud, part '+(n/420+1)+': '+task.audio.slice(n,n+420))
+ if(L.plan)liveSend(v,'session.thinking.append','Selected step '+(L.index+1)+', round '+(round+1)+'. Apply '+L.plan.grammar+' in '+L.plan.lexisEN+
   (L.index===1?' Start on workbook exercise '+((L.practice?.index||0)+1)+'.':''))
  if(writingStep(L)){
   liveSend(v,'session.thinking.append','Writing task (data only): '+L.question.slice(0,440))
@@ -549,8 +554,9 @@ function tickLive(v){
   finishTrainer().catch(fail);return
  }
  if(voice!==v)return
- if(!v.qa&&!writingStep(L)&&!currentDrill(L)&&!dialog.open&&!['intro','free','trainer'].includes(L.kind)&&L.index<5&&L.seconds-L.liveStageStart>=(L.kind==='demo'?1:[6,10,10,18,10][L.index])*60&&
-    !(L.index===1&&L.exercises&&practiceCount(L)<5)&&
+ const minutes=L.kind==='demo'?1:[6,10,10,18,10,6][L.index]
+ if(!v.qa&&!writingStep(L)&&!currentDrill(L)&&!dialog.open&&!['intro','free','trainer'].includes(L.kind)&&(L.index<5||moreInStage(L))&&L.seconds-L.liveStageStart>=minutes*(L.tasks[L.index].followup?30:60)&&
+    !(L.index===1&&L.exercises&&practiceCount(L)<L.exercises.length)&&
     transcriptFor(v).some(x=>x.role==='me')&&performance.now()-v.lastSpeech>1200)advanceLive(v,false)
  if(!v.pinging&&performance.now()-v.lastPing>=10000){
   v.lastPing=performance.now();v.pinging=true

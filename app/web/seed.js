@@ -56,13 +56,13 @@ function starterLessons(){
   words:a[18].map(([term,meaning,example])=>({term,meaning,example})),
   tasks:[3,6,9,11,13,15].map((n,i)=>({ask:a[n],ru:a[n+1],hint:[a[5],a[18][0][2],'Listen for places, times and changes.',a[18][1][2],'Start with a friendly greeting.','Try it on your own.'][i],audio:i===2?a[8]:''}))}))
 }
-const defaultGoals='Повседневное общение, грамматика, понимание речи на слух, уверенная речь и выражение мыслей'
-function course(name='Ученик',language='English',locale='en-US',level='B1',prompt=''){
- return {id:id(),learnerId:id(),syllabusVersion:1,schema:1,name,language,locale,level,prompt:prompt||'Teach me '+language+'. Prioritise natural conversation, listening and confident speech. Explain grammar through examples.',goals:defaultGoals,lessons:locale.startsWith('en')?samples():[],words:[],errors:[],scores:[],activity:{}}
+const defaultGoals='Everyday communication, grammar, listening comprehension, confident speaking and expressing ideas'
+function course(name='Ученик',language='English',locale='en-US',level='B1',prompt='',baseLanguage='Russian'){
+ return {id:id(),learnerId:id(),syllabusVersion:1,schema:1,name,language,locale,level,baseLanguage,prompt:prompt||'Teach me '+language+'. Prioritise natural conversation, listening and confident speech. Explain grammar through examples.',goals:defaultGoals,lessons:language==='English'&&baseLanguage==='Russian'?samples():[],words:[],errors:[],scores:[],activity:{}}
 }
 function fresh(){
  const c=course()
- return {cid:c.id,courses:[c],ui:'ru',provider:'OpenAI',mode:'plan',mascot:true,voice:'turn'}
+ return {cid:c.id,courses:[c],ui:'en',provider:'OpenAI',mode:'plan',mascot:true,voice:'turn'}
 }
 const modulesB1=[
  ['Знакомства и общение','Meeting people'],
@@ -510,7 +510,7 @@ const practiceRows=`Знакомства и дружба|We’ve been friends [f
 Передача чужих слов|She told me she [was] busy that day. (be)|He said he had moved away for [good].|She said she wanted to find out more.|Он сказал, что устал.|He said he was tired.
 Вежливое несогласие|[Although] the plan is cheap, I disagree.|Although I see your [point], I have a concern.|It is expensive but we can meet halfway.|Хотя было поздно, мы остались.|Although it was late we stayed.
 Обсуждение жизни района|They [told] me they wanted a park. (tell)|Residents said they wanted to have a [say].|They said they had found common ground.|Она сказала, что хочет больше деревьев.|She said she wanted more trees.
-Вероятность и запасной план|It might [rain] this afternoon. (rain)|We may need a backup [plan].|I will bring an umbrella just in case.|Нам может понадобиться помощь.|We might need help.
+Вероятность и запасной план|It might [rain] this afternoon. (rain)|Keep a backup [plan] in case it rains.|I will bring an umbrella just in case.|Нам может понадобиться помощь.|We might need help.
 Мечты и возможности|If I [had] time, I would travel. (have)|If I could, I’d take time [off] work.|If I lived closer I would walk to work.|Если бы у меня было время, я бы путешествовал.|If I had time I would travel.
 Выступление без подготовки|This is the place [where] I practise.|It’s a trick that helps me get back to the [point].|She is the person who helped me prepare.|Это место, где мы встретились.|This is the place where we met.
 Идеи и планы на будущее|If I had more money, I [would] start a company.|If we make a [commitment], we’ll finish the project.|If I were free I would join your team.|Если у меня будет время, я помогу.|If I have time I will help.`.split('\n').map(r=>r.split('|'))
@@ -532,7 +532,7 @@ function prepareB1(l){
 }
 function samples(){
  return [...starterLessons(),...practiceB1.map(x=>lesson(structuredClone(x)))].map((l,i)=>{
-  l.unit=i+1;prepareB1(l);return l
+  l.unit=i+1;prepareB1(l);expandPractice(l,i+1);return l
  })
 }
 function demoLesson(){
@@ -569,7 +569,16 @@ function migrateProfiles(s){
   }
   ids.set(c.name,c.learnerId)
   for(const l of c.lessons){
+   if(l.sample&&!l.unit){
+    const n=[...seed.map(a=>a[0]),...practiceB1.map(a=>a.title)].indexOf(l.title)
+    if(n>=0){l.unit=n+1;changed=true}
+   }
    if(prepareB1(l))changed=true
+   if(l.kind==='course'||l.kind==='extra'){
+    if(l.sample && l.unit && extraPractice[l.unit-1]){
+     if(expandPractice(l,l.unit))changed=true
+    }else if(expandSavedLesson(l,c))changed=true
+   }
    if(l.title!==seed[0][0]||!l.sample)continue
    // Update only the original role-play lines, leaving drafts and transcripts intact.
    for(const item of [...l.tasks,l,...Object.values(l.stageWork||{})]){
@@ -583,13 +592,13 @@ function migrateProfiles(s){
     }
    }
   }
-  if(c.syllabusVersion||!c.locale.startsWith('en'))continue
+  if(c.syllabusVersion||c.language!=='English'||(c.baseLanguage||'Russian')!=='Russian')continue
   const existing=c.lessons.filter(l=>l.kind==='course')
   const intact=existing.length===seed.length&&existing.every((l,i)=>l.sample&&l.title===seed[i][0])
   if(intact){
    existing.forEach((l,i)=>l.unit=i+1)
    extendB1(c)
-   c.lessons.forEach(prepareB1)
+   c.lessons.forEach(l=>{prepareB1(l);expandPractice(l,l.unit)})
   }
   c.syllabusVersion=1
   changed=true
@@ -597,3 +606,158 @@ function migrateProfiles(s){
  return changed
 }
 
+
+
+const extraPractice=`How long [have] you known Eva?~did|I’ve lived here [since] June.|We met at work and hit it [off].|How long have you known her?|Я знаю её с детства.|I met Maya in college. We’ve been friends for six years, and we still meet for lunch every Friday.
+We [are meeting] at noon tomorrow.~meet yesterday|I can’t [make] it on Friday.|Let’s move the meeting [back] an hour.|Are you free on Sunday?|Мы встречаемся в шесть завтра.|The dentist moved my appointment to Thursday. I’m seeing her at four, so I can meet you after five.
+I [was cooking] when the lights went out.~cooked every day|We were waiting when the bus [arrived].|On my [way] home I found a wallet.|What happened next to you?|Я шёл домой, когда начался дождь.|I was reading on the train when someone dropped a suitcase. We helped pick up the clothes before the doors closed.
+We [were waiting] when the announcement came.~wait every day|I was about to leave [when] Jo called.|We got there just in [time].|Where were you going then?|Мы ждали, когда начался дождь.|We were walking to the station when the rain started. Luckily we found a café and waited there for the next train.
+She [usually takes] the bus.~is usually taking|This week I’m [working] from home.|I get [ready] before breakfast.|What are you doing differently today?|Обычно я встаю в семь.|I normally swim before work. This week the pool is closed, so I’m going for a walk each morning.
+How [much] sugar should we add?~many|There are a [few] eggs left.|We’ve run [out] of butter.|How many guests are coming tonight?|У нас осталось немного риса.|We have enough rice for four, but six people are coming. Please buy another bag and a few lemons.
+You [have to] wear a badge here.~must to|You don’t [have] to stay late.|Can we put [off] the meeting?|Do we have to book today?|Тебе не обязательно приходить рано.|Everyone has to book a desk on Monday. You don’t have to book on Friday, when the office is quiet.
+There are [a few] chairs in the kitchen.~a little|We have [a little] tea left.|Please put the bags in the spare [room].|How much coffee is left?|У нас есть несколько лишних стульев.|Two guests are staying overnight. There’s a spare room with one bed and a sofa, and a little milk in the fridge.
+Walk [across] the bridge.~through the bridge|The library is [opposite] the bank.|The shop is on your [left].|How do I get to the square?|Поверните направо после моста.|Walk past the library and turn right at the bank. The museum is opposite the square, beside a café.
+The bus is [cheaper] than the train.~more cheap|This is the [fastest] route. (fast)|We need to change [trains] at Oxford.|Which ticket is the cheapest?|Этот поезд быстрее автобуса.|The express takes an hour. The local train takes two hours and is cheaper, but you have to change once.
+Could you tell me where the stairs [are]?~are the stairs|Do you know when breakfast [starts]?|Is there an extra [charge] for parking?|Could you tell me where the lift is?|Вы знаете, где находится ресторан?|Breakfast starts at seven. The restaurant is on the ground floor, and the lift is beside reception.
+Do you know when the train [arrives]?~does the train arrive|Is this ticket valid [on] the express?|Which platform does it [leave] from?|Could you tell me where to change?|Вы знаете, когда отправляется автобус?|The next bus leaves from stop twelve at ten thirty. Your ticket is valid on it, but you’ll need to change in town.
+I [haven’t received] my parcel yet.~didn’t receive yesterday|I sent the damaged shirt [back].|Could I have a [refund] please?|Has my order arrived yet?|Я ещё не получил деньги обратно.|Your return arrived yesterday. We’ve already sent your refund, but your bank may take a few days to process it.
+If the screen [goes] blank, call me.~will go|Don’t close the app [unless] I ask.|Press the green [button] once.|What happens when you restart it?|Если экран зависнет, подождите минуту.|If the screen freezes, wait a minute. Don’t restart the computer unless the support team asks you to.
+The door [was repaired] yesterday.~was repair|The washing machine was repaired under [guarantee].|The heating was fixed [on] Monday.|When was the lock replaced?|Окна починили вчера.|The broken window was repaired on Tuesday. The front door was checked too, but the lock needs a new key.
+The cables [were checked] this morning.~were check|The issue was sorted [out] quickly.|We need a spare [microphone] for the talk.|Was the sound tested before the event?|Микрофон заменили перед встречей.|The sound was tested at nine. One microphone was replaced, and the spare cable was left beside the speakers.
+Have you ever [tried] climbing?~try|I’ve never [sung] in a choir.|I signed [up] for pottery last month.|When did you first try it?|Вы когда-нибудь играли на сцене?|I’ve tried several hobbies, but I’ve never acted on stage. I joined a choir last year and loved the first concert.
+The film was [boring] and I felt bored.~bored and I felt boring|I was [surprised] by the news.|We were disappointed when they called [off] the show.|What made you feel excited?|Мы были разочарованы результатом.|We were excited about the concert, but it was cancelled. My sister was disappointed, and I felt frustrated too.
+You [could] ask for help.~could to|You should [take] a short break.|Give the new class a [go].|What might you want to try?|Тебе стоит поговорить с другом.|I was nervous about joining the club. A friend said I could try one session first and take a break if I needed one.
+We’ve known each other [since] 2018.~for|I haven’t seen her [since] June.|We lost [touch] after school.|How long have you lived here?|Мы дружим уже десять лет.|I’ve lived here for ten years. I’ve known Max since we started work together, but I haven’t seen him since March.
+Would you mind [opening] the window?~open|Could you give me a [hand] with this?|Would you mind [waiting] here?|Could you check this for me?|Не могли бы вы закрыть дверь?|Would you mind covering my shift tomorrow? If you can’t, could you ask Mia to help me find someone?
+Have you sent the notes [yet]?~already yesterday|We’ve just [finished] the draft.|We decided to go [ahead] with it.|Have they booked the room yet?|Мы уже обсудили этот вопрос.|We’ve already booked the room and just sent the agenda. We haven’t confirmed the guest speaker yet.
+If you [finish] today, we’ll review it tomorrow.~will finish|If we hurry, we’ll meet the [deadline].|We’ll start [if] everyone agrees.|What will you do if it rains?|Если он позвонит, мы согласуем дату.|If the client calls today, we’ll agree a date. If she needs more time, we’ll move the deadline to Friday.
+Could you [share] the notes?~to share|If you reply today, I [will] book the room.|I’ll follow [up] with the client.|Could you send the final draft today?|Если ты поможешь, мы закончим раньше.|Could you send me the notes by noon? If you do, I’ll prepare the summary and share it before the meeting.
+I’d rather [take] the train.~to take|I prefer walking [to] driving.|A short break makes a [difference].|Would you rather stay or leave?|Я предпочитаю чай кофе.|I usually prefer tea to coffee. Today I’m tired, so I’d rather have a coffee and sit outside.
+He said he [was] tired.~is yesterday|She told me she [had] finished.|He moved away for [good].|What did she say about the meeting?|Она сказала, что опоздает.|Mia said she was busy and would call later. She told me she had sent the report already.
+[Although] it was expensive, we bought it.~However|I see your [point], but I disagree.|It was late. [However], we stayed.|Although it was raining we stayed.|Хотя было холодно, мы гуляли.|Although the park is small, it’s popular. I see your point about space. However, the trees are worth keeping.
+They [told] me they wanted a library.~said|She said she [wanted] more trees.|Residents want a [say] in the decision.|What did the residents tell you?|Он сказал, что хочет новый парк.|Residents said they wanted a park. One neighbour told me she preferred a library, and both groups wanted a say.
+It might [snow] overnight.~snows|The match may [start] late. (start)|I’ll take a coat just in [case].|What might happen this afternoon?|Возможно, мы перенесём пикник в помещение.|It may rain this afternoon. We’ll take umbrellas, and if the field is wet, we’ll meet indoors.
+If I [had] more time, I’d cook daily.~have tomorrow|If I lived closer, I [would] walk.|I’d take time [off] work to travel.|What would you do if you were free?|Если бы я жил ближе, я бы ходил пешком.|If I had more free time, I’d learn Spanish. If I lived near the coast, I’d swim every morning.
+This is the person [who] helped me.~where|That’s the room [where] we rehearsed.|A short pause helps me get to the [point].|Who is the person who helped you?|Это место, где я репетирую.|This is the room where I practise. My colleague, who gives excellent feedback, helps me prepare for talks.
+If we save enough, we [will] travel.~would if rich|If I had more time, I [would] join you.|We need to make a [commitment] today.|What will you do if the plan works?|Если бы у меня было больше времени, я бы помог.|If we finish on Friday, we’ll celebrate. If we had a larger team, we’d start a second project.`.split('\n').map(r=>r.split('|'))
+
+const extraTranslations=`I’ve known her since childhood.
+We’re meeting at six tomorrow.
+I was walking home when it started to rain.
+We were waiting when the rain started.
+I usually get up at seven.
+We have a little rice left.
+You don’t have to come early.
+We have a few spare chairs.
+Turn right after the bridge.
+This train is faster than the bus.
+Do you know where the restaurant is?
+Do you know when the bus leaves?
+I haven’t received my money back yet.
+If the screen freezes, wait a minute.
+The windows were repaired yesterday.
+The microphone was replaced before the meeting.
+Have you ever acted on stage?
+We were disappointed with the result.
+You should talk to a friend.
+We’ve been friends for ten years.
+Could you close the door?
+We’ve already discussed this.
+If he calls, we’ll agree on a date.
+If you help, we’ll finish earlier.
+I prefer tea to coffee.
+She said she would be late.
+Although it was cold, we went for a walk.
+He said he wanted a new park.
+We might move the picnic indoors.
+If I lived closer, I would walk.
+This is the place where I rehearse.
+If I have time, I’ll help.`.split('\n')
+function expandPractice(l,unit){
+ if(l.practiceVersion===2)return false
+ const row=extraPractice[unit-1]
+ if(!row)return false
+ const [choice,gap,lex,order,ru,audio]=row
+ const [q,wrong]=choice.split('~'), right=q.match(/\[(.*?)\]/)[1]
+ const fill=(kind,t)=>({kind,prompt:t.replace(/\[.*?\]/,'___'),answers:[t.match(/\[(.*?)\]/)[1]]})
+ const additions=[
+  {kind:'choice',prompt:q.replace(/\[.*?\]/,'___'),options:unit%2?[right,wrong]:[wrong,right],answers:[right]},
+  fill('gap',gap),fill('lex',lex),
+  {kind:'order',prompt:order.replace(/[.!?]$/,'').split(' ').reverse().join(' / '),answers:[order]},
+  {kind:'translate',prompt:ru,answers:[extraTranslations[unit-1]]}
+ ]
+ if(!l.exercises?.length)l.exercises=[]
+ l.exercises.push(...additions.slice(0,Math.max(0,10-l.exercises.length)))
+ const term=l.words?.[0]?.term||l.title
+ const detail=audio.split(/(?<=[.!?])\s+/)[0]
+ const message=audio.split(/(?<=[.!?])\s+/).slice(-1)[0]
+ const followups=[
+  [`What happens in the second recording about ${l.title.toLowerCase()}? Give two details.`,'Что произошло во второй записи? Назовите две детали.','Listen for who, when and what.',audio],
+  [`Role-play with a partner. Your partner says: “${detail}” Ask them a question about one detail, then respond to their answer.`,'Продолжите диалог с партнёром. Уточните одну деталь и отреагируйте на ответ.','Ask a specific question about the quoted line.',''],
+  [`Read this short passage: “${audio}” Summarise it in two sentences and write one question you still have.`,'Прочитайте отрывок, кратко перескажите его и задайте вопрос.','Use your own words.',''],
+  [`You receive this message: “${message}” Write a two- or three-sentence reply. Include a relevant question and try to use “${term}”.`,'Ответьте на сообщение двумя-тремя предложениями. Добавьте вопрос и изученное выражение.','Check that the question fits the message.','']
+ ]
+ for(let i=2;i<=5;i++){
+  const [ask,ru,hint,audio]=followups[i-2]
+  if(l.tasks?.[i]&&!l.tasks[i].followup)l.tasks[i].followup={ask,ru,hint,audio}
+ }
+ l.practiceVersion=2
+ return true
+}
+
+
+function expandSavedLesson(l,c){
+ if(l.practiceVersion===2)return false
+ if(!Array.isArray(l.tasks)||l.tasks.length<6)return false
+ if(l.plan&&l.exercises?.length>=10&&l.tasks.slice(2,6).every(t=>t.followup))return false
+ const words=(l.words||[]).filter(w=>w.term&&w.example)
+ // Older imports have only a grammar task and glossary, without a separate syllabus row.
+ if(!l.plan)l.plan={grammar:l.tasks[1].ask,lexis:l.goal||l.title,lexisEN:l.goalEN||l.title,
+  rule:l.tasks[1].ru||l.tasks[1].ask,ruleEN:l.tasks[1].ask,example:words[0]?.example||l.tasks[1].hint||''}
+ const ex=l.exercises||(l.exercises=[])
+ if(ex.length<10){
+  const term=words[0]?.term||l.plan?.grammar||l.title
+  const other=words.find(w=>w.term!==term)?.term
+  const example=words[0]?.example||l.plan?.example||l.tasks[1].ask
+  const cloze=(sentence,word)=>word&&sentence.toLowerCase().includes(word.toLowerCase())
+   ?sentence.replace(new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),'___'):null
+  const first=cloze(example,term)
+  const second=words[1]&&cloze(words[1].example,words[1].term)
+  const additions=[]
+  if(first&&other)additions.push({kind:'choice',prompt:first,options:[term,other],answers:[term]})
+  if(second)additions.push({kind:'gap',prompt:second,answers:[words[1].term]})
+  if(first)additions.push({kind:'lex',prompt:`Complete the example using the expression meaning “${words[0].meaning||term}”: ${first}`,answers:[term]})
+  const ordered=words[1]?.example||example
+  additions.push({kind:'order',prompt:ordered.replace(/[.!?]$/,'').split(' ').reverse().join(' / '),answers:[ordered]})
+  additions.push({kind:'translate',prompt:words[0]?.meaning||l.goal||l.title,answers:[term]})
+  const add=item=>{
+   if(ex.length<10&&!ex.some(e=>e.prompt===item.prompt))ex.push(item)
+  }
+  for(const item of additions)add(item)
+  // Build distinct recall prompts from the learner's own material when the glossary is short.
+  for(const text of [l.plan.example,...words.map(w=>w.example),l.tasks[2].audio,...l.tasks.map(t=>t.ask)]){
+   if(!text||ex.length>=10)continue
+   const tokens=text.trim().split(/\s+/)
+   if(tokens.length>1&&tokens.length<=28)add({kind:'order',prompt:tokens.slice().reverse().join(' / '),answers:[text]})
+   for(const m of text.matchAll(/[\p{L}\p{M}]+/gu)){
+    if(ex.length>=10)break
+    const answer=m[0]
+    const cue=answer.length>2?` (${answer[0]}…)`:''
+    add({kind:'gap',prompt:text.slice(0,m.index)+'___'+text.slice(m.index+answer.length)+cue,answers:[answer]})
+   }
+  }
+ }
+ const term=words[0]?.term||l.title
+ const audio=words.slice(0,3).map(w=>w.example).join(' ')||l.plan?.example||l.tasks[2].audio||l.tasks[2].ask
+ const detail=audio.split(/(?<=[.!?])\s+/)[0]
+ const message=audio.split(/(?<=[.!?])\s+/).slice(-1)[0]
+ const prompts=[
+  [`Listen to these examples about ${l.title}. Identify two expressions and explain their meaning.`,'Прослушайте примеры, выделите два выражения и объясните их.','Listen for the target expressions.',audio],
+  [`Role-play with a partner. Your partner says: “${detail}” Ask about one detail and respond to the answer.`,'Уточните одну деталь и отреагируйте на ответ партнёра.','Ask for a specific detail.',''],
+  [`Read these examples: “${audio}” Explain how two expressions are used. Write one question about them.`,'Прочитайте примеры, объясните два выражения и задайте вопрос.','Use your own words.',''],
+  [`You receive this message: “${message}” Write a short reply using “${term}” and include a question.`,'Ответьте на сообщение с изученным выражением и вопросом.','Check that the question fits the message.','']
+ ]
+ prompts.forEach(([ask,ru,hint,audio],j)=>{if(!l.tasks[j+2].followup)l.tasks[j+2].followup={ask,ru,hint,audio}})
+ l.practiceVersion=2
+ return true
+}

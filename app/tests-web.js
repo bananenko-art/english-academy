@@ -22,7 +22,9 @@ assert.equal(grammarB1.length,C.lessons.length)
 for(const lesson of C.lessons){
  const rule=grammarB1[lesson.unit-1]
  assert.equal(lesson.plan.grammar,rule[0])
- assert.equal(lesson.exercises.length,5)
+ assert.equal(lesson.exercises.length,10)
+ assert.ok(lesson.tasks.slice(2).every(t=>t.followup.ask&&t.followup.ask!==t.ask))
+ assert.notEqual(lesson.tasks[2].audio,lesson.tasks[2].followup.audio)
  assert.ok(lesson.exercises.every(x=>x.prompt&&x.answers[0]))
  assert.equal(rule.length,8)
  assert.ok(rule[4].includes('___')&&['0','1'].includes(rule[7]))
@@ -74,6 +76,29 @@ const rows=['Урок | Hello | Привет | Greetings',...L.tasks.map((s,i)=>
 const plan=[marker(y),rows,rows,rows,rows,'КОНЕЦ'].join('\n')
 assert.equal(readWebBlock(y,plan).length,4)
 assert.throws(()=>readWebBlock(y,plan.replace(rows,'')))
+assert.throws(()=>readWebBlock({...y,practiceVersion:2},plan))
+const full=[rows,'План | some | кафе | cafe | Правило | Rule | Some tea.',
+ ...L.tasks.slice(2).map((s,i)=>(i+3)+'b | '+s.followup.ask+' | '+s.followup.ru+' | '+s.followup.hint),
+ 'Аудио2 | New recording',
+ ...L.exercises.map(e=>['Задание',e.kind,e.prompt,e.answers[0],...(e.options||[]).filter(v=>v!==e.answers[0])].join(' | '))
+].join('\n')
+const fullPlan=[marker(y),full,full,full,full,'КОНЕЦ'].join('\n')
+assert.equal(readWebBlock({...y,practiceVersion:2},fullPlan)[0].exercises.length,10)
+const previous=fresh()
+const prior=previous.courses[0].lessons
+for(const l of prior){
+ delete l.practiceVersion
+ l.exercises.length=5
+ l.tasks.forEach(t=>delete t.followup)
+ l.practice={index:3,items:{1:{ok:true,text:'saved'}}}
+}
+assert(migrateProfiles(previous))
+assert(!migrateProfiles(previous))
+for(const l of prior){
+ assert.equal(new Set(l.exercises.map(x=>x.prompt)).size,10)
+ assert.equal(l.practice.items[1].text,'saved')
+ assert.equal(l.practice.index,3)
+}
 console.log('Web transfer checks OK')
 }
 vm.runInNewContext(code+'\n;('+checks.toString()+')()', {

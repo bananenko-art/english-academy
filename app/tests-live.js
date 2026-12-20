@@ -104,6 +104,10 @@ async function run(){
   const pic=async name=>{if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,name+'.png'),fullPage:true})}
   await p.goto(origin)
   await p.waitForSelector('.hero')
+  assert.equal(await p.evaluate(()=>S.ui),'en')
+  await p.locator('[data-do=lang]').click()
+  await p.waitForFunction(()=>S.ui==='ru')
+  await p.waitForSelector('.hero')
   assert.equal(await p.locator('.programmeRow .openLesson').first().innerText(),'Начать урок')
   await pic('liveHome')
   await click('demo')

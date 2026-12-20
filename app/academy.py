@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl
 from providers import Problem
 
 BASE=Path(__file__).resolve().parent
-VERSION='1.3'
+VERSION='1.4'
 def build_id():
     digest=hashlib.sha256()
     for path in sorted([*BASE.glob('*.py'),BASE/'voices.json',*(BASE/'web').glob('*')]):
@@ -159,6 +159,7 @@ def validate_course(c):
     def uid(x): return isinstance(x,str) and re.fullmatch('[a-f0-9-]{32,36}',x)
     if not uid(c['id']) or c['schema']!=1: raise Problem('FORMAT')
     for k in ('name','language','locale','level','goals','prompt'): tutor.clean(c[k],5000)
+    tutor.clean(c.get('baseLanguage','Russian'),80)
     for k in ('errors','lessons','words','scores'):
         if not isinstance(c[k],list): raise Problem('FORMAT')
     if not isinstance(c['activity'],dict): raise Problem('FORMAT')
@@ -263,7 +264,7 @@ def route(path,d):
     if d.get('demo') is True and not demo: raise Problem('CONFLICT')
     if demo:
         l=c['demo']
-        c={**c,'language':'English','locale':'en-US','level':'B1','lessons':[],'words':[],'errors':[],
+        c={**c,'language':'English','baseLanguage':'Russian','locale':'en-US','level':'B1','lessons':[],'words':[],'errors':[],
            'goals':l['goal'],'prompt':'Give a six-minute demo for a Russian-speaking learner.'}
     elif action=='duplex' and d.get('intro') is True:
         visit=welcome.guide(c,state.get('ui'))

@@ -159,7 +159,7 @@ def export(root,c,usage,cache):
     table('Программа обучения','Программа',['№','Тема','Грамматика','Лексика','Цель урока','Тип','Статус','Этап','Минуты','Практика','Домашнее задание','Сдано'],
         [9,32,32,32,50,20,20,12,14,16,50,13],[[i+1,l['title'],l.get('plan',{}).get('grammar',''),l.get('plan',{}).get('lexis',''),l['goal'],
         {'course':'Курс','extra':'Практика','free':'Диалог'}[l['kind']],course_status(l),l['index']+1,round(l['seconds']/60,1),
-        str(sum(1 for item in l.get('practice',{}).get('items',{}).values() if item.get('ok'))) + ' из 5' if l.get('exercises') else '—',
+        str(sum(1 for item in l.get('practice',{}).get('items',{}).values() if item.get('ok'))) + ' из '+str(len(l['exercises'])) if l.get('exercises') else '—',
         l['homework'],'Да' if l.get('hw') else '—'] for i,l in enumerate(lessons)])
     table('Мой словарь','Словарь',['Слово или выражение','Перевод','Пример','Повторить на уроке','Удачных повторений подряд'],
         [35,38,62,24,25],[[w['term'],w['meaning'],w['example'],w['due'],w['hits']] for w in c['words']])
@@ -215,6 +215,13 @@ def export(root,c,usage,cache):
                 draft=l.get('stageWork',{}).get(str(idx-1),{}).get('draft')
                 if draft:doc.add_paragraph('Черновик\n'+safe(draft))
                 if t['audio']: doc.add_paragraph(safe(t['audio']))
+                if t.get('followup'):
+                    second=t['followup']
+                    doc.add_heading('Task 2',2)
+                    doc.add_paragraph(safe(second['ask']))
+                    if second.get('audio'):doc.add_paragraph(safe(second['audio']))
+                    draft=l.get('stageWork',{}).get(str(idx-1)+'b',{}).get('draft')
+                    if draft:doc.add_paragraph('Черновик\n'+safe(draft))
             if l.get('drills'):
                 doc.add_heading('Дополнительные задания',1)
                 for n,book in enumerate(l['drills'],1):

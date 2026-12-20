@@ -333,6 +333,14 @@ dialog:has(#webResult) .error:empty{display:none}
 .drillOption small,.exampleLine small{display:block;font-size:13px;color:var(--muted);font-weight:400}
 .drillOption small{margin-top:4px}
 .drillView{margin-top:12px}
+.roundPicker{display:inline-flex;gap:3px;padding:3px;border-radius:12px;background:var(--wash);margin:12px 0 4px}
+.roundPicker button{font-size:14px;padding:7px 15px;min-height:34px;color:var(--muted)}
+.roundPicker [aria-pressed=true]{background:var(--teal);color:white}
+.liveBoard .roundPicker{display:flex;width:max-content;max-width:100%}
+.quickCheck .numbers{flex-wrap:wrap;max-width:100%}
+.liveBoard .quickCheck .numbers{display:grid;grid-template-columns:repeat(5,1fr);width:100%}
+.lessonTools .white[data-do="extra-picker"]{color:#125947;background:white;border-color:#abcbc1}
+.lessonTools .white[data-do="extra-picker"]:hover{background:#eaf6ef}
 .drillView>.spread{color:var(--teal);font-size:14px;margin-bottom:7px}
 .writingBox{display:grid;gap:10px;margin-top:16px;grid-template-columns:minmax(0,1fr);text-align:left}
 .writingBox label{color:var(--teal);font-size:14px;font-weight:650}
@@ -348,3 +356,13 @@ dialog:has(#webResult) .error:empty{display:none}
 .writingBox #wait:empty{display:none}
 @media(max-width:680px){.lessonTools{gap:7px}.lessonTools button{padding:9px;font-size:13px}.lessonTools.asking span{flex-basis:100%}.lessonTools svg{flex-shrink:0}}
 
+
+.languageFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.languageFields [hidden]{display:none!important}
+.profileAdvanced{margin:12px 0}
+.profileAdvanced summary{cursor:pointer}
+@media(max-width:560px){
+ .languageFields{grid-template-columns:1fr}
+ .quickCheck .numbers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}
+ .quickCheck .numbers button{padding-inline:3px;min-height:36px}
+}

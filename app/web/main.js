@@ -153,7 +153,7 @@ function draw(){
  const nav=[['home',t('Главная','Home')],['course',t('Мой курс','Course')],['words',t('Словарь','Vocabulary')],['progress',t('Прогресс','Progress')]]
  $('header').innerHTML=`<div class="bar">${B('home',`<span class="mark">${I('AudioLines',25)}</span>English Academy`,'','logo')}
  <nav>${nav.map(([k,v])=>B(k,v,'',screen===k||screen==='lesson'&&k==='course'?'on':'')).join('')}</nav>
- <div class="row tools">${B('lang',S.ui==='ru'?'EN':'RU','Languages')}${iconBtn('settings','Settings',t('Настройки','Settings'))}<i class="divider"></i>${B('profiles',`<span class="avatar">${h(C.name[0].toUpperCase())}</span><span class="narrow">${h(C.name.slice(0,12))}</span>${I('ChevronDown',15)}`)}</div></div>`
+ <div class="row tools">${B('lang',S.ui==='ru'?'EN':'RU','Languages')}${iconBtn('settings','Settings',t('Настройки','Settings'))}<i class="divider"></i>${B('profiles',`<span class="avatar">${h(displayName(C)[0].toUpperCase())}</span><span class="narrow">${h(displayName(C).slice(0,12))}</span>${I('ChevronDown',15)}`)}</div></div>`
  main.innerHTML=({home,course:courseView,lesson:classroom,words:wordView,progress:progress,flash:flashView})[screen]()
  if($('#draft'))$('#draft').value=L.draft
  if(webMode())webLayout()
@@ -225,7 +225,8 @@ function list(arr){
  ${B((l.done?'past:':'start:')+l.id,lessonLabel(l),'','smallbtn','aria-label="'+lessonLabel(l)+' · '+h(l.title)+'"')}</div>`
  }).join('')||`<p class="mt">${t('Создайте первый урок с ИИ.','Generate your first lesson.')}</p>`
 }
-function preferredName(c=C){return c.name==='Ученик'?'':c.name.trim()}
+function preferredName(c=C){return ['Ученик','Learner'].includes(c.name)?'':c.name.trim()}
+function displayName(c){return preferredName(c)||t('Ученик','Learner')}
 function renameLearner(name){
  const value=name.trim().replace(/\s+/g,' ')
  if(!value||value.length>50)throw Error('FORMAT')
@@ -350,6 +351,19 @@ const log=(role,text,extra={})=>L.chat.push({role,text,...extra})
 function transcript(l){
  return `<div class="journal">${l.chat.map(m=>`<div class="bubble ${m.role}">${h(m.text)}</div>`).join('')}</div>`
 }
+const roundAt=(l,i=l.index)=>l.tasks[i]?.followup&&l.rounds?.[i]===1?1:0
+const activeTask=(l,i=l.index)=>roundAt(l,i)?l.tasks[i].followup:l.tasks[i]
+const workKey=(l,i=l.index,round=roundAt(l,i))=>round?i+'b':String(i)
+const moreInStage=l=>!!l.tasks[l.index]?.followup&&!roundAt(l)
+function advanceLabel(l){
+ if(moreInStage(l))return t('Задание 2','Task 2')
+ return l.kind==='free'||l.index===5?t('Завершить урок','Finish lesson'):t('Следующий этап','Next stage')
+}
+function roundPicker(l){
+ if(!l.tasks[l.index]?.followup||currentDrill(l))return ''
+ return `<div class="roundPicker" role="group" aria-label="${t('Задания этапа','Stage activities')}">${[0,1].map(n=>
+  B('round:'+n,t('Задание ','Task ')+(n+1),'','',`aria-pressed="${roundAt(l)===n}"`)).join('')}</div>`
+}
 function stageBar(l){
  const p=l.plan
  return `<section class="lessonPlan"><div class="planLine">
@@ -357,7 +371,7 @@ function stageBar(l){
  ${p?`<span>${t('Грамматика','Grammar')} <strong>${h(p.grammar)}</strong></span>
  <span>${t('Лексика','Vocabulary')} <strong>${h(t(p.lexis,p.lexisEN))}</strong></span>`:''}
  </div><div class="stageBar" role="group" aria-label="${t('Этапы урока','Lesson stages')}">${l.tasks.map((_,i)=>
-  B('stage:'+i,`<span>${i+1}</span>${i===1&&p?t('Грамматика','Grammar')+' · '+practiceCount(l)+'/5':stages()[i]}`,'','',l.index===i?'aria-current="step"':'')).join('')}</div></section>`
+  B('stage:'+i,`<span>${i+1}</span>${i===1&&l.exercises?.length?t('Грамматика','Grammar')+' · '+practiceCount(l)+'/'+l.exercises.length:stages()[i]}`,'','',l.index===i?'aria-current="step"':'')).join('')}</div></section>`
 }
 function backStage(l){
  return B('previous',t('Назад','Back'),'ArrowLeft','outline backStage',l.index?`title="${stages()[l.index-1]}"`:'disabled')
@@ -383,9 +397,9 @@ function openDrills(history=false){
  if(!L?.plan||paused||busy||voice?.qa||L.pending)return
  const plan=L.plan
  const button=(f,label,topic,icon)=>B('extra-generate:'+f,`<span>${label}<small>${h(topic)}</small></span>${I('ChevronRight')}`,icon,'white drillOption')
- const saved=(L.drills||[]).map((x,n)=>B('extra-select:'+x.id,`<span>${drillLabel(x.focus)} · №${n+1}<small>${h(x.when)}</small></span><b>${practiceCount(x)}/5</b>`,'BookOpen','white drillOption')).reverse().join('')
+ const saved=(L.drills||[]).map((x,n)=>B('extra-select:'+x.id,`<span>${drillLabel(x.focus)} · №${n+1}<small>${x.stage!=null?stages()[x.stage]+' · ':''}${h(x.when)}</small></span><b>${practiceCount(x)}/${x.exercises.length}</b>`,'BookOpen','white drillOption')).reverse().join('')
  modal(history?t('Мои задания','My exercises'):t('Дополнительные задания','Extra exercises'),`
- ${history?'':`<p>${t('Преподаватель составит пять новых заданий по этому уроку. Ответы на основные задания сохранятся.','Your tutor will create five exercises for this lesson. Your original answers will be kept.')}</p>
+ ${history?'':`<p><b>${stages()[L.index]}</b> · ${t('10 новых заданий по текущему этапу. Основные ответы сохранятся.','10 new exercises for this stage. Your existing answers will be kept.')}</p>
  ${button('vocabulary',t('Лексика по уроку','Lesson vocabulary'),t(plan.lexis,plan.lexisEN),'BookOpenText')}
  ${button('grammar',t('Грамматика по уроку','Lesson grammar'),plan.grammar,'PencilLine')}
  ${voice?.kind==='duplex'?`<small>${t('Во время генерации Live остаётся на связи.','Live stays connected while exercises are generated.')}</small>`:''}`}
@@ -413,7 +427,8 @@ async function generateDrills(focus){
  try{
   const exercises=await ask('drills',{focus})
   if(L!==l||!dialog.open||paused)return
-  const book={id:id(),when:lessonTime(),focus,exercises,practice:{index:0,items:{}}}
+  if(exercises.length!==10)throw Error('FORMAT')
+  const book={id:id(),when:lessonTime(),focus,stage:l.index,round:roundAt(l),exercises,practice:{index:0,items:{}}}
   l.drills??=[]
   l.drills.push(book)
   await useDrill(book.id)
@@ -427,7 +442,6 @@ function drillView(book){
  <h3>${h(topic)}</h3>${practiceView(book)}<div id="wait" role="status" class="small green"></div></section>`
 }
 function practiceLabel(l,i){
- if(!l.focus)return practiceLabels()[i]
  const kind=l.exercises[i].kind
  return kind==='choice'&&l.focus==='vocabulary'?t('Выберите слово','Choose a word'):practiceLabels()[['choice','gap','lex','order','translate'].indexOf(kind)]
 }
@@ -456,11 +470,11 @@ function practiceView(l){
  const target=next<0?l.exercises.findIndex((_,j)=>!items[j]?.ok):next
  const compare=q.kind==='translate'||q.kind==='order'
  const message=a.ok?t('Верно!','Correct!'):a.reveal?t('Образец ответа','Model answer'):compare?t('Другой вариант? Сверьте с образцом.','A different answer? Compare with the model.'):t('Попробуйте ещё раз.','Try again.')
- return `<div class="quickCheck"><div class="spread wrap"><b>${i+1}/5 · ${practiceLabel(l,i)}</b><div class="numbers">${nums}</div></div>
+ return `<div class="quickCheck"><div class="spread wrap"><b>${i+1}/${l.exercises.length} · ${practiceLabel(l,i)}</b><div class="numbers">${nums}</div></div>
  ${choices||`<div class="sentence">${h(a.ok&&q.prompt.includes('___')?q.prompt.replace('___',a.text):q.prompt)}</div>`}
  <div class="answerControls">${control}</div>
  ${answered?`<div class="spread wrap"><strong role="status" class="${a.ok?'green':'warn'}">${message}</strong>
- ${a.ok?(target>=0?B('practice:'+target,t('Дальше','Next')+I('ArrowRight'),'','smallbtn'):`<b class="green">${t('5 из 5 · Готово','5 of 5 · Done')}</b>`):
+ ${a.ok?(target>=0?B('practice:'+target,t('Дальше','Next')+I('ArrowRight'),'','smallbtn'):`<b class="green">${l.exercises.length} / ${l.exercises.length} · ${t('Готово','Done')}</b>`):
  !a.reveal?B('practice-answer',t('Показать образец','Show example'),'','smallbtn'):''}</div>`:''}
  ${a.reveal?`<div class="modelText">${h(q.answers[0])}</div>`:''}
  ${a.ok===false&&compare&&planMode()&&cfg()?B('practice-review',t('Проверить мой вариант с ИИ','Ask AI to check my answer'),'Sparkles','smallbtn'):''}
@@ -507,12 +521,12 @@ async function practiceAction(k,v){
  await save()
 }
 function stageMaterial(l){
- const rule=l.index===1&&l.plan,task=l.tasks[l.index]
+ const rule=l.index===1&&l.plan,task=activeTask(l)
  if(!rule){
   return l.index===1&&task.ask!==l.question?`<div class="ruleBox">${h(task.ask)}</div>`:''
  }
  return `<section class="lessonRule"><h2>${h(rule.grammar)}</h2>
- <p>${h(t(rule.rule,rule.ruleEN))}</p><div class="exampleLine">${h(rule.example)}</div>
+ <p>${h(rule.rule||rule.ruleEN)}</p><div class="exampleLine">${h(rule.example)}</div>
  ${practiceView(l)}</section>`
 }
 function writingStep(l){
@@ -551,7 +565,7 @@ async function sendWriting(){
   const feedback=result?[result.feedback,...issues.map(x=>x.original+' → '+x.better+'\n'+x.why)].join('\n\n'):
     linked?t('Ответ передан преподавателю в Live.','Sent to your Live tutor.'):t('Сохранено без проверки.','Saved without grading.')
   const attempt=id()
-  log('me',text,{stage:4,attempt,written:true})
+  log('me',text,{stage:4,round:roundAt(l),attempt,written:true})
   log(result?'teacher':'note',feedback,{stage:4,written:true,attempt})
   if(result){
    l.summary=result.summary
@@ -590,12 +604,12 @@ function exercise(l){
  const editor=writingStep(l)&&voice?.kind==='duplex'?writingEditor(l,true):''
  const vocab=p&&l.index!==5?`<details class="wordHelp"><summary>${t('Лексика урока','Lesson vocabulary')} · ${l.words.length}</summary>
  ${l.words.map(w=>`<p><b>${h(w.term)}</b> — ${h(w.meaning)}<br>${h(w.example)}</p>`).join('')}</details>`:''
- return `${stageMaterial(l)}${topic}<div class="taskLabel">${title}</div>
+ return `${roundPicker(l)}${stageMaterial(l)}${topic}<div class="taskLabel">${title}</div>
  <div class="task" lang="${h(C.locale)}">${h(question)}</div>${editor}${model}${vocab}`
 }
 function feedback(l){
  const last=l.chat.at(-1)
- if(!last?.feedback||last.showOn!==l.index)return ''
+ if(!last?.feedback||last.showOn!==l.index||(last.showRound||0)!==roundAt(l))return ''
  return `<div class="feedback"><b>${t('Комментарий преподавателя','Tutor feedback')}</b><div>${h(last.text)}</div></div>`
 }
 function lessonHistory(l){
@@ -604,7 +618,7 @@ function lessonHistory(l){
 function classroom(){
  if(L.kind==='trainer')return voice?.kind==='duplex'?conversationView():trainerRoom(L)
  if(L.kind==='intro')return voice?.kind==='duplex'?conversationView():welcomeSummary()
- const l=L,free=l.kind==='free',task=l.tasks[l.index]
+ const l=L,free=l.kind==='free',task=activeTask(l)
  if(voice&&voice.kind!=='dictate'&&(!paused&&!l.done||voice.finishing))return conversationView()
  if(l.done)return `<div class="card stack"><span class="green">${t('Занятие завершено','Lesson complete')}</span><h1>${h(l.title)}</h1><p>${h(l.summary||trGoal(l))}</p>${transcript(l)}
  ${l.homework?`<h3>${t('Домашнее задание','Homework')}</h3><p>${h(l.homework)}</p><textarea id="hw" rows="4">${h(l.hw||'')}</textarea>${B('hw',t('Сохранить ответ','Save answer'),'Check','outline')}`:''}${B('home',t('На главную','Home'),'ArrowLeft','primary')}</div>`
@@ -630,7 +644,7 @@ function classroom(){
  ${l.pending?`<div class="tip mt">${planMode()?t('Ответ сохранён. Нажмите «Проверить», чтобы продолжить урок.','Answer saved. Select Check to continue.'):t('Ответ сохранён. Повторная проверка может быть платной.','Answer saved. Retrying may incur a charge.')}<p>${h(l.pending.text)}</p>${B('retry',t('Проверить','Check'),'RefreshCw','smallbtn')}${B('revise',t('Изменить','Edit'),'PencilLine','smallbtn')}</div>`:''}
  ${writingStep(l)?writingEditor(l,false):`<textarea id="draft" class="mt" rows="2" maxlength="6000" aria-label="${t('Ответ','Answer')}" placeholder="${t('Напишите ответ или включите разговор…','Type your answer or start talking…')}" ${l.pending?'disabled':''}></textarea>
  <div class="spread mt wrap">${B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}${B('answer',cfg()?t('Ответить','Send'):t('Записать ответ','Save answer'),'Send','primary',l.pending?'disabled':'')}</div>`}
- <div class="spread stageActions">${free?'':backStage(l)}${B('skip',(free||l.index===5?t('Завершить','Finish'):t('Следующий этап','Next step'))+I('ArrowRight'),'','outline')}</div>`}
+ <div class="spread stageActions">${free?'':backStage(l)}${B('skip',advanceLabel(l)+I('ArrowRight'),'','outline')}</div>`}
  ${free?'':lessonHistory(l)}
  </section><aside class="stack"><div class="card side">
  ${S.mascot?'<div class="teacherPic"></div>':''}<h3>${t('Ваш преподаватель','Your tutor')}</h3>
@@ -662,33 +676,38 @@ async function start(l,talk=false,welcomeTurns=[]){
  }
 }
 // The live question can differ from the printed exercise. Keep it and the draft on their own step.
-function moveToStage(i){
+function moveToStage(i,round=roundAt(L,i)){
  if(voice?.checkIn)voice.checkIn=''
  delete L.activeDrill
  const work=L.stageWork ??= {}
- const fields=['question','draft','hint','ru','script','heard','dictated','webRU']
- work[L.index]=Object.fromEntries(fields.map(k=>[k,L[k]]))
+ const fields=['question','draft','hint','ru','script','heard','dictated','webRU','writing']
+ work[workKey(L)]=Object.fromEntries(fields.map(k=>[k,L[k]]))
  L.index=i
+ if(L.tasks[i].followup)(L.rounds??={})[i]=round
  clearHints()
- L.question=L.tasks[i].ask;L.draft='';L.dictated=false;L.webRU=''
- if(work[i])Object.assign(L,work[i])
- delete work[i]
+ delete L.writing
+ L.question=activeTask(L).ask;L.draft='';L.dictated=false;L.webRU=''
+ const key=workKey(L)
+ if(work[key])Object.assign(L,work[key])
+ delete work[key]
  delete L.liveStageStart
  delete L.liveStageIndex
 }
-async function selectStage(i){
+async function selectStage(i,round){
  if(voice?.qa)return notice(t('Сначала нажмите «Вернуться к заданию».','Select Back to exercise first.'))
- if(!L||L.done||L.kind==='free'||L.kind==='intro'||!Number.isInteger(i)||!L.tasks[i]||L.index===i||busy||submitting||conflict)return
+ if(!L||L.done||L.kind==='free'||L.kind==='intro'||!Number.isInteger(i)||!L.tasks[i]||busy||submitting||conflict)return
+ if(round==null)round=roundAt(L,i)
+ if(L.index===i&&roundAt(L)===round||round===1&&!L.tasks[i].followup)return
  if(webMode()&&C.exchange?.lesson===L.id)return webReturn()
  if(L.pending)return notice(t('Проверьте сохранённый ответ или нажмите «Изменить».','Check the saved answer or select Edit first.'))
  const v=voice
- if(v?.kind==='duplex')return advanceLive(v,true,i)
+ if(v?.kind==='duplex')return advanceLive(v,true,i,round)
  if(v?.processing)return
  const speaking=v&&['turn','practice'].includes(v.kind)
  if(speaking){endRecording(v);v.translation=''}
  else stopVoice()
  stopSound()
- moveToStage(i)
+ moveToStage(i,round)
  if(speaking&&L.draft.trim())stopVoice()
  if(paused)resumeCall=''
  const op=save()
@@ -697,6 +716,7 @@ async function selectStage(i){
  await op
 }
 function next(){
+ if(moreInStage(L)){moveToStage(L.index,1);return}
  delete L.liveStageStart
  delete L.liveStageIndex
  if(L.kind==='free'||L.index===5){
@@ -753,8 +773,9 @@ async function grade(text,spoken){
   l.summary=r.summary
   delete l.pending
   if(r.complete&&l.kind!=='free')next()
-  else {l.question=r.next||l.tasks[l.index].ask;l.ru='';l.hint=false}
+  else {l.question=r.next||activeTask(l).ask;l.ru='';l.hint=false}
   l.chat.at(-1).showOn=l.index
+  l.chat.at(-1).showRound=roundAt(l)
  }
  await save();draw()
 }
@@ -808,8 +829,34 @@ function settings(advanced=false){
  await save();close();draw()
  })
 }
+const languageChoices=[
+ ['English','en-US','Английский'],['Russian','ru-RU','Русский'],['Spanish','es-ES','Испанский'],
+ ['French','fr-FR','Французский'],['German','de-DE','Немецкий'],['Italian','it-IT','Итальянский'],
+ ['Portuguese','pt-PT','Португальский'],['Chinese','zh-CN','Китайский'],['Japanese','ja-JP','Японский'],
+ ['Korean','ko-KR','Корейский'],['Arabic','ar-SA','Арабский'],['Hindi','hi-IN','Хинди']
+]
+function languageSelect(key,label,value){
+ const known=languageChoices.some(x=>x[0]===value)
+ return `<label>${label}<select name="${key}">${languageChoices.map(([n,loc,ru])=>`<option value="${n}" ${n===value?'selected':''}>${h(t(ru,n))}</option>`).join('')}<option value="__other" ${known?'':'selected'}>${t('Другой язык','Other language')}</option></select>
+ <input name="${key}Custom" maxlength="50" placeholder="${t('Название языка','Language name')}" value="${h(known?'':value)}" ${known?'hidden disabled':''}></label>`
+}
+function languageLocale(name){
+ const known=languageChoices.find(x=>x[0].toLowerCase()===name.toLowerCase())
+ if(known)return known[1]
+ try{
+  if(/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(name))return new Intl.Locale(name).baseName
+  const names=new Intl.DisplayNames(['en'],{type:'language',fallback:'none'})
+  for(let a=97;a<=122;a++)for(let b=97;b<=122;b++){
+   const code=String.fromCharCode(a,b)
+   if(names.of(code)?.toLowerCase()===name.toLowerCase())return new Intl.Locale(code).maximize().baseName
+  }
+ }catch{}
+ return ''
+}
+function baseLocale(c=C){return languageLocale(c.baseLanguage||'Russian')||'ru-RU'}
 function profiles(){
- modal(t('Ученики и языки','Learners and languages'),`<div>${S.courses.map(c=>`<div class="spread item"><span class="avatar">${h(c.name[0])}</span><div class="fill"><b>${h(c.name)}</b><p>${h(c.language)} · ${h(c.level)}</p></div>${c.id===C.id?B('edit',t('Изменить','Edit'),'PencilLine','smallbtn'):B('switch:'+c.id,t('Выбрать','Select'),'ArrowRight','smallbtn')}</div>`).join('')}</div>
+ const label=name=>{const lang=languageChoices.find(([n])=>n===name);return lang?t(lang[2],lang[0]):name}
+ modal(t('Ученики и языки','Learners and languages'),`<div>${S.courses.map(c=>`<div class="spread item"><span class="avatar">${h(displayName(c)[0])}</span><div class="fill"><b>${h(displayName(c))}</b><p>${h(label(c.language))} · ${h(c.level)} · ${t('Объяснения','Explanations')} — ${h(label(c.baseLanguage||'Russian'))}</p></div>${c.id===C.id?B('edit',t('Изменить','Edit'),'PencilLine','smallbtn'):B('switch:'+c.id,t('Выбрать','Select'),'ArrowRight','smallbtn')}</div>`).join('')}</div>
  ${B('newuser',t('Добавить ученика','Add learner'),'UserRound','outline')}${B('newlang',t('Добавить язык','Add language'),'Languages','outline')}`)
 }
 async function switchTo(c){
@@ -818,25 +865,38 @@ async function switchTo(c){
 }
 function profileEdit(mode){
  const edit=mode==='edit',newLang=mode==='newlang'
- modal(t('Настройки курса','Course settings'),`${newLang?'':input('name',nameLabel(),edit?preferredName():'','maxlength="50"')+'<small>'+nameNote()+'</small>'}
- ${edit?`<div class="note">${h(C.language)} · ${t('Для другого языка создайте отдельный курс.','Add a separate course for another language.')}</div>`:input('language',t('Язык курса','Target language'),newLang?'':'English','maxlength="50"')}
- <div class="fields">${pick('level',t('Уровень','Level'),levels,edit?C.level:'B1')}
- ${input('locale',t('Код языка для озвучки','Voice locale'),edit?C.locale:newLang?'':'en-US','maxlength="18" list="locales" placeholder="en-US, en-GB, es-ES…"')}<datalist id="locales">${options(['en-US','en-GB','fr-FR','es-ES','de-DE','zh-CN','it-IT','ja-JP'])}</datalist></div>
+ const base=edit||newLang?C.baseLanguage||'Russian':'Russian'
+ const target=languageChoices.map(([name])=>name).find(lang=>lang!==base&&
+  (!newLang||!S.courses.some(c=>c.learnerId===C.learnerId&&c.language===lang)))||''
+ modal(edit?t('Настройки курса','Course settings'):newLang?t('Добавить язык','Add language'):t('Добавить ученика','Add learner'),`${newLang?'':input('name',nameLabel(),edit?preferredName():'','maxlength="50"')+'<small>'+nameNote()+'</small>'}
+ <div class="languageFields">${languageSelect('base',t('Язык объяснений','Language for explanations'),base)}
+ ${edit?`<div class="note">${t('Изучаемый язык','Language being studied')} · ${h(C.language)}</div>`:languageSelect('target',t('Какой язык изучать?','Language to study'),target)}</div>
+ ${edit?`<small>${t('Смена языка объяснений сохранит прежние уроки и историю на исходном языке.','Changing the explanation language keeps existing lessons and history in their original language.')}</small>`:''}
+ ${pick('level',t('Уровень','Level'),levels,edit?C.level:'B1')}
+ <details class="profileAdvanced"><summary>${t('Дополнительные настройки','Advanced settings')}</summary>
  ${box('goals',t('Цели','Goals'),edit?C.goals:defaultGoals)}
  ${edit?strictControl():''}
- ${box('prompt',t('Инструкции преподавателю','Tutor prompt'),edit?C.prompt:'Teach the selected language through conversation. Give brief corrections and real-life examples.',4500)}
- <small>${t('Американский вариант — en-US, британский — en-GB. Новый язык получает свою папку, программу и историю.','Use en-US for American or en-GB for British English. Each course has its own folder, plan and history.')}</small>`,saveLabel(),async d=>{
- if(!d.locale.match(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)||Object.values(d).some(x=>!x.trim()))return notice(t('Проверьте заполнение и код языка.','Check all fields and language code.'))
+ ${box('prompt',t('Инструкции преподавателю','Tutor prompt'),edit?C.prompt:'Teach through conversation. Give brief corrections and real-life examples.',4500)}</details>
+ <small>${t('У каждого курса своя история и программа.','Each course has its own history and programme.')}</small>`,saveLabel(),async d=>{
+ const selected=(key)=>d[key]==='__other'?(d[key+'Custom']||'').trim():d[key]
+ const baseLanguage=selected('base'),language=edit?C.language:selected('target')
+ if(!baseLanguage||!language||!newLang&&!d.name?.trim()||baseLanguage.toLowerCase()===language.toLowerCase())return notice(t('Укажите разные языки и заполните имя.','Enter a name and choose two different languages.'))
+ const learner=edit||newLang?C.learnerId:null
+ if(!edit&&learner&&S.courses.some(c=>c.learnerId===learner&&c.language.toLowerCase()===language.toLowerCase()))return notice(t('Этот курс уже существует. Выберите его в списке.','This course already exists. Select it from the list.'))
  if(edit){
  renameLearner(d.name)
- Object.assign(C,{level:d.level,locale:d.locale,prompt:d.prompt,goals:d.goals,strictness:Number(d.strictness)})
+ Object.assign(C,{level:d.level,baseLanguage,prompt:d.prompt,goals:d.goals,strictness:Number(d.strictness)})
  await save();close();draw()
  }else{
- const c=course((d.name||C.name).trim(),d.language.trim(),d.locale,d.level,d.prompt)
+ const c=course((d.name||C.name).trim(),language,languageLocale(language)||'und',d.level,d.prompt,baseLanguage)
  if(newLang)c.learnerId=C.learnerId
  c.goals=d.goals;S.courses.push(c);await switchTo(c)
  }
  })
+ for(const key of ['base','target']){
+  const select=dialog.querySelector(`[name="${key}"]`),custom=dialog.querySelector(`[name="${key}Custom"]`)
+  if(select)select.onchange=()=>{custom.hidden=custom.disabled=select.value!=='__other';if(!custom.disabled)custom.focus()}
+ }
 }
 function folderPicker(){
  const name=t('Выбор папки','Choose a folder')
@@ -958,6 +1018,7 @@ function generate(custom){
   const i=generated.length,row=outline[i]
   progress.textContent=t('Готовлю урок ','Creating lesson ')+(i+1)+' / '+count+' · '+row.grammar+' · '+t(row.lexis,row.lexisEN)
   const [data]=await ask('plan',{count:1,number:number+i,topic,outline:row})
+  if(data.exercises?.length!==10||!data.tasks?.slice(2).every(task=>task.followup))throw Error('FORMAT')
   generated.push(data)
  }
  const lessons=generated.map(x=>lesson(x,custom?'extra':'course'))
@@ -975,7 +1036,7 @@ function difficulty(){
  modal(t('Сложность задания','Task difficulty'),`${pick('level',t('Временный уровень урока','Level for this lesson'),levels,L.level||C.level)}<small>${t('ИИ адаптирует текущее задание и последующие вопросы. Уровень курса сохранится.','AI adapts this exercise and follow-ups without changing your course level.')}</small>`,t('Адаптировать с ИИ','Adapt with AI'),async d=>{
  if(!cfg())return connectPrompt()
  const result=await ask('adapt',{level:d.level})
- L.level=d.level;L.tasks[L.index]=result;L.question=result.ask
+ L.level=d.level;Object.assign(activeTask(L),result);L.question=result.ask
  clearHints();await save();close();draw()
  })
 }
@@ -1012,7 +1073,8 @@ async function handle(act){
  if(k==='welcome-start')return startAfterWelcome()
  if(k==='welcome-resume'&&L?.kind==='intro')return resumeWelcome()
  if(k==='stage')return selectStage(Number(v))
- if(k==='previous')return selectStage(L.index-1)
+ if(k==='round')return selectStage(L.index,Number(v))
+ if(k==='previous')return roundAt(L)?selectStage(L.index,0):selectStage(L.index-1)
  if(k==='live-settings'){if(!voice)liveSettings();return}
  if(k==='live-step'){if(voice?.kind==='duplex')advanceLive(voice);return}
  if(k.startsWith('plan-'))return handlePlan(k)
@@ -1082,13 +1144,14 @@ async function handle(act){
   break
  }
  case 'translate':
- if(webMode()&&L.question!==L.tasks[L.index].ask){L.ru=L.ru?'':L.webRU||L.tasks[L.index].ru;L.hint=true;await save();draw();break}
- L.ru=L.ru?'':L.question===L.tasks[L.index].ask?L.tasks[L.index].ru:(await ask('help')).text
+ if(webMode()&&L.question!==activeTask(L).ask){L.ru=L.ru?'':L.webRU||activeTask(L).ru;L.hint=true;await save();draw();break}
+ L.ru=L.ru?'':L.question===activeTask(L).ask?activeTask(L).ru:(await ask('help')).text
  if(L.ru)L.hint=true
  await save();draw();break
  case 'hint':L.hint=true;await save();draw();break
  case 'script':L.script=true;L.hint=true;await save();draw();break
  case 'skip':
+ if(moreInStage(L))return selectStage(L.index,1)
  if(L.kind!=='free'&&L.index<5)return selectStage(L.index+1)
  if(webMode()&&C.exchange?.lesson===L.id)return webReturn()
  if(L.pending||L.draft.trim()){
@@ -1123,7 +1186,7 @@ async function handle(act){
  case 'say':case 'slow':case 'listen':{
  stopVoice()
  const l=L,passage=k==='listen'||(k==='slow'&&l.index===2)
- speak(passage?l.tasks[l.index].audio:l.question,k==='slow'?.68:.93,()=>{if(passage&&L===l){l.heard=true;save()}})
+ speak(passage?activeTask(l).audio:l.question,k==='slow'?.68:.93,()=>{if(passage&&L===l){l.heard=true;save()}})
  break}
  case 'voice':await (webMode()?webLesson('talk'):startVoice());break
  case 'pronounce':await (webMode()?webLesson('pronounce'):startVoice(true));break
@@ -1240,11 +1303,15 @@ async function boot(){
  S=data.state||fresh();C=S.courses.find(c=>c.id===S.cid);rev=data.rev;info=data
  correctionPolicies=data.correctionPolicies||[]
  const changed=migrateProfiles(S)
+ const languageChanged=!S.interfaceLanguageInitialized
+ if(!S.interfaceLanguageInitialized){
+  S.ui='en';S.interfaceLanguageInitialized=true
+ }
  if(!S.mode||S.mode==='web'&&!S.directVersion){
   S.mode='plan';S.provider='OpenAI';S.voice='turn';S.directVersion=1
   if(S.courses.length===1&&C.name==='Никита'&&C.lessons.every(l=>l.sample&&!l.started)&&!C.words.length&&!info.folder)C.name='Ученик'
   await save()
- }else if(!data.state||changed)await save()
+ }else if(!data.state||changed||languageChanged)await save()
  const result=location.hash.match(/^#plan-([A-Z]+)$/)?.[1]
  if(result){
   history.replaceState(null,'','/')
@@ -1275,7 +1342,7 @@ function planSettings(renew=false){
  ${signinButton()}${p.email?B('plan-other',t('Другой аккаунт','Another account'),'UserRound','smallbtn'):''}`
  modal(connected?t('Настройки','Settings'):t('Подключение ChatGPT','Connect ChatGPT'),account+`
  ${liveLink()}
- <a href="/guide.docx" download="Как начать урок.docx" class="green">${t('Как начать урок · Word','Starting a lesson · Word')}</a>
+ <a href="/guide.docx" download="Getting started.docx" class="green">${t('Как начать урок · Word','Getting started · Word')}</a>
  <small>${t('Подключение общее для всех учеников на этом компьютере. ChatGPT получает имя, контекст урока и текст ответов. Браузер может отправлять звук на распознавание онлайн.','All learners on this PC share this connection. ChatGPT receives the name, lesson context and transcripts. The browser may process audio online.')}</small>
  ${!connected&&L&&!L.done&&!L.pending&&!paused?B('plan-practice',t('Практика без ИИ и оценки','Practise without AI or grading'),'Mic','outline'):''}
  ${check('mascot',t('Показывать лиса','Show the fox'),S.mascot)}
@@ -1399,7 +1466,7 @@ function webPlan(custom){
  (custom?'':'<p>'+t('Добавим четыре занятия к текущей программе. Все прежние уроки сохранятся.','Add four lessons to your programme and keep all existing lessons.')+'</p>')+
  `<small>${siteName()} · ${h(C.language)} · ${h(C.level)}</small>`,t('Подготовить задание','Prepare prompt'),d=>{
   if(!d.topic.trim())return notice(t('Укажите тему','Enter a topic'))
-  return prepareWeb(custom?'topic':'plan',{topic:d.topic.trim()})
+  return prepareWeb(custom?'topic':'plan',{topic:d.topic.trim(),practiceVersion:2})
  })
 }
 function webContext(){
@@ -1439,7 +1506,9 @@ function webPrompt(x){
 Выведи только один блок кода с обычным текстом, без таблиц, без пустых полей. Каждое поле короткое и не содержит |. Одна запись на строке. Первая строка строго
 ${marker(x)}
 Затем для каждого урока повтори следующие строки с настоящим содержанием вместо описаний.
+Язык переводов, значений и пояснений во всех полях с пометкой «русский» — ${C.baseLanguage||'Russian'}. Все задания по обеим темам плана.
 Урок | Название на изучаемом языке | Практическая цель на русском | Цель на английском
+План | Грамматическая тема | Лексическая тема на русском | Лексическая тема на английском | Правило на русском | Правило на английском | Пример
 1 | Разминка с вопросом | Русский перевод | Подсказка
 2 | Грамматика с примером и заданием | Русский перевод | Подсказка
 3 | Вопрос к аудио без ответа | Русский перевод | Подсказка
@@ -1447,6 +1516,17 @@ ${marker(x)}
 4 | Ролевая игра с целью и первой репликой | Русский перевод | Подсказка
 5 | Короткое сообщение и просьба написать ответ | Русский перевод | Подсказка
 6 | Новая самостоятельная проверка | Русский перевод | Самостоятельно
+3b | Второй вопрос к другой записи | Русский перевод | Подсказка
+Аудио2 | Второй самостоятельный сценарий из 40–60 слов для вопроса 3b
+4b | Вторая ролевая ситуация | Русский перевод | Подсказка
+5b | Второе сообщение и просьба ответить | Русский перевод | Подсказка
+6b | Вторая самостоятельная проверка | Русский перевод | Самостоятельно
+Задание | choice | Фраза с пропуском ___ | Правильный ответ | Неверный вариант
+Задание | gap | Фраза с пропуском ___ | Ответ
+Задание | lex | Фраза с пропуском ___ и лексической подсказкой | Ответ
+Задание | order | Перемешанные слова через / | Верное предложение
+Задание | translate | Фраза на русском | Верный перевод
+Повтори пять строк Задание в том же порядке с новыми примерами. Всего 10 разных заданий в каждом уроке.
 Слово | Выражение | Перевод | Пример
 Домой | Домашнее задание
 Дай от двух до четырёх строк Слово в каждом уроке. Основной текст заданий, примеры, аудио, подсказки и домашнее задание на изучаемом языке. После всех уроков добавь одну последнюю строку КОНЕЦ.`
@@ -1546,7 +1626,21 @@ function readWebBlock(x,raw){
     part={title:a,goal:b,goalEN:c||b,tasks:[],words:[],homework:''}
     result.push(part)
    }else if(!part)bad(row)
+   else if(k==='план'&&f.length===6&&!part.plan){
+    part.plan={grammar:a,lexis:b,lexisEN:c,rule:d,ruleEN:f[4],example:f[5]}
+    part.exercises=[]
+   }
+   else if(k==='задание'&&part.plan){
+    const n=part.exercises.length
+    if(a!==['choice','gap','lex','order','translate'][n%5]||f.length!==(a==='choice'?4:3)||n>=10||
+     part.exercises.some(e=>e.prompt.toLowerCase()===b.toLowerCase())||c===d)bad(row)
+    const ex={kind:a,prompt:b,answers:[c]}
+    if(a==='choice')ex.options=n?[d,c]:[c,d]
+    part.exercises.push(ex)
+   }
    else if(/^[1-6]$/.test(k)&&+k===part.tasks.length+1&&f.length===3)part.tasks.push({ask:a,ru:b,hint:c,audio:''})
+   else if(/^[3-6]b$/.test(k)&&part.tasks[k[0]-1]&&f.length===3)part.tasks[k[0]-1].followup={ask:a,ru:b,hint:c,audio:''}
+   else if(k==='аудио2'&&part.tasks[2]?.followup&&f.length===1)part.tasks[2].followup.audio=a
    else if(k==='аудио'&&part.tasks[2]&&f.length===1)part.tasks[2].audio=a
    else if(k==='слово'&&f.length===3)part.words.push({term:a,meaning:b,example:c})
    else if(k==='домой'&&f.length===1)part.homework=a
@@ -1565,6 +1659,9 @@ function readWebBlock(x,raw){
  }
  if(plan){
   if(result.length!==(x.kind==='plan'?4:1)||result.some(r=>r.tasks.length!==6||!r.tasks[2].audio||!r.homework||!r.words.length))invalidWeb('Не хватает уроков или материалов. Попросите чат повторить весь блок по шаблону.','Incomplete plan. Ask for the full block in the original format.')
+  if(result.some(r=>(x.practiceVersion===2||r.plan)&&(!r.plan||r.exercises.length!==10||
+   r.tasks.slice(2).some(s=>!s.followup||s.followup.ask===s.ask)||!r.tasks[2].followup.audio||r.tasks[2].followup.audio===r.tasks[2].audio)))
+   invalidWeb('В каждом уроке нужны план, 10 упражнений и по два задания на этапах 3–6.','Each lesson needs a plan, ten exercises and two tasks in stages 3–6.')
  }else if(!result.summary||result.completed===undefined)invalidWeb('Нужны строки Итог и Пройдено. Скопируйте запрос итога и отправьте его в тот же чат.','Missing Итог or Пройдено. Copy the report prompt to the same chat.')
  return result
 }
@@ -1577,6 +1674,7 @@ async function applyWebBlock(x,r,minutes){
  try{
   if(isPlan(x)){
    const list=r.map(v=>lesson(v,x.kind==='topic'?'extra':'course'))
+   for(const item of list)expandSavedLesson(item,C)
    C.lessons.push(...list)
    if(x.kind==='topic')custom=list[0]
   }else{
@@ -1597,7 +1695,7 @@ async function applyWebBlock(x,r,minutes){
    l.done=r.completed===l.tasks.length
    if(l.done)l.finished=dateKey()
    l.index=Math.min(l.tasks.length-1,r.completed)
-   l.question=!l.done&&r.next?r.next:l.tasks[l.index].ask
+   l.question=!l.done&&r.next?r.next:activeTask(l).ask
    l.webRU=!l.done&&r.ru?r.ru:''
    l.ru='';l.script=false;l.heard=false;l.hint=false
   }

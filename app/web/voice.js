@@ -293,7 +293,7 @@ async function resumeAnswer(){
  return acceptSpeech(v,L.pending.text,true)
 }
 async function translateTurn(v){
- const l=L,task=l.tasks[l.index]
+ const l=L,task=activeTask(l)
  status(v,t('Перевожу…','Translating…'),'wait')
  let translation=l.ru||(l.question===task.ask?task.ru:'')
  if(!translation&&v.kind!=='practice')translation=(await ask('help')).text
@@ -303,11 +303,12 @@ async function translateTurn(v){
  l.hint=true
  await save()
  if(voice!==v||L!==l)return
- if(!window.speechSynthesis?.getVoices().some(x=>x.lang.replace('_','-').toLowerCase()==='ru-ru')){
+ const locale=L.kind==='demo'?'ru-RU':baseLocale()
+ if(!window.speechSynthesis?.getVoices().some(x=>x.lang.replace('_','-').toLowerCase()===locale.toLowerCase())){
   return readTurn(v,.83)
  }
  status(v,t('Перевод','Translation'),'speak')
- speak(translation,.95,()=>listenBrowser(v),'ru-RU')
+ speak(translation,.95,()=>listenBrowser(v),locale)
 }
 async function acceptSpeech(v,text,retry=false){
  if(voice!==v||v.processing||!text?.trim())return
@@ -356,7 +357,7 @@ function readTurn(v,speed=.93,prefix='',include=true){
  v.latest=''
  if($('#recognized'))$('#recognized').textContent=''
  status(v,t('Говорю…','Speaking…'),'speak')
- const task=L.tasks[L.index]
+ const task=activeTask(L)
  speak(prefix+((include&&task.audio)?task.audio+' ':'')+(v.checkIn||L.question),speed,()=>{
   if(voice!==v)return
   if(include&&task.audio)L.heard=true

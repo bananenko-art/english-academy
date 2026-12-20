@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent
 PY = Path(sys.base_prefix)
 SITE = PY/'Lib'/'site-packages'
 RUNTIME = Path('app/runtime')
-ARCHIVE = ROOT/'English-Academy-1.3-Windows-x64.zip'
+ARCHIVE = ROOT/'English-Academy-1.4-Windows-x64.zip'
 PACKAGES = ('openpyxl','et_xmlfile','python-docx','lxml','typing_extensions',
             'cryptography','cffi','pycparser')
 
@@ -16,8 +16,8 @@ def build():
     if sys.platform!='win32' or sys.version_info[:2]!=(3,12) or sys.maxsize<=2**32:
         raise RuntimeError('Use Windows x64 CPython 3.12')
     with ZipFile(ARCHIVE,'w',ZIP_DEFLATED,compresslevel=6) as z:
-        for name in ('Запустить English Academy.cmd','Перенос на другой ПК.txt',
-                     'Как начать урок.docx'):
+        for name in ('Запустить English Academy.cmd','Transfer to another PC.txt',
+                     'Getting started.docx'):
             z.write(ROOT/name,name)
         for name in ('academy.py','folders.py','guide.py','lesson_start.py','live.py',
                      'voices.json','office.py','plan.py','providers.py','tutor.py','welcome.py','picker.ps1',

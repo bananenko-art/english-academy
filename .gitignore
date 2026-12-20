@@ -10,7 +10,7 @@ English Academy/
 PROJECT_CONTEXT.md
 *.xlsx
 *.docx
-!/Как начать урок.docx
+!/Getting started.docx
 
 # Local Python, generated distributions and test outputs
 *.zip

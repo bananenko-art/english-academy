@@ -1,0 +1,11 @@
+English Academy 1.4 for Windows x64
+
+1. End the conversation on the old PC and copy the ZIP to the new PC.
+2. Extract the entire archive into a new folder. The app folder contains the program and Python. Separate Python, Codex and Node.js installations are unnecessary.
+3. Close old English Academy tabs and run "Запустить English Academy.cmd". If warned about an old server, save your work, restart Windows and run the launcher again. Closing a tab does not stop the server.
+4. Check the version at the bottom of the page. If the old interface appears, press Ctrl+F5 and check again.
+5. Sign in to ChatGPT in the app. Configure paid Live voice separately with an API key and check the spending limit on this PC. Each PC maintains its own app counter.
+6. Select Demo lesson with the Live badge and allow microphone access. The tutor starts a conversation and introduces the café lesson using some and any. The welcome tour is a separate button. Without Live, you can open exercises and select browser voice when ChatGPT is connected.
+7. Find the conversation trainer on the home page. Start dialogue with Live to begin a paid connection after preparing the situation. Answer in your own words. Screen suggestions provide ideas. After three answers, open the review or end the dialogue early. With ChatGPT connected, written review is available. Without Live, you can answer in text. History appears in Progress and in the selected folder's conversation trainer subfolder.
+
+The archive excludes keys, sign-in sessions and progress. Choose a documents folder on the new PC. To transfer a course, restore it from the learner profile Word document. Getting started.docx describes the lesson. Editing it does not change tutor behavior.
