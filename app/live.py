@@ -67,6 +67,8 @@ Then stop speaking. No fourth question or extra exercises. Do not mention settin
         return session_config({**course,'liveStyle':lesson['liveStyle']},instructions,messages)
     if lesson.get('questionMode'):
         opening='QUESTION_MODE. Invite one question in a short phrase now, then listen silently. No greeting or activity. If the learner already asked, answer directly.'
+    elif lesson.get('index')==4 and not lesson.get('activeDrill'):
+        opening='Reading and writing. Ask the learner to type their own answer in the visible reply box and click Check writing. Do not give a solution. Allow silent time to write. Only comment on actual submissions.'
     elif lesson.get('switchVoice'):
         opening='Voice changed mid-lesson. Continue the visible task from the last exchange without restarting, introducing yourself or repeating a greeting. If awaiting an answer, briefly remind the learner of the pending question, then listen.'
     elif lesson.get('welcomeTurns') and lesson['kind']!='demo':

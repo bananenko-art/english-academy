@@ -376,8 +376,8 @@ async function startVoice(pronounce=false,welcomeTurns=[],demoBackup=false){
   if(planMode()&&cfg()&&L.pending.spoken)return resumeAnswer()
   return notice(t('Сначала проверьте сохранённый ответ.','Check the saved answer first.'))
  }
+ if(!demoBackup&&readyLive()&&(!L.draft.trim()||writingStep(L)))return beginLive(welcomeTurns)
  if(L.draft.trim())return notice(t('Сначала отправьте или очистите черновик.','Send or clear the draft first.'))
- if(!demoBackup&&readyLive())return beginLive(welcomeTurns)
  if(L.kind==='demo'&&planMode()&&!demoBackup){draw();return}
  const live=S.mode==='api'&&S.voice==='live'
  if(live?!info.keys.OpenAI:!cfg())return connectPrompt()

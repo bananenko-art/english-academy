@@ -230,6 +230,8 @@ Provide a checkpoint in Russian. Return {"feedback":"...","success":true,"comple
         stage=d.get('stage',l['index'])
         if not isinstance(stage,int) or not 0<=stage<len(l['tasks']):raise Problem('CONFIG')
         l={**l,'index':stage,'question':l['tasks'][stage]['ask']}
+    if action=='grade' and l.get('index')==4 and not l.get('pending',{}).get('spoken'):
+        extra+='\\nThis is a written reply. Evaluate only the submitted text against the current reading prompt, target grammar and vocabulary. Give concise, specific feedback and suggest how to improve it without writing the whole reply for the student. Avoid another speaking prompt. Put all actionable feedback in feedback.'
     if action in ('live_review','grade') and strictness(c)>=4:
         extra+='\nUse "error" for the first genuine mistake and "moreErrors" for an array of the remaining distinct mistakes in that same format. Do not repeat the first one.'
         if action=='grade' and strictness(c)==5:

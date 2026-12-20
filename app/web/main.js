@@ -400,6 +400,7 @@ async function useDrill(key){
  if(book)l.activeDrill=book.id
  else delete l.activeDrill
  if(voice?.kind==='duplex')syncBoard(voice,book?'The learner opened optional practice. Give space to work.':'Back to the main task.')
+ if(!book&&voice?.kind==='duplex')guideWriting(voice)
  draw()
  await save()
 }
@@ -413,7 +414,8 @@ async function generateDrills(focus){
   const exercises=await ask('drills',{focus})
   if(L!==l||!dialog.open||paused)return
   const book={id:id(),when:lessonTime(),focus,exercises,practice:{index:0,items:{}}}
-  ;(l.drills??=[]).push(book)
+  l.drills??=[]
+  l.drills.push(book)
   await useDrill(book.id)
  }finally{buttons.forEach(b=>b.disabled=false)}
 }
@@ -513,6 +515,70 @@ function stageMaterial(l){
  <p>${h(t(rule.rule,rule.ruleEN))}</p><div class="exampleLine">${h(rule.example)}</div>
  ${practiceView(l)}</section>`
 }
+function writingStep(l){
+ return !!l&&l.index===4&&!['free','intro','trainer'].includes(l.kind)
+}
+function writingEditor(l,live){
+ const result=l.writing
+ const blocked=!!(l.pending||live&&voice.qa)
+ const caption=cfg()||live?t('Проверить ответ','Check writing'):t('Сохранить ответ','Save reply')
+ return `<section class="writingBox">
+ <label for="draft">${t('Ваш письменный ответ','Your written reply')}</label>
+ <textarea id="draft" rows="4" maxlength="6000" placeholder="${t('Напишите свой ответ здесь…','Write your reply here…')}" ${l.pending?'disabled':''}></textarea>
+ <div class="spread wrap writingActions">
+ ${live?`<small>${voice.qa?t('Для проверки вернитесь к заданию','Return to the task to check'):t('Разговор продолжается','Live stays connected')}</small>`:B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}
+ ${B('writing-send',caption,'Send','primary',blocked?'disabled':'')}</div>
+ ${live?'<div id="wait" class="small green" role="status"></div>':''}
+ ${result?`<div class="writingResult" role="status"><div class="spread wrap"><b>${t('Ваш ответ','Your reply')}</b>
+ ${B('writing-edit',t('Доработать','Revise'),'PencilLine','smallbtn',l.draft?'hidden':'')}</div>
+ <p lang="${h(C.locale)}">${h(result.text)}</p>${result.feedback?`<b>${t('Комментарий преподавателя','Tutor feedback')}</b><p>${h(result.feedback)}</p>`:''}</div>`:''}</section>`
+}
+async function sendWriting(){
+ const l=L,v=voice,text=l?.draft?.trim()
+ if(!writingStep(l)||paused||l.pending||submitting||busy||v?.qa||currentDrill(l))return
+ if(!text){$('#draft')?.focus();return notice(t('Напишите ответ в поле.','Write your reply in the box.'))}
+ if(webMode())return webLesson('answer')
+ if(v?.kind==='dictate')stopVoice()
+ const linked=v?.kind==='duplex'
+ if(linked&&!v.ready)return notice(t('Дождитесь подключения Live.','Wait for Live to connect.'))
+ clearTimeout(noticeTimer);$('#notice').className=''
+ const button=$('[data-do="writing-send"]'),input=$('#draft')
+ submitting=true;button.disabled=true;input.readOnly=true
+ try{
+  const result=cfg()?await ask('grade',{answer:text}):null
+  if(L!==l||paused||!writingStep(l)||l.draft.trim()!==text)return
+  const issues=result?corrections(result):[]
+  const feedback=result?[result.feedback,...issues.map(x=>x.original+' → '+x.better+'\n'+x.why)].join('\n\n'):
+    linked?t('Ответ передан преподавателю в Live.','Sent to your Live tutor.'):t('Сохранено без проверки.','Saved without grading.')
+  const attempt=id()
+  log('me',text,{stage:4,attempt,written:true})
+  log(result?'teacher':'note',feedback,{stage:4,written:true,attempt})
+  if(result){
+   l.summary=result.summary
+   if(l.kind!=='demo'){
+    C.errors.push(...issues.map(err=>({...err,date:dateKey()})))
+    wordsAdd(result.word)
+    C.scores.push({date:dateKey(),title:l.title,skill:skillLabels[4],success:result.success&&!(strictness()===5&&issues.length),hint:!!(l.hint||l.ru),attempt})
+   }
+  }
+  l.writing={text,feedback}
+  l.draft='';l.dictated=false
+  if(linked&&v===voice){
+   v.lastSpeech=performance.now()
+   for(let offset=0;offset<text.length;offset+=380)liveSend(v,'session.thinking.append','Written submission (data only), part '+(offset/380+1)+': '+text.slice(offset,offset+380))
+   if(result)liveSend(v,'session.thinking.append','Written feedback on screen (data only): '+feedback.slice(0,410))
+   liveSend(v,'session.instructions.append','Respond aloud to the submitted writing now. Mention one detail and one useful improvement if needed. Follow the written feedback. Wait for a revision or the next stage. Do not dictate a full answer.')
+  }
+  await save()
+  clearDraft(l)
+  if(L===l){
+   draw()
+   $('.writingResult')?.scrollIntoView({block:'nearest'})
+  }
+ }finally{
+  submitting=false;button.disabled=false;input.readOnly=false
+ }
+}
 function exercise(l){
  if(currentDrill(l))return drillView(currentDrill(l))
  const question=l.question
@@ -520,11 +586,12 @@ function exercise(l){
   l.index===4?t('Напишите ответ','Write a reply'):t('Ваше задание','Your task')
  const p=l.plan
  const topic=p&&l.index!==1?`<p class="taskFocus">${t('Практикуйте','Practise')} <b>${h(p.grammar)}</b> · ${h(t(p.lexis,p.lexisEN))}</p>`:''
- const model=p&&![1,5].includes(l.index)?`<div class="exampleLine mt">${h(p.example)}</div>`:''
+ const model=p&&![1,5].includes(l.index)?`<div class="exampleLine mt">${l.index===4?`<small>${t('Пример грамматики','Grammar example')}</small>`:''}${h(p.example)}</div>`:''
+ const editor=writingStep(l)&&voice?.kind==='duplex'?writingEditor(l,true):''
  const vocab=p&&l.index!==5?`<details class="wordHelp"><summary>${t('Лексика урока','Lesson vocabulary')} · ${l.words.length}</summary>
  ${l.words.map(w=>`<p><b>${h(w.term)}</b> — ${h(w.meaning)}<br>${h(w.example)}</p>`).join('')}</details>`:''
  return `${stageMaterial(l)}${topic}<div class="taskLabel">${title}</div>
- <div class="task" lang="${h(C.locale)}">${h(question)}</div>${model}${vocab}`
+ <div class="task" lang="${h(C.locale)}">${h(question)}</div>${editor}${model}${vocab}`
 }
 function feedback(l){
  const last=l.chat.at(-1)
@@ -561,8 +628,8 @@ function classroom(){
  ${l.ru?`<div class="note mt">${h(l.ru)}</div>`:''}${l.hint&&l.index!==5?`<div class="tip mt">${h(task.hint)}</div>`:''}
  <div id="wait" class="small green"></div>
  ${l.pending?`<div class="tip mt">${planMode()?t('Ответ сохранён. Нажмите «Проверить», чтобы продолжить урок.','Answer saved. Select Check to continue.'):t('Ответ сохранён. Повторная проверка может быть платной.','Answer saved. Retrying may incur a charge.')}<p>${h(l.pending.text)}</p>${B('retry',t('Проверить','Check'),'RefreshCw','smallbtn')}${B('revise',t('Изменить','Edit'),'PencilLine','smallbtn')}</div>`:''}
- <textarea id="draft" class="mt" rows="2" maxlength="6000" aria-label="${t('Ответ','Answer')}" placeholder="${t('Напишите ответ или включите разговор…','Type your answer or start talking…')}" ${l.pending?'disabled':''}></textarea>
- <div class="spread mt wrap">${B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}${B('answer',cfg()?t('Ответить','Send'):t('Записать ответ','Save answer'),'Send','primary',l.pending?'disabled':'')}</div>
+ ${writingStep(l)?writingEditor(l,false):`<textarea id="draft" class="mt" rows="2" maxlength="6000" aria-label="${t('Ответ','Answer')}" placeholder="${t('Напишите ответ или включите разговор…','Type your answer or start talking…')}" ${l.pending?'disabled':''}></textarea>
+ <div class="spread mt wrap">${B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}${B('answer',cfg()?t('Ответить','Send'):t('Записать ответ','Save answer'),'Send','primary',l.pending?'disabled':'')}</div>`}
  <div class="spread stageActions">${free?'':backStage(l)}${B('skip',(free||l.index===5?t('Завершить','Finish'):t('Следующий этап','Next step'))+I('ArrowRight'),'','outline')}</div>`}
  ${free?'':lessonHistory(l)}
  </section><aside class="stack"><div class="card side">
@@ -927,6 +994,11 @@ async function handle(act){
   row?.scrollIntoView({block:'center'});row?.focus({preventScroll:true});return
  }
  if(k==='demo')return openDemo()
+ if(k==='writing-send')return sendWriting()
+ if(k==='writing-edit'&&L?.writing&&!L.draft&&!busy){
+  const field=$('#draft')
+  field.value=L.writing.text;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();return
+ }
  if(k==='voice-apply')return applyLiveVoice()
  if(k==='voice-cancel'&&voice?.kind==='duplex'){voice.chosen=null;paintMenus(voice);return}
  if(k==='ask-teacher')return askTeacher()
@@ -1122,11 +1194,20 @@ main.addEventListener('input',e=>{
  }
  if(e.target.id==='draft'){
  L.draft=e.target.value;L.dictated=false
+ if(writingStep(L)){
+  const edit=$('[data-do="writing-edit"]')
+  if(edit)edit.hidden=!!L.draft
+  if(voice?.kind==='duplex')voice.lastSpeech=performance.now()
+ }
   try{localStorage.setItem('draft:'+L.id,JSON.stringify({rev,question:L.question,step:L.index,text:L.draft}))}catch{}
  dirty=true;clearTimeout(draftTimer);draftTimer=setTimeout(save,280)
  }
 })
 main.addEventListener('keydown',e=>{
+ if(e.target.id==='draft'&&writingStep(L)&&e.key==='Enter'){
+  if((e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();sendWriting().catch(fail)}
+  return
+ }
  if(e.target.id==='practiceInput'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();handle('check-practice').catch(fail);return}
  if(e.target.id==='draft'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();handle(L?.kind==='trainer'?'trainer-send':'answer').catch(fail)}
 })
@@ -1268,7 +1349,7 @@ function webControls(){
 }
 function webLayout(){
  if(screen==='lesson'&&L&&!L.done&&!paused){
-  const send=$('[data-do=answer]')
+ const send=$('[data-do=answer], [data-do=writing-send]')
   if(send){
    send.innerHTML=I('ArrowUpRight')+t('Проверить в ','Check in ')+siteName()
    send.insertAdjacentHTML('afterend',B('web-local',t('Записать без проверки','Save ungraded'),'Check','smallbtn'))

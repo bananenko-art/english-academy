@@ -223,7 +223,7 @@ async function startAfterWelcome(){
  const v=voice
  if(v?.kind==='duplex'&&!v.ready)return
  recoverDraft(lesson)
- if(lesson.draft.trim()||lesson.pending)return start(lesson,false)
+ if(lesson.draft.trim()&&!writingStep(lesson)||lesson.pending)return start(lesson,false)
  if(v?.kind!=='duplex'||v.channel?.readyState!=='open'){
   await start(lesson,planMode(),L.chat)
   return
@@ -238,7 +238,8 @@ async function startAfterWelcome(){
  const previous=L.chat.filter(m=>m.role==='teacher'||m.role==='me').slice(-3)
  if(previous.length)liveSend(v,'session.thinking.append','Previous practice (context only): '+previous.map(m=>m.role+' '+m.text.slice(-120)).join(' / '))
  liveSend(v,'session.instructions.append','BEGIN_LESSON. The learner clicked the lesson button. Switch to the target language now. Keep their name and interests. No more tour or second greeting. Speak now. If new, ask a personal check-in, wait for an answer, then explain the topics and plan aloud. If returning, resume the selected question.')
- v.greeting=setTimeout(()=>{
+ if(writingStep(L))guideWriting(v)
+ else v.greeting=setTimeout(()=>{
   if(voice===v&&!v.lines.teacher&&!v.lines.me)liveSend(v,'session.instructions.append','Begin speaking now according to openingMode. Then listen.')
  },4800)
  draw();scrollTo(0,0)
@@ -263,6 +264,14 @@ function welcomeTick(v){
  }
 }
 const welcomeWait=()=>t('После 15 секунд тишины Live отключится. Кнопка урока останется на экране.','After 15 quiet seconds Live will disconnect. You can still start your lesson.')
+function guideWriting(v){
+ if(!writingStep(v.lesson)||currentDrill(v.lesson)||v.qa)return
+ requestAnimationFrame(()=>{
+  const actions=$('.liveBoard .writingActions')
+  if(voice===v&&actions&&actions.getBoundingClientRect().bottom>innerHeight)actions.scrollIntoView({block:'end'})
+ })
+ liveSend(v,'session.instructions.append','Reading and writing. The learner has a text box labelled '+t('«Ваш письменный ответ»','“Your written reply”')+' and a '+t('«Проверить ответ»','“Check writing”')+' button. Ask them to compose their own reply there. Give time to type. Never dictate an answer or treat the grammar example as their work. Wait for a written submission or question.')
+}
 function boardData(l){
  const drill=currentDrill(l),book=drill||l
  const i=book.practice?.index||0
@@ -462,7 +471,7 @@ async function liveDelegate(v,e){
  }catch{unavailable()}finally{v.helping=false}
 }
 async function liveReview(v){
- if(['intro','demo','trainer'].includes(v.lesson.kind))return
+ if(['intro','demo','trainer'].includes(v.lesson.kind)||writingStep(v.lesson))return
  const parts=transcriptFor(v)
  if(!parts.some(x=>x.role==='me')||v.lesson!==L)return
  v.from=v.lesson.chat.length
@@ -490,7 +499,7 @@ function advanceLive(v,manual=true,destination=L.index+1){
   if(manual){stopVoice();next();save();draw()}
   return
  }
- if(L.stageWork?.[destination]?.draft?.trim()){
+ if(destination!==4&&L.stageWork?.[destination]?.draft?.trim()){
   stopVoice()
   moveToStage(destination)
   save();draw()
@@ -512,7 +521,10 @@ function advanceLive(v,manual=true,destination=L.index+1){
  if(task.audio)liveSend(v,'session.thinking.append',('Passage to read aloud: '+task.audio).slice(0,850))
  if(L.plan)liveSend(v,'session.thinking.append','Selected step '+(L.index+1)+'. Apply '+L.plan.grammar+' in '+L.plan.lexisEN+
   (L.index===1?' Start on workbook exercise '+((L.practice?.index||0)+1)+'.':''))
- liveSend(v,'session.instructions.append',direction.slice(0,480))
+ if(writingStep(L)){
+  liveSend(v,'session.thinking.append','Writing task (data only): '+L.question.slice(0,440))
+  guideWriting(v)
+ }else liveSend(v,'session.instructions.append',direction.slice(0,480))
  save();draw()
 }
 function liveSeconds(v){
@@ -537,7 +549,7 @@ function tickLive(v){
   finishTrainer().catch(fail);return
  }
  if(voice!==v)return
- if(!v.qa&&!currentDrill(L)&&!dialog.open&&!['intro','free','trainer'].includes(L.kind)&&L.index<5&&L.seconds-L.liveStageStart>=(L.kind==='demo'?1:[6,10,10,18,10][L.index])*60&&
+ if(!v.qa&&!writingStep(L)&&!currentDrill(L)&&!dialog.open&&!['intro','free','trainer'].includes(L.kind)&&L.index<5&&L.seconds-L.liveStageStart>=(L.kind==='demo'?1:[6,10,10,18,10][L.index])*60&&
     !(L.index===1&&L.exercises&&practiceCount(L)<5)&&
     transcriptFor(v).some(x=>x.role==='me')&&performance.now()-v.lastSpeech>1200)advanceLive(v,false)
  if(!v.pinging&&performance.now()-v.lastPing>=10000){
@@ -654,6 +666,7 @@ function liveMessage(v,event){
    v.ready=true;v.lastSpeech=performance.now();updateVoiceStrictness(v);paintMenus(v)
    if(v.lesson.kind==='intro')v.welcomeTime=v.lastSpeech
    livePhase(v,'listen')
+   if(writingStep(L)){guideWriting(v);break}
    if(v.qa||v.switched)break
    const demoOpening=freshDemo(v.lesson)?'English café demo. Say only this first line: '+JSON.stringify(demoGreeting(v.lesson))+' Wait for the reply. Respond to one detail, explain ordering at a café with some and any, preview the six steps, then start the warm-up.':''
    v.greeting=setTimeout(()=>{
