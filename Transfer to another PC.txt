@@ -1,7 +1,7 @@
 English Academy 1.4 for Windows x64
 
 1. End the conversation on the old PC and copy the ZIP to the new PC.
-2. Extract the entire archive into a new folder. The app folder contains the program and Python. Separate Python, Codex and Node.js installations are unnecessary.
+2. Extract the entire archive into a new writable folder. For GitHub Download ZIP, keep runtime-win-x64.zip next to the launcher. Python is unpacked automatically on first use. The portable release already contains the extracted runtime. Separate Python, Codex and Node.js installations are unnecessary.
 3. Close old English Academy tabs and run "Запустить English Academy.cmd". If warned about an old server, save your work, restart Windows and run the launcher again. Closing a tab does not stop the server.
 4. Check the version at the bottom of the page. If the old interface appears, press Ctrl+F5 and check again.
 5. Sign in to ChatGPT in the app. Configure paid Live voice separately with an API key and check the spending limit on this PC. Each PC maintains its own app counter.

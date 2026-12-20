@@ -2,6 +2,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from zipfile import ZipFile
@@ -48,4 +49,6 @@ with academy.LocalServer(('127.0.0.1',0),academy.Handler) as server:
         subprocess.run([exe,'-B',app/'tests.py'],cwd=root,env=env,check=True)
 
 if __name__=='__main__':
+    if len(sys.argv)==2:
+        ARCHIVE=Path(sys.argv[1]).resolve()
     test_copy()

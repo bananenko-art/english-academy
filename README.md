@@ -4,6 +4,8 @@ A local Windows language-learning application with courses, voice lessons, a con
 
 ## Getting started
 
+On Windows x64, choose **Code → Download ZIP** on GitHub. Extract the entire ZIP into a new writable folder. Keep `runtime-win-x64.zip` beside the launcher. The first launch verifies and unpacks Python into `app/runtime` automatically. No separate Python installation or administrator access is needed.
+
 Launch `Запустить English Academy.cmd` and open [English Academy](http://127.0.0.1:18743). English is the default interface language. Use RU to switch to Russian. Choose the base and target languages from the lists. The default course teaches B1 English from Russian.
 
 Open your profile and select **Add language**. Choose **Language for explanations** and **Language to study**, select your level and save. Each language has its own course and progress. Use **Edit** to change the explanation language for future materials in the current course.
@@ -22,7 +24,7 @@ Extract the entire portable ZIP into a new folder and run the launcher. The pack
 
 ## Run from source
 
-Install Python 3.12 x64, then run these commands from the project root in PowerShell.
+For development with your own interpreter, install Python 3.12 x64 and run these commands in PowerShell before the first launch.
 
 ```powershell
 py -3.12 -m venv .runtime
@@ -42,3 +44,7 @@ node app/tests-live.js
 ```
 
 For portable builds, use `build_portable.py` and `test_portable.py` with CPython 3.12 x64 and dependencies in the Python installation directory. Release ZIPs are excluded from Git.
+
+To refresh the bundled runtime, run `python -B build_portable.py --runtime` in that environment. Update the SHA-256 in the CMD launcher to the printed value. Test with a fresh checkout using the launcher’s `--check` option. Existing installations keep their extracted runtime.
+
+To test the source archive in isolation, run `git archive -o main-test.zip HEAD` followed by `python -B test_portable.py main-test.zip`.
