@@ -440,13 +440,13 @@ function savedActivity(l,key,id){
  return l.activityWork?.[workKey(l)]?.[key]?.[id]||{}
 }
 
-const activityItems=(task,key)=>(key==='lexical'?task.lexical:task[key]?.questions)||[]
-const activityCaption=key=>key==='lexical'?t('Вспомните слова, не глядя в список','Recall the words without the list'):t('Проверьте понимание','Check comprehension')
+const activityItems=(task,key)=>(key==='spelling'?spellingItems(L):key==='lexical'?task.lexical:task[key]?.questions)||[]
+const activityCaption=key=>key==='spelling'?t('Выберите правильное написание','Choose the right spelling'):key==='lexical'?t('Вспомните слова, не глядя в список','Recall the words without the list'):t('Проверьте понимание','Check comprehension')
 
 // The key stays hidden until the learner has answered and asks for it.
 function structuredQuestions(l,items,key){
  const heard=key==='listening'
- return `<section class="quickCheck ${heard?'heardCheck':''}"><h3>${activityCaption(key)}</h3>${items.map((q,row)=>{
+ return `<section class="quickCheck ${heard?'heardCheck':''}"><h3>${activityCaption(key)}</h3>${key==='spelling'?`<small>${marksNote()}</small>`:''}${items.map((q,row)=>{
   const answer=savedActivity(l,key,q.id),action='check-activity:'+key+':'+q.id
   const cue=q.cue?`<small>${h(q.cue)}</small>`:''
   const prompt=(heard?`<b class="askNumber">${row+1}</b>`:'')+h(q.prompt)
@@ -482,7 +482,8 @@ function structuredMaterials(l,task){
  }
  const questions=task.listening?structuredQuestions(l,task.listening.questions,'listening'):
   task.lexical?structuredQuestions(l,task.lexical,'lexical'):''
- return listenControls(l,task)+questions+stepsView(task)
+ const spelling=task.listening?[]:spellingItems(l)
+ return listenControls(l,task)+questions+(spelling.length?structuredQuestions(l,spelling,'spelling'):'')+stepsView(task)
 }
 
 function setActivity(l,key,item,text){

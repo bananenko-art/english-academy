@@ -62,6 +62,9 @@ def level_rules():
         return {k:v for k,v in rules.items() if isinstance(v,dict)}
     except (OSError,ValueError,AttributeError): return {}
 
+def story_counts():
+    return {level:rules.get('listeningRounds',2) for level,rules in level_rules().items()}
+
 def language_policies():
     rules=level_rules()
     result={}
@@ -88,11 +91,19 @@ def stage_minutes(l):
     if l.get('kind')=='demo': return [1]*6
     return list(l.get('stageMinutes') or STAGE_MINUTES)
 
+def round_at(l,i):
+    """The selected round of a stage, counted from 0."""
+    chosen=l.get('rounds',{}).get(str(i),0)
+    return max(0,min(chosen if type(chosen) is int else 0,len(content_engine.rounds_of((l.get('tasks') or [{}])[i]))-1))
+
+def work_key(l,i):
+    return str(i)+['','b','c','d'][round_at(l,i)]
+
 def script_shared(l):
     """A voice tutor gets the listening script only once the learner has seen it or answered a question."""
     if l.get('kind')=='demo' or l.get('script') is True: return True
     i=l.get('index',0)
-    key=str(i)+('b' if l.get('rounds',{}).get(str(i))==1 else '')
+    key=work_key(l,i)
     saved=l.get('activityWork',{}).get(key,{}).get('listening',{})
     return any(x.get('feedback') for x in saved.values())
 
@@ -117,10 +128,7 @@ def exercise_context(l):
 
 def current_task(l,stage=None):
     i=l.get('index',0) if stage is None else stage
-    item=(l.get('tasks') or [{}])[i]
-    if l.get('rounds',{}).get(str(i))==1 and item.get('followup'):
-        return item['followup']
-    return {k:v for k,v in item.items() if k!='followup'}
+    return (content_engine.rounds_of((l.get('tasks') or [{}])[i]) or [{}])[round_at(l,i)]
 
 def lesson_plan(l):
     if not l.get('plan'): return {}
@@ -129,8 +137,8 @@ def lesson_plan(l):
     extra={'corePerSet':l['corePerSet']} if l.get('corePerSet') else {}
     return dict(**{k:v for k,v in l['plan'].items() if k!='visual'},**extra,vocabulary=[w['term']+(' = '+w['meaning'] if meanings else '') for w in l['words']],onScreen=exercise_context(l),
         steps=[current_task(l,i)['ask'][:320] for i in range(len(l['tasks']))],
-        activitiesPerStep=[2 if t.get('followup') else 1 for t in l['tasks']],
-        round=l.get('rounds',{}).get(str(l['index']),0)+1,
+        activitiesPerStep=[len(content_engine.rounds_of(t)) for t in l['tasks']],
+        round=round_at(l,l['index'])+1,
         exerciseCount=len(book.get('exercises',[])),
         workbook=[dict(kind=x['kind'],prompt=x['prompt'][:350]) for x in book.get('exercises',[])] if l.get('contentVersion')!=2 else [],
         currentExercise=book.get('practice',{}).get('index',0)+1,
@@ -195,11 +203,9 @@ DRILL_KINDS={'grammar':('choice','gap','gap','order','translate')*2,
 def drill_known(l):
     return [x['prompt'] for b in [l]+l.get('drills',[]) for x in b.get('exercises',[])]
 
-def other_round(l):
-    item=l['tasks'][l['index']]
-    if l.get('rounds',{}).get(str(l['index']))==1 and item.get('followup'):
-        return {k:v for k,v in item.items() if k!='followup'}
-    return item.get('followup') or {}
+def other_rounds(l):
+    i=l['index']
+    return [r for n,r in enumerate(content_engine.rounds_of(l['tasks'][i])) if n!=round_at(l,i)]
 
 def adaptation_level(l,d):
     level=d.get('level')
@@ -244,8 +250,9 @@ and do not mistake a transcription glitch for an error. No invented errors. Retu
         focus=d.get('focus')
         if focus not in DRILL_KINDS or not l.get('plan') or l.get('done'):raise Problem('CONFIG')
         return content_engine.drill_prompt(c,l,focus,list(DRILL_KINDS[focus]),drill_known(l))
+    if action=='story': return content_engine.story_prompt(c,l)
     if action=='adapt' and l.get('contentVersion')==2:
-        return content_engine.adapt_prompt(c,l,current_task(l),other_round(l),adaptation_level(l,d))
+        return content_engine.adapt_prompt(c,l,current_task(l),other_rounds(l),adaptation_level(l,d))
     base=(localize(BASE)+'\n'+language_policy(c,l)+'\nWrite meanings, translation prompts and the field named ru in the base language. '
           'Language pair (base, target): '+json.dumps([base_language,c['language']],ensure_ascii=False)+'\n')
     if l.get('kind')!='demo': base+=LISTENING+'\n'
@@ -353,7 +360,7 @@ Provide a checkpoint in the base language. Return {"feedback":"...","success":tr
         stage=d.get('stage',l['index'])
         if not isinstance(stage,int) or not 0<=stage<len(l['tasks']):raise Problem('CONFIG')
         if 'round' in d:
-            if d['round'] not in (0,1): raise Problem('CONFIG')
+            if type(d['round']) is not int or not 0<=d['round']<4: raise Problem('CONFIG')
             l={**l,'rounds':{**l.get('rounds',{}),str(stage):d['round']}}
         l={**l,'index':stage,'question':current_task(l,stage)['ask']}
     if action=='grade' and l.get('index')==4 and not l.get('pending',{}).get('spoken'):
@@ -404,8 +411,9 @@ def validate(action,content,d,l,c=None):
     try:
         if action=='drills':
             return content_engine.accept_drill(content,l,list(DRILL_KINDS[d['focus']]),drill_known(l))
+        if action=='story': return content_engine.accept_story(content,c,l)
         if action=='adapt' and l.get('contentVersion')==2:
-            return content_engine.accept_adaptation(content,c,l,current_task(l),other_round(l),adaptation_level(l,d))
+            return content_engine.accept_adaptation(content,c,l,current_task(l),other_rounds(l),adaptation_level(l,d))
         r=json.loads(re.sub(r'^\x60{3}(?:json)?\s*|\s*\x60{3}$','',content.strip(),flags=re.I))
         if action=='trainer_topic': return trainer_topic(r)
         if action=='trainer_review':

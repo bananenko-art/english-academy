@@ -1,13 +1,17 @@
 SECTION: LISTENING
-Write two recordings with questions. The app turns the script into audio with one voice per speaker. The learner hears it before seeing any text. Return it under the key "listening".
+Write the recordings of this lesson with their questions. DATA.level.listeningRounds is their number: three, at higher levels four. The app turns the script into audio with one voice per speaker. The learner hears it before seeing any text. Return it under the key "listening".
 
-THE TWO RECORDINGS
-1. Round 1 is a conversation between two or three people in situation A. Round 2 is in situation B and has another form: a phone message, an announcement, an interview, a radio item or a short talk. From A2 it may also be a conversation with a different purpose.
+THE RECORDINGS
+1. Each recording is a complete little story of its own. Someone who has heard none of the others understands it.
+   - Round 1 is a conversation between two or three people in situation A.
+   - Round 2 is in situation B and has another form: a phone message, an announcement, an interview, a radio item or a short talk. From A2 it may also be a conversation with a different purpose.
+   - Round 3 and round 4 are not in the scenario. Invent a new situation for each, with new people and a new place, in which the grammar and the words of the lesson are just as natural. They add no fact to situations A and B. Round 3 is a lively conversation with a different mood and relationship from round 1, for example neighbours, colleagues or a customer and a shop. Round 4 has a form that has not occurred yet, for example a story told to friends, a podcast, a guided tour, a report or a discussion with two opinions.
+   The later rounds are as long as the first ones and keep to the level. They become a little harder to follow only by faster reactions and less obvious clues.
 2. Each recording has the number of words in DATA.level.listening, counted without the speakers' names.
 3. Something develops: a problem, a misunderstanding, a change of plan or a decision. From A2 at least one detail is corrected or rejected on the way ("Six? No, sorry, half past"). From A2 the conversation in round 1 leaves one question open, because the first text of the reading section continues this situation.
 4. Write speech, not prose: short turns, contractions, reactions, questions back. From A2 people also think aloud, start again, tease, hesitate and react to the last line before they add something new ("Seven? In the morning?"). Every speaker wants something and has a mood that changes. Avoid lists of facts and more than two numbers in one turn.
 5. The listener must know who is speaking. Speakers use each other's names early. Give two speakers clearly different roles.
-6. Use at least a third of DATA.words and at least three natural examples of DATA.lesson.grammar in each recording.
+6. Use at least a third of DATA.words and at least three natural examples of DATA.lesson.grammar in each recording. Spread the words, so that together the recordings use as many as possible.
 7. At level A1 and below, use only taught words, names, international words and numbers the learner knows. Repeat the key phrases.
 8. tone: how the line is said, for the voice actor. English, two to eight words, feeling and manner: "horrified, then laughing". Let it change from line to line. No age, gender, names or accents.
 
@@ -26,8 +30,8 @@ TASK TEXT
 - ru: the same in the explanation language. hint: a listening strategy for this recording, not an answer.
 
 SHAPE
-{"request":"...","listening":{"rounds":[{"ask":"","ru":"","hint":"","speakers":[{"name":"","voice":"female"}],"turns":[{"speaker":"","text":"","tone":""}],"questions":[{"kind":"gist","prompt":"","options":["","",""],"answers":[""],"turn":0,"quote":""}]},{"...":"second recording"}]}}
+{"request":"...","listening":{"rounds":[{"ask":"","ru":"","hint":"","speakers":[{"name":"","voice":"female"}],"turns":[{"speaker":"","text":"","tone":""}],"questions":[{"kind":"gist","prompt":"","options":["","",""],"answers":[""],"turn":0,"quote":""}]},{"...":"second recording"},{"...":"and so on, as many as DATA.level.listeningRounds says"}]}}
 voice is "female" or "male". Every speaker in "turns" is listed in "speakers". A recording has at most 14 turns and four speakers.
 
 CHECK BEFORE YOU ANSWER
-Count the words of both recordings. Answer every question using the script only. Check that each quote is an exact copy and that its turn number is right.
+Count the recordings and the words of each one. Answer every question using the script only. Check that each quote is an exact copy and that its turn number is right.

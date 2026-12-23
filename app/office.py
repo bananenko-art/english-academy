@@ -12,6 +12,7 @@ from docx.opc.part import Part
 from docx.opc.packuri import PackURI
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from providers import Problem
+import content_engine, tutor
 from welcome import VOICES, voice_style
 
 def safe(x):
@@ -243,7 +244,7 @@ def export(root,c,usage,cache):
                         if size:doc.add_paragraph(f'Объём: {size[0]}–{size[1]} слов')
                         for criterion in writing['criteria']:doc.add_paragraph(safe(criterion),'List Bullet')
                         if writing.get('useful'):doc.add_paragraph(safe('Полезные фразы: '+' · '.join(writing['useful'])))
-                        active=str(l['index'])+('b' if l.get('rounds',{}).get(str(l['index']))==1 else '')
+                        active=tutor.work_key(l,l['index'])
                         attempt=(l if key==active else l.get('stageWork',{}).get(key,{})).get('writing',{})
                         if attempt.get('text'):doc.add_paragraph(safe(attempt['text']+'\n'+attempt.get('feedback','')))
             for idx,t in enumerate(l['tasks'],1):
@@ -271,13 +272,13 @@ def export(root,c,usage,cache):
                 if draft:doc.add_paragraph('Черновик\n'+safe(draft))
                 if t['audio']: doc.add_paragraph(safe(t['audio']))
                 structured(t,str(idx-1))
-                if t.get('followup'):
-                    second=t['followup']
-                    doc.add_heading('Task 2',2)
-                    doc.add_paragraph(safe(second['ask']))
-                    if second.get('audio'):doc.add_paragraph(safe(second['audio']))
-                    structured(second,str(idx-1)+'b')
-                    draft=l.get('stageWork',{}).get(str(idx-1)+'b',{}).get('draft')
+                for n,more in enumerate(content_engine.rounds_of(t)[1:],2):
+                    key=str(idx-1)+' bcd'[n-1]
+                    doc.add_heading(f'Task {n}',2)
+                    doc.add_paragraph(safe(more['ask']))
+                    if more.get('audio'):doc.add_paragraph(safe(more['audio']))
+                    structured(more,key)
+                    draft=l.get('stageWork',{}).get(key,{}).get('draft')
                     if draft:doc.add_paragraph('Черновик\n'+safe(draft))
             if l.get('drills'):
                 doc.add_heading('Дополнительные задания',1)

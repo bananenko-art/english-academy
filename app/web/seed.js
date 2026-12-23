@@ -837,13 +837,18 @@ function legacyLesson(l){
  return !!l&&!l.done&&['course','extra'].includes(l.kind)&&!!l.plan&&(l.contentVersion?otherLevel(l):!builtinReplacement(l)||!!l.keepOld)
 }
 
-// Copies of built-in lessons saved before there were charts. Nothing else in the lesson changes.
+// Copies of built-in lessons saved before there were charts and a third story. Nothing else in the lesson changes.
 async function addChart(l){
- if(l?.contentVersion!==2||!l.plan||l.plan.visual||!/^(builtin|starter)/.test(l.contentRevision||''))return
+ const stories=l?.tasks?.[2]?.listening&&!l.done?stageRounds(l,2):[]
+ if(l?.contentVersion!==2||!l.plan||l.plan.visual&&stories.length!==2||!/^(builtin|starter)/.test(l.contentRevision||''))return
  for(const set of ['en-b1','en-a1','fr-a1']){
   const list=await builtinLessons(set,count=>Array.from({length:count},(_,n)=>n+1))
   const same=list?.find(x=>x.plan.rule===l.plan.rule&&x.contentLanguages.locale.split('-')[0]===l.contentLanguages?.locale?.split('-')[0])
-  if(same?.plan.visual){l.plan.visual=same.plan.visual;return}
+  if(!same)continue
+  if(same.plan.visual)l.plan.visual??=same.plan.visual
+  const all=stageRounds(same,2)
+  if(stories.length===2&&stories.every((x,n)=>x.listening?.recordingId===all[n].listening.recordingId))stories[1].followup=structuredClone(all[2])
+  return
  }
 }
 

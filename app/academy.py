@@ -223,7 +223,7 @@ def check_generated(l):
         answered(l['exercises'])
         for x in l['exercises']: need(x['kind']=='gap' or x['kind']=='choice' and 'options' in x)
         for t in l['tasks']:
-            for r in [t]+([t['followup']] if 'followup' in t else []):
+            for r in tutor.content_engine.rounds_of(t):
                 text(r['ask'])
                 if 'steps' in r: texts(r['steps'])
                 if 'lexical' in r: answered(r['lexical'])
@@ -264,7 +264,7 @@ def route(path,d):
         return {'rev':rev,'state':state,'version':VERSION,'build':BUILD,
                 'demoGreetings':lesson_start.DEMO_GREETINGS,'voiceOptions':welcome.VOICES,
                 'correctionPolicies':[tutor.correction_policy({'strictness':n},True) for n in range(1,6)],
-                'languagePolicies':tutor.language_policies(),**info()}
+                'languagePolicies':tutor.language_policies(),'storyCounts':tutor.story_counts(),**info()}
     if path=='status': return info()
     if path=='welcome':
         _,state=current()
@@ -428,6 +428,7 @@ class Handler(BaseHTTPRequestHandler):
         types['live.js']='text/javascript'
         types['trainer.js']='text/javascript'
         types['content.js']='text/javascript'
+        types['letters.js']='text/javascript'
         if name not in types:return self.send(404,{})
         self.send(200,(BASE/'web'/name).read_bytes().replace(b'__TOKEN__',TOKEN.encode()),types[name])
     def do_POST(self):

@@ -55,7 +55,7 @@ class RuleTests(unittest.TestCase):
     def test_every_value_is_checked_with_its_name(self):
         original = json.loads((self.folder/'levels.json').read_text(encoding='utf-8'))
         wrong = [(key, [5]) for key in engine.PAIRS]+[('reading', [380, 260]), ('listening', [180, 270.5]), ('new', [True, 5]),
-                 ('optionQuestions', 9), ('corePerSet', '5'), ('questionKinds', ['gist', 'guess']), ('questionKinds', ['fact']),
+                 ('optionQuestions', 9), ('listeningRounds', 5), ('corePerSet', '5'), ('questionKinds', ['gist', 'guess']), ('questionKinds', ['fact']),
                  ('instructions', 'Russian'), ('stageMinutes', [10, 13, 7, 8, 16, 7]), ('stageMinutes', None)]+[(key, ' ') for key in engine.TEXTS]
         for key, value in wrong:
             with self.subTest(key=key, value=value):
@@ -145,9 +145,10 @@ class LessonTests(unittest.TestCase):
                     course, _, lesson = one_lesson(language, level, base)
                     self.assertEqual(engine.check_lesson(json.loads(json.dumps(lesson))), [])
                     academy.validate_course(course)
-                    for number in (0, 1):
+                    tracks = engine.rounds_of(lesson['tasks'][2])
+                    self.assertEqual(len(tracks), 4 if level in ('B2', 'C1', 'C2') else 3)
+                    for number, task in enumerate(tracks):
                         parts, speakers, locale, _, identity = recordings.script(course, lesson['id'], number)
-                        task = lesson['tasks'][2]['followup'] if number else lesson['tasks'][2]
                         self.assertEqual((identity, speakers, locale), (task['listening']['recordingId'], task['listening']['speakers'], course['locale']))
 
     def test_stored_shape(self):
@@ -167,8 +168,9 @@ class LessonTests(unittest.TestCase):
         self.assertIn('useful', lesson['tasks'][4]['reading']['writing'])
         self.assertNotIn('useful', lesson['tasks'][4]['followup']['reading']['writing'])
         self.assertEqual(lesson['tasks'][4]['reading']['writing']['words'], writing)
-        for stage, key, letters in ((2, 'listening', 'ab'), (4, 'reading', 'rs')):
-            for task, letter in zip((lesson['tasks'][stage], lesson['tasks'][stage]['followup']), letters):
+        for stage, key, letters in ((2, 'listening', 'abd'), (4, 'reading', 'rs')):
+            self.assertEqual(len(engine.rounds_of(lesson['tasks'][stage])), len(letters))
+            for task, letter in zip(engine.rounds_of(lesson['tasks'][stage]), letters):
                 items = task[key]['questions']
                 self.assertEqual([item['id'] for item in items], [f'{letter}{n}' for n in range(1, len(items)+1)])
         items = {item['id'] for item in lesson['tasks'][0]['lexical']}
@@ -326,7 +328,7 @@ class CheckTests(unittest.TestCase):
             (lambda d: question(d, 2).update(kind='detail'), 'round 1, question 2: the kind “detail” is not one of gist, fact'),
             (lambda d: question(d, 3).update(options=['One', 'Two'], answers=['One']), 'round 1, question 3: 2 different options instead of 3'),
             (lambda d: question(d, 4).update(quote='Words that nobody said'), 'round 1, question 4: the quote is not an exact copy from turn 3 (counted from 0)'),
-            (lambda d: d['listening']['rounds'].pop(), 'round: 1 rounds instead of 2'),
+            (lambda d: d['listening']['rounds'].pop(), 'round: 2 rounds instead of 3'),
             (lambda d: second(d).update(turns=first(d)['turns'], questions=first(d)['questions']), 'round 2: repeats the text of the other round', 'round 2, question 1', 'is also asked in the other round'),
             (lambda d: second(d).update(ask=first(d)['ask']), 'round 2: the same task as in the other round'),
             (lambda d: first(d).update(ask=f'They talk because {question(d, 4)["answers"][0]}'), 'round 1, question 4: “ask” gives away the answer'),
@@ -369,7 +371,7 @@ class CheckTests(unittest.TestCase):
         self.table(job, '1-reading', [(lambda d: d['reading']['rounds'][0]['writing'].update(prompt='Answer Anna.'), 'round 1, writing: “prompt” must be written in Russian')])
         # Names, numbers and quoted words of the other language are fine. “ask” may be the same phrase in both rounds, the instruction may not.
         def phrases(data):
-            first, second = data['listening']['rounds']
+            first, second = data['listening']['rounds'][:2]
             first['questions'][1].update(prompt='Кто говорит “I’m late”?', options=['Anna', 'Mark', 'Clara'], answers=['Clara'])
             first.update(ask='Anna and Clara.', hint='Слушайте, что идёт после “I’m”.')
             second.update(ask='Anna and Clara.', hint='Hello, Anna! I’m…')
@@ -614,17 +616,15 @@ class ActivityTests(unittest.TestCase):
         levels, texts, _ = engine.load_rules()
         length = levels['A2']['reading']
         for stage in range(6):
-            item = lesson['tasks'][stage]
-            first = {key: value for key, value in item.items() if key != 'followup'}
-            for task, other in ((first, item.get('followup') or {}), (item.get('followup'), first)):
-                if not task:
-                    continue
-                with self.subTest(stage=stage, second=task != first):
+            tasks = engine.rounds_of(lesson['tasks'][stage])
+            for number, task in enumerate(tasks):
+                other = [each for each in tasks if each is not task]
+                with self.subTest(stage=stage, number=number):
                     prompt = engine.adapt_prompt(course, lesson, task, other, 'A2')
                     data = prompt_data(prompt)
                     self.assertEqual((data['brief']['level'], data['level']['reading']), ('A2', length))
                     self.assertIn(texts['adapt'], prompt)
-                    self.assertEqual('otherRound' in data, bool(other))
+                    self.assertEqual(len(data.get('otherRounds', [])), len(other))
                     fresh = engine.accept_adaptation(reply(prompt), course, lesson, task, other, 'A2')
                     self.assertEqual(set(fresh), set(task))
                     self.assertNotEqual(fresh['ask'], task['ask'])
@@ -635,9 +635,28 @@ class ActivityTests(unittest.TestCase):
         task = lesson['tasks'][4]['followup']
         first = {key: value for key, value in lesson['tasks'][4].items() if key != 'followup'}
         with self.assertRaisesRegex(providers.Problem, 'CONTENT:round: the text has .* {} to {} are required'.format(*length)):
-            engine.accept_adaptation(json.dumps(dict(round=engine.export_round(task, 4))), course, lesson, task, first, 'A2')
+            engine.accept_adaptation(json.dumps(dict(round=engine.export_round(task, 4))), course, lesson, task, [first], 'A2')
         with self.assertRaisesRegex(providers.Problem, 'round: repeats the text of the other round'):
-            engine.accept_adaptation(json.dumps(dict(round=engine.export_round(first, 4))), course, lesson, task, first, 'B1')
+            engine.accept_adaptation(json.dumps(dict(round=engine.export_round(first, 4))), course, lesson, task, [first], 'B1')
+
+    def test_missing_stories_are_added_one_by_one(self):
+        course, _, lesson = one_lesson(level='B2')
+        tracks = engine.rounds_of(lesson['tasks'][2])
+        lesson['tasks'][2] = engine.nested(tracks[:2])
+        self.assertEqual(engine.check_lesson(lesson), [])
+        for amount in (3, 4):
+            prompt = engine.story_prompt(course, lesson)
+            data = prompt_data(prompt)
+            self.assertEqual((data['number'], len(data['recordings'])), (amount, amount-1))
+            fresh = engine.accept_story(reply(prompt), course, lesson)
+            with self.assertRaisesRegex(providers.Problem, 'the same task as in the other round'):
+                engine.accept_story(json.dumps(dict(round=engine.export_round(tracks[1], 2))), course, lesson)
+            lesson['tasks'][2] = engine.nested([*engine.rounds_of(lesson['tasks'][2]), fresh])
+            self.assertEqual(recordings.script(course, lesson['id'], amount-1)[-1], fresh['listening']['recordingId'])
+            self.assertEqual({item['id'][0] for item in fresh['listening']['questions']}, {engine.TRACKS[amount-1]})
+        self.assertEqual([fault for fault in engine.check_lesson(lesson) if 'practiceRefs' not in fault and '“words”' not in fault], [])
+        with self.assertRaisesRegex(providers.Problem, 'has all its recordings'):
+            engine.story_prompt(course, lesson)
 
     def test_extra_practice(self):
         course, _, lesson = one_lesson(level='B1')

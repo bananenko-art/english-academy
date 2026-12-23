@@ -33,6 +33,8 @@ SET 2, "form": exactly 10 items. The learner writes the correct form.
 - Items 1 to 3: statements. Items 4 to 6: negatives, questions or irregular forms. Items 7 to 10: two clauses or a mini-dialogue where the learner must first decide which form the context needs.
 - answers: every correct form, including the full and the contracted form. Sharpen the context first. If a second natural answer still remains, accept it, even if it has not been taught.
 
+A mark that changes the grammar (French a and à, Spanish hablo and habló) belongs in SET 1 only, where the learner chooses. In SET 2 the app accepts an answer without its marks, so never let the difference depend on one.
+
 EVERY ITEM
 1. The sentence contains a clear signal that leaves one correct form: a time expression, a second clause, a reply, a contrast. If two forms are possible, the item is wrong.
 2. One gap, a complete natural sentence, a situation of its own. At least eight of the 20 sentences use words from DATA.words as context, never as the answer.

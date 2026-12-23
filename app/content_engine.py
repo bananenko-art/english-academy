@@ -25,10 +25,11 @@ MAX_SCRIPT = 8000
 LEVELS = ('A1-zero', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 PARTS = ('words', 'grammar', 'listening', 'speaking', 'reading')
 BUNDLES = {'language': PARTS[:2], 'skills': PARTS[2:]}  # two pastes per lesson in browser mode
-RULES = ('common', 'outline', 'plan', *PARTS, 'review', 'adapt', 'drills')
+RULES = ('common', 'outline', 'plan', *PARTS, 'review', 'adapt', 'drills', 'stories')
 FILES = (*(name+'.txt' for name in RULES), 'levels.json', 'languages.json')
 KINDS = ('gist', 'fact', 'reason', 'decision', 'inference', 'meaning')
 GAP = '___'
+TRACKS = 'abde'  # question ids of the recordings, c and f belong to the grammar
 LENGTHS = {'full': 12, 'recap': 6, 'topic': 4}  # lessons in a programme
 STARTER = (
     'First contact, from nothing. The learner hears one greeting, learns what it means and when people say it, repeats it '
@@ -107,6 +108,7 @@ def check_level(level, policy):
     most = min(policy['readingQuestions'][0], policy['listeningQuestions'][0])
     need(whole(policy.get('optionQuestions'), 1, most), 'optionQuestions', f'a whole number from 1 to {most}')
     need(whole(policy.get('corePerSet'), 1, 10), 'corePerSet', 'a whole number from 1 to 10')
+    need(whole(policy.get('listeningRounds'), 2, len(TRACKS)), 'listeningRounds', f'a whole number from 2 to {len(TRACKS)}')
     kinds = policy.get('questionKinds')
     need(isinstance(kinds, list) and 'gist' in kinds and all(kind in KINDS for kind in kinds), 'questionKinds',
          'a list with gist and any of '+', '.join(KINDS[1:]))
@@ -317,6 +319,23 @@ def passage(task):
     return ' '.join(task['reading']['paragraphs'])
 
 
+def rounds_of(task):
+    """The rounds of a stage in order. Each one is stored inside the one before it."""
+    result = []
+    while task:
+        result.append({key: value for key, value in task.items() if key != 'followup'})
+        task = task.get('followup')
+    return result
+
+
+def nested(rounds):
+    """The stored shape of the rounds of a stage."""
+    result = {}
+    for item in reversed(rounds):
+        result = {**item, **({'followup': result} if result else {})}
+    return result
+
+
 def questions_of(task):
     return (task.get('listening') or task.get('reading'))['questions']
 
@@ -477,13 +496,13 @@ class Check:
             self.fault(place, f'the text has {size} words, {low} to {high} are required')
 
     def usage(self, rounds):
-        """Both texts together use at least a third of the new words. reading.txt asks for as many in each text."""
+        """The texts together use at least a third of the new words. reading.txt asks for as many in each text."""
         words = [word for word in self.words if word['status'] == 'new'] or list(self.words)
         body = '\n'.join(map(passage, rounds))
         unused = [word['term'] for word in words if not occurs(word, body, self.code)]
         used, need = len(words)-len(unused), max(1, round(len(words)/3))
         if words and used < need:
-            self.fault('both texts', f'only {used} of the {len(words)} words of the lesson are used, at least {need} are '
+            self.fault('both texts' if len(rounds) == 2 else 'all texts', f'only {used} of the {len(words)} words of the lesson are used, at least {need} are '
                        f'required. Not used: {", ".join(unused)}')
 
     def evidence(self, row, place, unit, sources, origin):
@@ -543,7 +562,7 @@ class Check:
                         self.fault(f'{place}, question {n}', f'“{key}” gives away the answer “{short(answer)}”')
 
     def distinct(self, task, other, place):
-        """The second round is another situation with its own text and questions."""
+        """Every round is another situation with its own text and questions."""
         full = 'ru' if self.language('level') == 'base' else 'ask'  # for beginners “ask” is only a phrase
         if loose(task[full]) == loose(other[full]):
             self.fault(place, 'the same task as in the other round')
@@ -618,7 +637,7 @@ class Check:
 
     def round(self, raw, stage, number, place):
         if stage == 2:
-            return self.listening_round(raw, place, 'ab'[number])
+            return self.listening_round(raw, place, TRACKS[number])
         if stage == 4:
             return self.reading_round(raw, place, 'rs'[number], number == 0)
         task = self.task(raw, place, hint=stage != 5)
@@ -627,15 +646,18 @@ class Check:
         return task
 
     def rounds(self, value, stage, name):
-        """Both rounds of a stage. The second one is stored inside the first."""
-        rows = self.rows(value, name, 2, 2, 'rounds')
+        """All rounds of a stage. A draft from before there were more recordings keeps its two."""
+        amount = self.policy.get('listeningRounds', 2) if stage == 2 else 2
+        rows = self.rows(value, name, amount, amount, 'rounds')
         rounds = [self.round(row, stage, n, f'{name} {n+1}') for n, row in enumerate(rows)]
-        if len(rounds) < 2:
+        if len(rounds) < amount:
             return {}
-        self.distinct(rounds[1], rounds[0], f'{name} 2')
+        for n, item in enumerate(rounds):
+            for other in rounds[:n]:
+                self.distinct(item, other, f'{name} {n+1}')
         if stage in (2, 4):
             self.usage(rounds)
-        return {**rounds[0], 'followup': rounds[1]}
+        return nested(rounds)
 
     def read(self, part, raw):
         return getattr(self, 'read_'+part)(raw)
@@ -877,7 +899,7 @@ def compose(head, parts):
     vocabulary, grammar, speaking = parts['words'], parts['grammar'], parts['speaking']
     tasks = [{**vocabulary['task'], 'lexical': vocabulary['lexical']}, grammar['task'], parts['listening'], speaking['roleplay'],
              parts['reading'], speaking['challenge']]
-    items = [*grammar['exercises'], *(item for task in (tasks[2], tasks[4]) for each in (task, task['followup']) for item in questions_of(each))]
+    items = [*grammar['exercises'], *(item for task in (tasks[2], tasks[4]) for each in rounds_of(task) for item in questions_of(each))]
     code = language_code(head['contentLanguages']['locale'])
     texts = {item['id']: '\n'.join([item['prompt'].replace(GAP, item['answers'][0]), item['answers'][0], item.get('evidence', {}).get('quote', '')])
              for item in items}
@@ -910,7 +932,7 @@ def export_part(lesson, part):
     tasks = lesson['tasks']
 
     def rounds(stage):
-        return [export_round(task, stage) for task in (tasks[stage], tasks[stage]['followup'])]
+        return [export_round(task, stage) for task in rounds_of(tasks[stage])]
 
     if part == 'outline':
         source = {**lesson['curriculum'], **lesson['plan'], **pick(lesson, 'title', 'goal', 'goalEN')}
@@ -945,10 +967,11 @@ def check_lesson(lesson):
     levels = load_rules()[0]
     try:
         head = {key: lesson[key] for key in HEAD}
-        policy = {**levels['A1-zero' if head['zeroStart'] else head['level']], 'writing': head['writingWords']}
+        tracks = len(rounds_of(lesson['tasks'][2]))
+        policy = {**levels['A1-zero' if head['zeroStart'] else head['level']], 'writing': head['writingWords'], 'listeningRounds': tracks}
         faults = [f'“{key}” has a wrong value' for key, correct in (
             ('contentVersion', head['contentVersion'] == VERSION), ('contentRevision', clean(head['contentRevision'])),
-            ('corePerSet', head['corePerSet'] in range(1, 11)), ('writingWords', len(head['writingWords']) == 2),
+            ('tasks', 2 <= tracks <= len(TRACKS)), ('corePerSet', head['corePerSet'] in range(1, 11)), ('writingWords', len(head['writingWords']) == 2),
             ('stageMinutes', len(head['stageMinutes']) == 6 and sum(head['stageMinutes']) == 60)) if not correct]
         code = language_code(head['contentLanguages']['locale'])
         review = {identity(word['term'], code): word.get('priorId', '') for word in lesson['words'] if word['status'] == 'review'}
@@ -1445,33 +1468,61 @@ STAGES = ('words', 'grammar', 'listening', 'speaking', 'reading', 'speaking')
 def locate(lesson, task):
     """Stage and round of an activity, both counted from 0."""
     for stage, item in enumerate(lesson['tasks']):
-        first = {key: value for key, value in item.items() if key != 'followup'}
-        if task in (first, item.get('followup')):
-            return stage, int(task != first)
+        for number, each in enumerate(rounds_of(item)):
+            if task == each:
+                return stage, number
     raise Problem('CONTENT:unknown activity')
 
 
-def adapt_prompt(course, lesson, task, other_round, level):
+def adapt_prompt(course, lesson, task, others, level):
     levels, texts, languages = load_rules()
     stage, _ = locate(lesson, task)
     brief = {**brief_for(course), **lesson_brief(lesson), 'level': level.split('-')[0]}
     data = base_data(f'adapt:{stage+1}', brief, levels[level], languages, mistakes_of(course))
     data.update(lesson=export_part(lesson, 'outline'), words=word_rows(lesson['words']), round=export_round(task, stage))
-    if other_round:
-        data['otherRound'] = export_round(other_round, stage)
+    if others:
+        data['otherRounds'] = [export_round(other, stage) for other in others]
     return compile_prompt(texts, ('common', 'adapt', STAGES[stage]), data)
 
 
-def accept_adaptation(raw, course, lesson, task, other_round, level):
+def accept_adaptation(raw, course, lesson, task, others, level):
     """The new round without followup. Of the warm-up and the workbook only the task text changes."""
     stage, number = locate(lesson, task)
     reply, check = read_json(raw), Check(lesson_brief(lesson), load_rules()[0][level], lesson['words'])
     section = reply.get('round', reply)
     fresh = check.round(section if isinstance(section, dict) else {}, stage, number, 'round')
-    if other_round:
-        check.distinct(fresh, other_round, 'round')
+    for other in others:
+        check.distinct(fresh, other, 'round')
     check.finish()
     return fresh if stage > 1 else {**task, **fresh}
+
+
+def stories_level(course, lesson):
+    level = lesson.get('level') or course['level']
+    return 'A1-zero' if lesson.get('zeroStart') and level == 'A1' else level
+
+
+def story_prompt(course, lesson):
+    """One more recording for a lesson that was written with fewer of them."""
+    levels, texts, languages = load_rules()
+    level, have = stories_level(course, lesson), rounds_of(lesson['tasks'][2])
+    require(lesson.get('contentVersion') == VERSION and len(have) < levels[level]['listeningRounds'], 'the lesson has all its recordings')
+    brief = {**brief_for(course), **lesson_brief(lesson), 'level': level.split('-')[0]}
+    data = base_data('story', brief, levels[level], languages, mistakes_of(course))
+    data.update(lesson=export_part(lesson, 'outline'), words=word_rows(lesson['words']), number=len(have)+1,
+                recordings=[export_round(item, 2) for item in have])
+    return compile_prompt(texts, ('common', 'stories', 'listening'), data)
+
+
+def accept_story(raw, course, lesson):
+    have, reply = rounds_of(lesson['tasks'][2]), read_json(raw)
+    check = Check(lesson_brief(lesson), load_rules()[0][stories_level(course, lesson)], lesson['words'])
+    section = reply.get('round', reply)
+    fresh = check.round(section if isinstance(section, dict) else {}, 2, len(have), 'round')
+    for other in have:
+        check.distinct(fresh, other, 'round')
+    check.finish()
+    return fresh
 
 
 def drill_prompt(course, lesson, focus, kinds, known):

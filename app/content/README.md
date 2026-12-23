@@ -18,12 +18,13 @@ These files decide what the app asks the AI to write. Edit them in any text edit
 | Second pass by an editor | `review.txt` |
 | Extra exercises on request | `drills.txt` |
 | Changing the difficulty of one task | `adapt.txt` |
+| One more recording for a lesson that has fewer than `listeningRounds` | `stories.txt` |
 
 Each request consists of `common.txt`, one section file and a block called DATA with the learner's settings, the level requirements, the approved plan and the words taught so far. To read the complete request for a lesson, open the lesson and choose "Lesson generation prompts", or look at "Exact prompt" while a draft is being made.
 
 ## Numbers in levels.json
 
-Pairs are minimum and maximum. `reading`, `listening` and `writing` are words per round; a lesson has two rounds. The app accepts a text that is up to 15% shorter or 25% longer than the range. `stageMinutes` describes the 60-minute route: the first activity of each stage and the first `corePerSet` items of each grammar set. The second round and the remaining items extend the lesson to about 90 minutes. With `corePerSet` 10 the route contains the whole lesson with both rounds. `A1-zero` works this way. It applies to the four lessons for learners who start from nothing.
+Pairs are minimum and maximum. `reading`, `listening` and `writing` are words per round; a section has two rounds. Listening has as many recordings as `listeningRounds` says: three up to B1, four from B2 (2 to 4 are possible). The third and fourth have situations of their own. The app accepts a text that is up to 15% shorter or 25% longer than the range. `stageMinutes` describes the 60-minute route: the first activity of each stage and the first `corePerSet` items of each grammar set. The other rounds and the remaining items extend the lesson to about 90 minutes. With `corePerSet` 10 the route contains the whole lesson with all rounds. `A1-zero` works this way. It applies to the four lessons for learners who start from nothing.
 
 The ranges follow official Oxford University Press sample units (Headway 5th edition, English File 5th edition), measured in December 2026: texts of 120 to 270 words at A1, 155 to 190 at A2, 300 to 430 at B2 and 320 to 620 at C1; dialogues of about 150 words at A1 and 200 at B1; 25 to 50 controlled items for one grammar point.
 

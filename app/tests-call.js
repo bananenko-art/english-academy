@@ -3,7 +3,7 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const path=require('node:path')
 const origin='http://127.0.0.1:18747'
-const served=['','main.js','content.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js','mic.js']
+const served=['','main.js','content.js','letters.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js','mic.js']
 
 // Stand-ins for shared functions of main.js. The application's own declarations replace them.
 function stubs(){
@@ -485,7 +485,7 @@ async function test(){
    await tap('stage:'+n)
    await p.waitForFunction(i=>L.index===i,n)
    assert.ok(await p.locator('[data-do=extra-picker]').isVisible())
-   if(n>=2)assert.equal(await p.locator('.roundPicker button').count(),2)
+   if(n>=2)assert.equal(await p.locator('.roundPicker button').count(),await p.evaluate(()=>stageRounds(L).length))
   }
   await tap('stage:4')
   await p.locator('#draft').fill('Draft number one')

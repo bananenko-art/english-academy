@@ -179,7 +179,7 @@ class Writer:
         return dict(**self.task(hint), steps=[self.text('level') for _ in range(3)])
 
     def listening(self):
-        return dict(rounds=[self.listening_round(), self.listening_round()])
+        return dict(rounds=[self.listening_round() for _ in range(self.data['level'].get('listeningRounds', 2))])
 
     def reading(self):
         return dict(rounds=[self.reading_round(), self.reading_round(False)])
@@ -219,6 +219,8 @@ def material(prompt):
         return dict(request=data['request'], **json.JSONDecoder().raw_decode(version)[0])
     if step == 'drills':
         return dict(request=step, exercises=[writer.exercise(kind) for kind in data['kinds']])
+    if step == 'story':
+        return dict(request=step, round=[writer.listening_round() for _ in range(data['number'])][-1])
     if 'round' in data:
         return dict(request=data['request'], round=writer.round())
     if step == 'outline':

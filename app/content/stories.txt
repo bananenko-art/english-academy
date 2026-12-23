@@ -1,0 +1,11 @@
+SECTION: ONE MORE RECORDING
+The lesson already has the recordings in DATA.recordings. Write one more with its questions: round DATA.number. The learner hears it after the others.
+
+RULES
+1. Follow the section rules below for a recording with this number. Where they speak of several recordings, write only this one.
+2. New people, a new place, a new story. Do not repeat texts, names, events or questions from DATA.recordings, and choose a form or a mood that has not occurred there.
+3. Prefer the words of DATA.words that the other recordings do not use.
+
+Return the recording under the key "round": {"request":"...","round":{"ask":"","ru":"","hint":"","speakers":[],"turns":[],"questions":[]}}. The fields are those of one entry of "rounds" in the shape below.
+
+SECTION RULES

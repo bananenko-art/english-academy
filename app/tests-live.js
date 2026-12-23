@@ -26,7 +26,7 @@ async function run(){
    if(u.origin!==origin){errors.push(u.origin);return route.abort()}
    const name=u.pathname.slice(1)
    if(!name.startsWith('api/')){
-    if(!['','main.js','content.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js'].includes(name))return route.abort()
+    if(!['','main.js','content.js','letters.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js'].includes(name))return route.abort()
     return route.fulfill({path:path.join(__dirname,'web',name||'index.html')})
    }
    const d=route.request().postDataJSON()

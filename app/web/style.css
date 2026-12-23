@@ -453,3 +453,9 @@ dialog:has(#webResult) .error:empty{display:none}
 .lessonWords details small{display:block;margin-top:2px;color:var(--muted)}
 .wordHelp>small{display:block;margin-top:6px}
 @media(max-width:840px){.classroom aside .lessonWords{border:0;padding:0}.lessonWords>div{max-height:40vh}}
+.letterGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:14px 0 20px}
+.letterGrid button{display:grid;gap:3px;justify-content:start;align-content:start;justify-items:start;text-align:left;padding:13px 15px;border:1px solid var(--line);border-radius:14px;background:white;white-space:normal;height:auto;font-weight:400}
+.letterGrid button:hover{background:#f3f7f4}
+.letterGrid b{font-size:25px;line-height:1.2;color:#b4540a}.letterGrid small{color:var(--muted)}.letterGrid span{color:var(--ink)}
+.lettersPage .quickCheck{grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:16px 20px}.lettersPage .quickCheck>h3,.lettersPage .quickCheck>small{grid-column:1/-1}
+.lettersPage .structuredAnswer{align-content:start;margin:0}

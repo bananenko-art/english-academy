@@ -75,11 +75,11 @@ def acting(listening, count):
 
 
 def script(course, lesson_id, round_number):
-    require(type(round_number) is int and round_number in (0, 1), 'listening round')
+    require(type(round_number) is int and 0 <= round_number < 4, 'listening round')
     lesson = next((item for item in course['lessons'] if item['id'] == lesson_id), None)
     require(lesson and len(lesson.get('tasks') or []) > 2, 'unknown recording')
     task = lesson['tasks'][2]
-    if round_number:
+    for _ in range(round_number):
         task = task.get('followup') or {}
     locale = (lesson.get('contentLanguages') or {}).get('locale') or course['locale']
     level = lesson.get('level') or course.get('level', '')

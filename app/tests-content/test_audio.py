@@ -20,7 +20,7 @@ import wave
 APP = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(APP), str(APP/'tests-content')]
 import academy
-from content_engine import digest
+from content_engine import digest, rounds_of
 import providers
 import recordings
 import speech
@@ -235,10 +235,12 @@ class GeminiTests(Case):
         for name, count in sets.items():
             for n in range(1, count+1):
                 lesson = json.loads((academy.BASE/f'web/lessons/{name}-{n:02}.json').read_text(encoding='utf-8'))
-                for task in (lesson['tasks'][2], lesson['tasks'][2]['followup']):
+                tracks = rounds_of(lesson['tasks'][2])
+                self.assertEqual(len(tracks), 3)
+                for task in tracks:
                     listening = task['listening']
                     self.assertEqual(len(recordings.acting(listening, len(listening['turns']))), len(listening['turns']))
-                    seen += 1
+                    seen += 'tones' not in listening
         self.assertEqual(seen, len(notes))
 
 
@@ -512,7 +514,7 @@ class RouteTests(Case):
         with local_server():
             for header in [{'X-Academy': 'invalid'}, {'Origin': 'https://wrong.invalid'}, {'Host': 'wrong.invalid'}]:
                 self.assertEqual(request(query, **header)[0], 403)
-            for override in [dict(cid='c2'), dict(round=2), dict(round=True), dict(lid='../other.wav')]:
+            for override in [dict(cid='c2'), dict(round=2), dict(round=4), dict(round=True), dict(lid='../other.wav')]:
                 self.assertEqual(request({**query, **override})[0], 400)
             recordings.synthesize.assert_not_called()
             status, res, body = request(query)

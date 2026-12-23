@@ -612,7 +612,7 @@ async function liveReview(v){
 function advanceLive(v,manual=true,destination,round){
  if(voice!==v||!v.ready||v.qa||busy||['free','intro'].includes(L.kind))return
  if(destination==null){
-  if(moreInStage(L)){destination=L.index;round=1}
+  if(moreInStage(L)){destination=L.index;round=roundAt(L)+1}
   else destination=L.index+1
  }
  round??=roundAt(L,destination)
@@ -627,7 +627,7 @@ function advanceLive(v,manual=true,destination,round){
   notice(t('Разговор остановлен. В этом задании есть черновик.','Call stopped. This activity has an unfinished draft.'))
   return
  }
- const back=destination<L.index||destination===L.index&&round===0
+ const back=destination<L.index||destination===L.index&&round<roundAt(L)
  liveReview(v)
  stopSound()
  if(v.player)v.player.muted=false
@@ -679,9 +679,9 @@ function workDone(l){
 function timeUp(v){
  const l=L
  if(v.qa||currentDrill(l)||dialog.open||['intro','free','trainer'].includes(l.kind))return
- // The planned minutes cover the first activity. In older and in starter lessons they cover both.
- const shared=l.tasks[l.index].followup&&(l.contentVersion!==2||l.corePerSet===10)
- if(!(l.seconds-l.liveStageStart>=stageMinutes(l)[l.index]*(shared?30:60)))return
+ // The planned minutes cover the first activity. In older and in starter lessons they cover all of them.
+ const parts=l.contentVersion!==2||l.corePerSet===10?stageRounds(l).length:1
+ if(!(l.seconds-l.liveStageStart>=stageMinutes(l)[l.index]*60/parts))return
  if(v.phase==='speak'||v.helping||recordingRuns()||reading||performance.now()-v.lastSpeech<=2500)return
  const key=l.id+workKey(l)
  if(v.timeAsked===key)return

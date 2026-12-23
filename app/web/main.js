@@ -24,7 +24,7 @@ const stages=()=>t(['Разминка','Грамматика','Аудирова�
 const skillLabels=['Разговор','Грамматика','Аудирование','Устная речь','Чтение и письмо','Контроль']
 let S,C,L,rev,info,screen='home',paused=true,busy=false,conflict=false,requestController,noticeTimer,dirty=false,queue=Promise.resolve(),draftTimer,flash,usage=[],audioPlayed=false
 let uiEpoch=0,additions=0
-let correctionPolicies=[],languagePolicies={}
+let correctionPolicies=[],languagePolicies={},storyCounts={}
 const strictness=()=>Number.isInteger(C.strictness)&&C.strictness>=1&&C.strictness<=5?C.strictness:3
 const strictNames=()=>t(['Мягко','Бережно','Баланс','Строго','Максимум'],['Gentle','Light','Balanced','Strict','Maximum'])
 const strictTips=()=>t([
@@ -177,9 +177,9 @@ function drawPage(){
  document.documentElement.lang=S.ui
  const nav=[['home',t('Главная','Home')],['course',t('Мой курс','Course')],['words',t('Словарь','Vocabulary')],['progress',t('Прогресс','Progress')]]
  $('header').innerHTML=`<div class="bar">${B('home',`<span class="mark">${I('AudioLines',25)}</span>English Academy`,'','logo')}
- <nav>${nav.map(([k,v])=>B(k,v,'',screen===k||screen==='lesson'&&k==='course'?'on':'')).join('')}</nav>
+ <nav>${nav.map(([k,v])=>B(k,v,'',screen===k||['lesson','letters'].includes(screen)&&k==='course'?'on':'')).join('')}</nav>
  <div class="row tools">${B('lang',S.ui==='ru'?'EN':'RU','Languages')}${iconBtn('settings','Settings',t('Настройки','Settings'))}${iconBtn('quit','Power',t('Закрыть приложение','Close the application'))}<i class="divider"></i>${B('profiles',`<span class="avatar">${h(displayName(C)[0].toUpperCase())}</span><span class="narrow">${h(displayName(C).slice(0,12))}</span>${I('ChevronDown',15)}`)}</div></div>`
- main.innerHTML=({home,course:courseView,lesson:classroom,words:wordView,progress:progress,flash:flashView})[screen]()
+ main.innerHTML=({home,course:courseView,lesson:classroom,words:wordView,progress:progress,flash:flashView,letters:lettersView})[screen]()
  if($('#draft'))$('#draft').value=L.draft
  if(webMode())webLayout()
  const journal=$('.journal')
@@ -213,6 +213,7 @@ function actions(){
  ${courseAction('plan','Sparkles','purple',regular().length?t('Расширить курс','Extend course'):t('Составить программу','Build a course'),t('Новый модуль с ИИ','New AI module'))}
  ${courseAction('topic','NotebookPen','amber',t('Урок на свою тему','Custom lesson'),t('Вы задаёте тему','Pick a topic'))}
  ${courseAction('free','MessagesSquare','',t('Свободный разговор','Free conversation'),t('Диалог без сценария','Talk without a script'))}
+ ${letterSet()&&lowLevel(C.level)?courseAction('letters','AudioLines','amber',t('Буквы и звуки','Letters and sounds'),t('Первые шаги в чтении','First steps in reading')):''}
  ${courseAction('programme-file','FolderOpen','',t('Сохранить или загрузить программу','Save or load a programme'),t('Файл с уроками','A file with lessons'))}</div></details>`
 }
 const lessonLabel=l=>l.done?t('Открыть','Review'):l.started?t('Продолжить урок','Resume lesson'):t('Начать урок','Start lesson')
@@ -383,10 +384,14 @@ const log=(role,text,extra={})=>L.chat.push({role,text,...extra})
 function transcript(l){
  return `<div class="journal">${l.chat.map(m=>`<div class="bubble ${m.role}">${h(m.text)}</div>`).join('')}</div>`
 }
-const roundAt=(l,i=l.index)=>l.tasks[i]?.followup&&l.rounds?.[i]===1?1:0
-const activeTask=(l,i=l.index)=>roundAt(l,i)?l.tasks[i].followup:l.tasks[i]
-const workKey=(l,i=l.index,round=roundAt(l,i))=>round?i+'b':String(i)
-const moreInStage=l=>!!l.tasks[l.index]?.followup&&!roundAt(l)
+// Each round of a stage is stored inside the one before it.
+const stageRounds=(l,i=l.index)=>{const list=[];for(let x=l.tasks[i];x;x=x.followup)list.push(x);return list}
+const roundAt=(l,i=l.index)=>Math.max(0,Math.min(l.rounds?.[i]||0,stageRounds(l,i).length-1))
+const activeTask=(l,i=l.index)=>stageRounds(l,i)[roundAt(l,i)]
+const workKey=(l,i=l.index,round=roundAt(l,i))=>i+['','b','c','d'][round]
+const moreInStage=l=>!!activeTask(l)?.followup
+// Lessons written with fewer recordings than their level has now.
+const missingStories=l=>l.index===2&&l.contentVersion===2&&!l.done&&!webMode()&&cfg()?Math.max(0,(storyCounts[lessonLevel(l)]||0)-stageRounds(l).length):0
 const stageMinutes=l=>l.kind==='demo'?[1,1,1,1,1,1]:l.stageMinutes||[6,10,10,18,10,6]
 const grammarTitle=p=>t(p.grammar,p.grammarEN||p.grammar)
 function lessonLevel(l){
@@ -406,13 +411,13 @@ function taskSupport(l){
  return text&&text!==l.question?`<p class="support">${h(text)}</p>`:''
 }
 function advanceLabel(l){
- if(moreInStage(l))return t('Задание 2','Task 2')
+ if(moreInStage(l))return t('Задание ','Task ')+(roundAt(l)+2)
  return l.kind==='free'||l.index===5?t('Завершить урок','Finish lesson'):t('Следующий этап','Next stage')
 }
 function roundPicker(l){
  if(!l.tasks[l.index]?.followup||currentDrill(l))return ''
- return `<div class="roundPicker" role="group" aria-label="${t('Задания этапа','Stage activities')}">${[0,1].map(n=>
-  B('round:'+n,t('Задание ','Task ')+(n+1),'','',`aria-pressed="${roundAt(l)===n}"`)).join('')}</div>`
+ return `<div class="roundPicker" role="group" aria-label="${t('Задания этапа','Stage activities')}">${stageRounds(l).map((_,n)=>
+  B('round:'+n,t('Задание ','Task ')+(n+1),'','',`aria-pressed="${roundAt(l)===n}"`)).join('')}</div>${missingStories(l)&&!voice?B('add-story',t('Добавить историю','Add a story'),'Plus','smallbtn'):''}`
 }
 function stageBar(l){
  const p=l.plan
@@ -467,6 +472,19 @@ async function useDrill(key){
  if(!book&&voice?.kind==='duplex')guideWriting(voice)
  draw()
  await save()
+}
+// One request writes one recording. The answers in the others stay as they are.
+async function addStory(){
+ const l=L
+ if(!l||!missingStories(l)||voice||l.pending)return
+ if(busy)throw Error('WAIT')
+ const task=await ask('story').catch(err=>{if(!/^CONTENT/.test(err.message))throw err;return ask('story')})
+ if(!C.lessons.includes(l))return
+ stageRounds(l,2).at(-1).followup=task
+ await save()
+ if(L!==l||l.index!==2)return
+ draw()
+ notice(t('Новая история добавлена: задание ','New story added: task ')+stageRounds(l).length)
 }
 async function generateDrills(focus){
  const l=L
@@ -868,7 +886,7 @@ async function selectStage(i,round){
  if(!L||L.done||L.kind==='free'||L.kind==='intro'||!Number.isInteger(i)||!L.tasks[i]||conflict)return
  if(busy||submitting)return notice(message('WAIT'))
  if(round==null)round=roundAt(L,i)
- if(L.index===i&&roundAt(L)===round||round===1&&!L.tasks[i].followup)return
+ if(L.index===i&&roundAt(L)===round||round>=stageRounds(L,i).length)return
  if(webMode()&&C.exchange?.lesson===L.id)return webReturn()
  if(L.pending)return notice(t('Проверьте сохранённый ответ или нажмите «Изменить».','Check the saved answer or select Edit first.'))
  const v=voice
@@ -887,7 +905,7 @@ async function selectStage(i,round){
  await op
 }
 function next(){
- if(moreInStage(L)){moveToStage(L.index,1);return}
+ if(moreInStage(L)){moveToStage(L.index,roundAt(L)+1);return}
  delete L.liveStageStart
  delete L.liveStageIndex
  if(L.kind==='free'||L.index===5){
@@ -1237,8 +1255,8 @@ function difficulty(){
   if(L.activityWork)delete L.activityWork[key]
   delete L.writing
   L.draft=''
-  if(roundAt(L))L.tasks[L.index].followup=result
-  else L.tasks[L.index]={...result,...(followup?{followup}:{})}
+  for(const k in previous)delete task[k]
+  Object.assign(task,result)
  }else Object.assign(task,result)
  L.level=d.level;L.question=result.ask
  clearHints();await save();close();draw()
@@ -1257,6 +1275,7 @@ async function handle(act){
  if(k==='check-transfer')return checkTransfer()
  if(k==='content-audit')return showLessonAudit(L)
  if(k==='programme-file')return programmeFile()
+ if(k.startsWith('letters'))return handleLetters(k,v)
  if(k.startsWith('content-'))return handleContent(k,v)
  if(k.startsWith('trainer-'))return trainerAction(k,v)
  if(k==='current-row'){
@@ -1275,6 +1294,7 @@ async function handle(act){
  if(k==='return-lesson')return endQuestions()
  if(k==='extra-picker'||k==='extra-history')return openDrills(k==='extra-history')
  if(k==='extra-generate')return generateDrills(v)
+ if(k==='add-story')return addStory()
  if(k==='extra-select'||k==='extra-back')return useDrill(v)
  if(k==='demo-backup'&&L?.kind==='demo')return startVoice(false,[],true)
  if(['choose','practice','check-practice','token','reset-order','practice-answer','practice-review','practice-accept','practice-retry'].includes(k))return practiceAction(k,v)
@@ -1283,7 +1303,7 @@ async function handle(act){
  if(k==='welcome-resume'&&L?.kind==='intro')return resumeWelcome()
  if(k==='stage')return selectStage(Number(v))
  if(k==='round')return selectStage(L.index,Number(v))
- if(k==='previous')return roundAt(L)?selectStage(L.index,0):selectStage(L.index-1)
+ if(k==='previous')return roundAt(L)?selectStage(L.index,roundAt(L)-1):selectStage(L.index-1)
  if(k==='live-settings'){if(!voice)liveSettings();return}
  if(k==='live-step'){if(voice?.kind==='duplex')advanceLive(voice);return}
  if(k.startsWith('plan-'))return handlePlan(k)
@@ -1374,7 +1394,7 @@ async function handle(act){
  case 'hint':L.hint=true;await save();draw();break
  case 'script':L.script=!L.script;if(L.script)L.hint=true;await save();draw();break
  case 'skip':
- if(moreInStage(L))return selectStage(L.index,1)
+ if(moreInStage(L))return selectStage(L.index,roundAt(L)+1)
  if(L.kind!=='free'&&L.index<5)return selectStage(L.index+1)
  if(webMode()&&C.exchange?.lesson===L.id)return webReturn()
  if(L.pending||L.draft.trim()){
@@ -1563,6 +1583,7 @@ async function boot(){
  S=data.state||fresh();C=S.courses.find(c=>c.id===S.cid);rev=data.rev;info=data
  correctionPolicies=data.correctionPolicies||[]
  languagePolicies=data.languagePolicies||{}
+ storyCounts=data.storyCounts||{}
  const changed=migrateProfiles(S)
  const languageChanged=!S.interfaceLanguageInitialized
  if(!S.interfaceLanguageInitialized){

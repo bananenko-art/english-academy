@@ -201,6 +201,19 @@ assert.ok(C.words.some(w=>w.term==='hi'))
 assert(!migrateProfiles(S)||!migrateProfiles(S))
 assert.equal(started.exercises.length,1)
 assert.equal(started.tasks[0].followup,undefined)
+// A saved built-in lesson with two stories gets the third one. Answers, finished lessons and changed stories are left alone.
+const story=n=>({ask:'Story '+n,ru:'',hint:'',audio:'x',listening:{recordingId:'r'+n,questions:[]}})
+const stories=(...n)=>n.reduceRight((next,x)=>({...story(x),...(next?{followup:next}:{})}),null)
+const told=(...n)=>{const l=stored('New one',{contentRevision:'builtin-1',contentLanguages:{locale:'en-GB'},plan:{grammar:'g',rule:'R',visual:{idea:'v'}}});l.tasks[2]=stories(...n);return l}
+files.index.sets['en-b1']=4
+files['en-b1-01']=told(1,2,3)
+const two=Object.assign(told(1,2),{index:2,rounds:{2:1}}),over=Object.assign(told(1,2),{done:true}),mixed=told(1,9)
+for(const l of [two,over,mixed])await addChart(l)
+assert.equal([two,over,mixed].map(l=>stageRounds(l,2).length).join(),'3,2,2')
+two.contentLanguages={}
+assert.equal([roundAt(two),workKey(two),workKey(two,2,2),moreInStage(two)].join(),'1,2b,2c,true')
+two.rounds[2]=7
+assert.equal([activeTask(two).ask,workKey(two),moreInStage(two)].join(),'Story 3,2c,false')
 const starter=course('A','English','en-US','A1')
 for(let n=1;n<=3;n++)files['en-a1-0'+n]=stored('Zero '+n,{zeroStart:true})
 assert.equal(await addStarterLessons(starter),0)

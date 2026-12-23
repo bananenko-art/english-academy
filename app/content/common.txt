@@ -30,7 +30,7 @@ LANGUAGE OF EACH FIELD
 - Answers to comprehension questions: the target language. When DATA.level.instructions is "explanation", list the answer in both languages.
 
 RULES FOR ALL CONTENT
-1. Scenario. Use the people, places and facts of DATA.lesson.scenario. The learner never sees the scenario: whatever a task needs must be written in the task itself or in the text or recording it belongs to. Where a section has two rounds, the first uses situation A and the second situation B. Never contradict a fact of the scenario.
+1. Scenario. Use the people, places and facts of DATA.lesson.scenario. The learner never sees the scenario: whatever a task needs must be written in the task itself or in the text or recording it belongs to. Where a section has two rounds, the first uses situation A and the second situation B. Recordings from the third on have situations of their own. Never contradict a fact of the scenario.
 2. Level. Stay inside DATA.level.structures and DATA.level.vocabulary. Structures listed in DATA.level.avoid may appear only if they are the lesson's own grammar. For a target language other than English, apply the list to the equivalent structures of that language.
 3. Teach before testing. A word the learner has to supply must come from DATA.words or DATA.taught, or be given in the item.
 4. Recycling. Use words from DATA.words wherever they fit naturally, in the listed form or a normal inflected form.

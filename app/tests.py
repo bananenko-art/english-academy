@@ -332,9 +332,9 @@ class AcademyTest(unittest.TestCase):
              patch.object(engine,'accept_adaptation',return_value=dict(ask='new'),create=True) as aa:
             self.assertEqual(tutor.prompt('adapt',self.c,l,dict(level='A1')),'adapt')
             first={k:v for k,v in l['tasks'][2].items() if k!='followup'}
-            ap.assert_called_once_with(self.c,l,l['tasks'][2]['followup'],first,'A1-zero')
+            ap.assert_called_once_with(self.c,l,l['tasks'][2]['followup'],[first],'A1-zero')
             self.assertEqual(tutor.validate('adapt','raw',dict(level='B1'),l,self.c),dict(ask='new'))
-            aa.assert_called_once_with('raw',self.c,l,l['tasks'][2]['followup'],first,'B1')
+            aa.assert_called_once_with('raw',self.c,l,l['tasks'][2]['followup'],[first],'B1')
             with self.assertRaisesRegex(providers.Problem,'CONFIG'): tutor.prompt('adapt',self.c,l,dict(level='Z9'))
         with patch.object(engine,'drill_prompt',return_value='drill',create=True) as dp, \
              patch.object(engine,'accept_drill',return_value=[1],create=True) as ad:

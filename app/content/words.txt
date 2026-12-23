@@ -26,6 +26,9 @@ RECALL ITEMS
 Weak:   "We got there just in ___." cue "время"          The learner guesses a fixed phrase that was never explained.
 Strong: "The train is ___ again, so let's have a coffee first." term "run late", answer "running late", cue "опаздывает"
 
+SPECIAL LETTERS, up to A2
+When the target language has letters or marks that are easy to miss (é, ê, ç, ñ, ü, ß, ã), choose at least three entries that contain them, if they suit the topic naturally. Write them correctly everywhere. From these entries the app itself makes exercises in which the learner chooses the right spelling. Do not write recall items whose only difficulty is a mark: the app accepts a typed answer without its marks.
+
 WARM-UP
 - ask: one open question that leads into situation A and that the learner can answer from experience with one or two of the new phrases. No yes/no question and no question about school grammar.
 - ru: the same question in the explanation language.
