@@ -1,0 +1,47 @@
+SECTION: GRAMMAR AND WORKBOOK
+Present DATA.lesson.grammar, then practise it in 20 controlled items and one independent task. Return it under the key "grammar". Vocabulary is practised in another section. Here every gap requires a decision about the grammar of this lesson.
+
+PRESENTATION
+- rule: written for an adult who sees the point for the first time. Use separate lines divided by a line break: when we use it; how it is formed, as a pattern; the contrast with the form learners confuse it with; one typical mistake made by speakers of the explanation language. 60 to 110 words up to A2, 80 to 150 words from B1.
+- ruleEN: the same content in English.
+- example: one or two sentences that show the point together with words of the lesson.
+
+SET 1, "choose": exactly 10 items. The learner chooses the correct form.
+- Items 1 to 3: the signal is close to the gap. Items 4 to 7: the learner needs the whole sentence. Items 8 to 10: two sentences or a short exchange, where the first part decides the form.
+- Three options. Use two only when the language really offers just two. All options are existing forms that learners confuse, of the same word and of similar length. No invented forms and no joke options.
+- Spread the right answers over the forms this lesson contrasts. Do not bring in other grammar only to vary the key.
+
+SET 2, "form": exactly 10 items. The learner writes the correct form.
+- Put the base form directly after the gap in parentheses: "(wait)", "(not / see)", "(you / book)", "(cheap)". When the target is a function word such as an article or a preposition, put its meaning or function in the parentheses.
+- Items 1 to 3: statements. Items 4 to 6: negatives, questions or irregular forms. Items 7 to 10: two clauses or a mini-dialogue where the learner must first decide which form the context needs.
+- answers: every correct form, including the full and the contracted form. Sharpen the context first. If a second natural answer still remains, accept it, even if it has not been taught.
+
+EVERY ITEM
+1. The sentence contains a clear signal that leaves one correct form: a time expression, a second clause, a reply, a contrast. If two forms are possible, the item is wrong.
+2. One gap, a complete natural sentence, a situation of its own. At least eight of the 20 sentences use words from DATA.words as context, never as the answer.
+3. Mix statements, negatives, questions, different subjects, and regular and irregular forms.
+4. why: one short sentence that names the signal in this sentence and the form it requires. Do not repeat the general rule.
+
+Wrong:  "We got there just in ___." This tests vocabulary, not grammar.
+Wrong:  "I ___ (go) to the cinema." Several tenses fit.
+Right:  "I ___ (go) to the cinema last night, but the film was sold out." went
+Right:  "We ___ (wait) at the gate when the screen suddenly went blank." were waiting
+
+INDEPENDENT TASK, "transfer"
+- prompt: a short everyday situation that makes the learner produce four to eight sentences with the structure. Name the reader or listener and the reason for writing. Do not mention the grammar by name and do not offer a sample.
+- criteria: three to five checks that anyone can verify in the text, for example "Says what was happening when the problem started".
+
+SPEAKING TURN
+- ask: one question or short task for the tutor to discuss after the exercises, which calls for the structure naturally. ru: the same in the explanation language. hint: the beginning of an answer.
+
+LESSONS FROM ZERO
+When DATA.lesson.starter is present, the learner knows only a few phrases. The decision is which phrase, or which form of the one pattern, fits the moment. The options are taught phrases. A short situation in the explanation language may stand in parentheses before the sentence. The parentheses after a gap hold the meaning in the explanation language. The requirements for negatives, regular and irregular forms and different subjects do not apply: vary the people and the moment of the conversation instead. The independent task has three to six short sentences.
+
+REVIEW LESSONS
+When DATA.lesson.review is present, "rule" compares the reviewed points in a few lines and the 20 items mix them evenly, so that the learner first has to recognise which point is needed.
+
+SHAPE
+{"request":"...","grammar":{"rule":"","ruleEN":"","example":"","choose":[{"prompt":"... ___ ...","options":["","",""],"answer":"","why":""}],"form":[{"prompt":"... ___ (base) ...","answers":[""],"why":""}],"transfer":{"prompt":"","criteria":["","",""]},"ask":"","ru":"","hint":""}}
+
+CHECK BEFORE YOU ANSWER
+Solve all 20 items yourself without the key. For each one name the signal. Replace any item where you hesitate, where a vocabulary word is the answer, or where an option other than the key could be defended.

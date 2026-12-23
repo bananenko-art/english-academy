@@ -1,0 +1,640 @@
+{
+  "outline": {
+    "lessons": [
+      {
+        "title": "Bonjour, je m’appelle…",
+        "goal": "Поздороваться с ровесником, представиться и узнать его имя.",
+        "goalEN": "Saluer une personne de ton âge, dire ton prénom et demander le sien.",
+        "grammar": "Je m’appelle et tu t’appelles. Deux formes pour parler de soi et de son interlocuteur.",
+        "lexis": "Приветствие, своё имя, вопрос об имени собеседника и короткий встречный вопрос.",
+        "lexisEN": "Bonjour, je m’appelle, tu t’appelles, comment, et toi.",
+        "scenario": "Deux jeunes adultes font connaissance au début d’un cours de dessin. Ils se tutoient.",
+        "targets": [
+          {
+            "id": "fr1.hello",
+            "label": "Saluer et donner son prénom."
+          },
+          {
+            "id": "fr1.ask",
+            "label": "Demander le prénom de son partenaire en le tutoyant."
+          }
+        ],
+        "reviewOf": []
+      }
+    ]
+  },
+  "lesson": {
+    "plan": {
+      "grammar": "Je m’appelle et tu t’appelles. Deux formes pour parler de soi et de son interlocuteur.",
+      "lexis": "Приветствие, своё имя, вопрос об имени собеседника и короткий встречный вопрос.",
+      "lexisEN": "Bonjour, je m’appelle, tu t’appelles, comment, et toi.",
+      "rule": "Мы знакомимся на «ты». Целиком запомните две фразы. Je m’appelle Léa означает «Меня зовут Леа». Tu t’appelles comment ? означает «Как тебя зовут?». После je пишите m’appelle, после tu — t’appelles. Последняя s не произносится. Если вы уже представились, можно спросить короче — Et toi ? В пропусках пишите только недостающую часть.",
+      "ruleEN": "Pour moi, je dis « Je m’appelle Léa. » Pour toi, je demande « Tu t’appelles comment ? » Le s de t’appelles ne se prononce pas.",
+      "example": "Je m’appelle Léa. Et toi ? — Je m’appelle Adam."
+    },
+    "words": [
+      {
+        "id": "fr1-word1",
+        "term": "Bonjour",
+        "meaning": "здравствуйте, добрый день",
+        "example": "Bonjour, Lina !",
+        "translation": "Здравствуй, Лина!",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "fr1-lex1"
+        ]
+      },
+      {
+        "id": "fr1-word2",
+        "term": "Je m’appelle",
+        "meaning": "меня зовут",
+        "example": "Je m’appelle Inès.",
+        "translation": "Меня зовут Инес.",
+        "status": "new",
+        "variants": [
+          "Je m'appelle"
+        ],
+        "practiceRefs": [
+          "fr1-lex2"
+        ]
+      },
+      {
+        "id": "fr1-word3",
+        "term": "Tu t’appelles",
+        "meaning": "тебя зовут",
+        "example": "Tu t’appelles Sami ?",
+        "translation": "Тебя зовут Сами?",
+        "status": "new",
+        "variants": [
+          "Tu t'appelles"
+        ],
+        "practiceRefs": [
+          "fr1-lex3"
+        ]
+      },
+      {
+        "id": "fr1-word4",
+        "term": "comment",
+        "meaning": "как",
+        "example": "Tu t’appelles comment ?",
+        "translation": "Как тебя зовут?",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "fr1-lex4"
+        ]
+      },
+      {
+        "id": "fr1-word5",
+        "term": "Et toi",
+        "meaning": "а ты, а тебя",
+        "example": "Je m’appelle Noé. Et toi ?",
+        "translation": "Меня зовут Ноэ. А тебя?",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "fr1-lex5"
+        ]
+      }
+    ],
+    "exercises": [
+      {
+        "id": "fr1-choose1",
+        "kind": "choice",
+        "prompt": "Je ___ Léo.",
+        "answers": [
+          "m’appelle"
+        ],
+        "options": [
+          "t’appelles",
+          "m’appelle"
+        ]
+      },
+      {
+        "id": "fr1-choose2",
+        "kind": "choice",
+        "prompt": "Tu ___ comment ?",
+        "answers": [
+          "t’appelles"
+        ],
+        "options": [
+          "t’appelles",
+          "m’appelle"
+        ]
+      },
+      {
+        "id": "fr1-choose3",
+        "kind": "choice",
+        "prompt": "Bonjour ! ___ m’appelle Iris.",
+        "answers": [
+          "Je"
+        ],
+        "options": [
+          "Je",
+          "Tu"
+        ]
+      },
+      {
+        "id": "fr1-choose4",
+        "kind": "choice",
+        "prompt": "___ t’appelles Nina ?",
+        "answers": [
+          "Tu"
+        ],
+        "options": [
+          "Tu",
+          "Je"
+        ]
+      },
+      {
+        "id": "fr1-choose5",
+        "kind": "choice",
+        "prompt": "« Tu t’appelles comment ? » — « Je ___ Ali. »",
+        "answers": [
+          "m’appelle"
+        ],
+        "options": [
+          "t’appelles",
+          "m’appelle"
+        ]
+      },
+      {
+        "id": "fr1-choose6",
+        "kind": "choice",
+        "prompt": "Bonjour ! Tu ___ Marc ?",
+        "answers": [
+          "t’appelles"
+        ],
+        "options": [
+          "t’appelle",
+          "m’appelle",
+          "t’appelles"
+        ]
+      },
+      {
+        "id": "fr1-choose7",
+        "kind": "choice",
+        "prompt": "Je ___ Lina. Et toi ?",
+        "answers": [
+          "m’appelle"
+        ],
+        "options": [
+          "m’appelles",
+          "t’appelles",
+          "m’appelle"
+        ]
+      },
+      {
+        "id": "fr1-choose8",
+        "kind": "choice",
+        "prompt": "« Bonjour, Jules ! » — « Bonjour ! ___ t’appelles comment ? »",
+        "answers": [
+          "Tu"
+        ],
+        "options": [
+          "Je",
+          "Tu"
+        ]
+      },
+      {
+        "id": "fr1-choose9",
+        "kind": "choice",
+        "prompt": "« Tu t’appelles Kim ? » — « Je ___ Lou. »",
+        "answers": [
+          "m’appelle"
+        ],
+        "options": [
+          "m’appelle",
+          "t’appelles",
+          "m’appelles"
+        ]
+      },
+      {
+        "id": "fr1-choose10",
+        "kind": "choice",
+        "prompt": "« Je m’appelle Sami. » — « Bonjour, Sami ! ___ m’appelle Alice. »",
+        "answers": [
+          "Je"
+        ],
+        "options": [
+          "Tu",
+          "Je"
+        ]
+      },
+      {
+        "id": "fr1-form1",
+        "kind": "gap",
+        "prompt": "___ m’appelle Elsa.",
+        "answers": [
+          "Je"
+        ]
+      },
+      {
+        "id": "fr1-form2",
+        "kind": "gap",
+        "prompt": "___ t’appelles comment ?",
+        "answers": [
+          "Tu"
+        ]
+      },
+      {
+        "id": "fr1-form3",
+        "kind": "gap",
+        "prompt": "Bonjour ! Je ___ Basile.",
+        "answers": [
+          "m’appelle",
+          "m'appelle"
+        ]
+      },
+      {
+        "id": "fr1-form4",
+        "kind": "gap",
+        "prompt": "Tu ___ Léa ?",
+        "answers": [
+          "t’appelles",
+          "t'appelles"
+        ]
+      },
+      {
+        "id": "fr1-form5",
+        "kind": "gap",
+        "prompt": "« Bonjour ! » — « Bonjour ! ___ m’appelle Ana. »",
+        "answers": [
+          "Je"
+        ]
+      },
+      {
+        "id": "fr1-form6",
+        "kind": "gap",
+        "prompt": "« Bonjour, Hugo ! » — « Bonjour ! Tu ___ comment ? »",
+        "answers": [
+          "t’appelles",
+          "t'appelles"
+        ]
+      },
+      {
+        "id": "fr1-form7",
+        "kind": "gap",
+        "prompt": "« Tu t’appelles comment ? » — « Je ___ Mei. Et toi ? »",
+        "answers": [
+          "m’appelle",
+          "m'appelle"
+        ]
+      },
+      {
+        "id": "fr1-form8",
+        "kind": "gap",
+        "prompt": "« Je m’appelle Paul. Et toi ? » — « ___ m’appelle Sofia. »",
+        "answers": [
+          "Je"
+        ]
+      },
+      {
+        "id": "fr1-form9",
+        "kind": "gap",
+        "prompt": "« Bonjour ! ___ t’appelles Simon ? » — « Je m’appelle Sam. »",
+        "answers": [
+          "Tu"
+        ]
+      },
+      {
+        "id": "fr1-form10",
+        "kind": "gap",
+        "prompt": "« Tu t’appelles Clara ? » — « Je ___ Chloé. Et toi ? »",
+        "answers": [
+          "m’appelle",
+          "m'appelle"
+        ]
+      }
+    ],
+    "practiceTransfer": {
+      "prompt": "Tu rencontres un élève. Présente-toi et demande son prénom. (Вы знакомитесь с новым учеником на «ты». Назовите себя и спросите его имя.)",
+      "criteria": [
+        "Donne ton prénom. (Назови своё имя.)",
+        "Demande son prénom. (Спроси имя собеседника.)"
+      ]
+    },
+    "tasks": [
+      {
+        "ask": "Bonjour ! Tu t’appelles comment ?",
+        "ru": "Сначала послушайте образец и повторите его. Затем поздоровайтесь в ответ и назовите своё или вымышленное имя.",
+        "hint": "Bonjour ! Je m’appelle…",
+        "scaffold": {
+          "phrase": "Bonjour ! Tu t’appelles comment ?",
+          "meaning": "Вас приветствуют и спрашивают на «ты», как вас зовут. В ответ поздоровайтесь и назовите своё имя. Повторите ответ Леа, а затем замените её имя другим.",
+          "response": "Bonjour ! Je m’appelle Léa.",
+          "guided": "Bonjour ! Je m’appelle Noé. Et toi ?",
+          "independent": "Bonjour ! Tu t’appelles comment ?"
+        },
+        "lexical": [
+          {
+            "id": "fr1-lex1",
+            "kind": "lex",
+            "prompt": "___, Hugo !",
+            "answers": [
+              "Bonjour"
+            ],
+            "termId": "fr1-word1",
+            "cue": "Дневное приветствие в начале знакомства."
+          },
+          {
+            "id": "fr1-lex2",
+            "kind": "lex",
+            "prompt": "Bonjour ! ___ Léa.",
+            "answers": [
+              "Je m’appelle",
+              "Je m'appelle"
+            ],
+            "termId": "fr1-word2",
+            "cue": "Вспомните, что сказать перед своим именем при знакомстве."
+          },
+          {
+            "id": "fr1-lex3",
+            "kind": "lex",
+            "prompt": "___ Nora ?",
+            "answers": [
+              "Tu t’appelles",
+              "Tu t'appelles"
+            ],
+            "termId": "fr1-word3",
+            "cue": "Уточните имя собеседника на «ты»."
+          },
+          {
+            "id": "fr1-lex4",
+            "kind": "lex",
+            "prompt": "Bonjour ! Tu t’appelles ___ ?",
+            "answers": [
+              "comment"
+            ],
+            "termId": "fr1-word4",
+            "cue": "В конце вопроса об имени нужно слово «как»."
+          },
+          {
+            "id": "fr1-lex5",
+            "kind": "lex",
+            "prompt": "Je m’appelle Ana. ___ ?",
+            "answers": [
+              "Et toi"
+            ],
+            "termId": "fr1-word5",
+            "cue": "Верните собеседнику тот же вопрос двумя словами."
+          }
+        ]
+      },
+      {
+        "ask": "Tu es Lou. Présente-toi, puis demande mon prénom.",
+        "ru": "Представьте, что вас зовут Лу. Назовите своё имя, затем спросите моё. Обращайтесь ко мне на «ты».",
+        "hint": "Je m’appelle… Tu t’appelles comment ?"
+      },
+      {
+        "ask": "Écoute. Quels prénoms entends-tu ?",
+        "ru": "Послушайте знакомство. Какие два имени вы услышали? Достаточно назвать имена.",
+        "hint": "Une personne, puis l’autre.",
+        "listening": {
+          "turns": [
+            {
+              "speaker": "Jules",
+              "text": "Bonjour ! Je m’appelle Jules. Et toi ?"
+            },
+            {
+              "speaker": "Maya",
+              "text": "Bonjour, Jules ! Je m’appelle Maya."
+            }
+          ],
+          "questions": [
+            {
+              "id": "fr1-turn1q1",
+              "kind": "fact",
+              "prompt": "Qui parle en premier ? (Кто говорит первым?)",
+              "answers": [
+                "Jules",
+                "C’est Jules."
+              ],
+              "evidence": {
+                "turn": 0,
+                "quote": "Je m’appelle Jules."
+              }
+            },
+            {
+              "id": "fr1-turn1q2",
+              "kind": "fact",
+              "prompt": "Et en deuxième ? (Как зовут второго участника?)",
+              "answers": [
+                "Maya",
+                "C’est Maya."
+              ],
+              "evidence": {
+                "turn": 1,
+                "quote": "Je m’appelle Maya."
+              }
+            }
+          ]
+        },
+        "followup": {
+          "ask": "Écoute. Quel est le bon prénom ?",
+          "ru": "Собеседница не расслышала имя. Как на самом деле зовут юношу? Можно ответить одним словом.",
+          "hint": "Écoute la dernière réponse.",
+          "listening": {
+            "turns": [
+              {
+                "speaker": "Nina",
+                "text": "Bonjour ! Tu t’appelles comment ?"
+              },
+              {
+                "speaker": "Milo",
+                "text": "Je m’appelle Milo."
+              },
+              {
+                "speaker": "Nina",
+                "text": "Tu t’appelles Léo ?"
+              },
+              {
+                "speaker": "Milo",
+                "text": "Milo. Je m’appelle Milo. Et toi ?"
+              },
+              {
+                "speaker": "Nina",
+                "text": "Je m’appelle Nina."
+              }
+            ],
+            "questions": [
+              {
+                "id": "fr1-turn2q1",
+                "kind": "fact",
+                "prompt": "Quel est le vrai prénom du garçon ? (Как на самом деле зовут юношу?)",
+                "answers": [
+                  "Milo",
+                  "Il s’appelle Milo."
+                ],
+                "evidence": {
+                  "turn": 3,
+                  "quote": "Je m’appelle Milo."
+                }
+              },
+              {
+                "id": "fr1-turn2q2",
+                "kind": "fact",
+                "prompt": "Qui se présente à la fin ? (Кто называет своё имя в конце?)",
+                "answers": [
+                  "Nina",
+                  "C’est Nina."
+                ],
+                "evidence": {
+                  "turn": 4,
+                  "quote": "Je m’appelle Nina."
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ask": "Au cours de dessin, je suis ton voisin. Tu es Camille. Réponds et présente-toi. Je commence. « Bonjour ! Je m’appelle Sami. Et toi ? »",
+        "ru": "Мы сидим рядом на занятии по рисованию. Я Сами, а вы Камиль. В ответ поздоровайтесь и представьтесь. Я начинаю.",
+        "hint": "Bonjour ! Je m’appelle…",
+        "followup": {
+          "ask": "À la pause, tu es Alex. Je me trompe de prénom. Corrige-moi et demande mon prénom. Je commence. « Bonjour ! Tu t’appelles Max ? »",
+          "ru": "На перемене я по ошибке называю вас Максом. На самом деле вы Алекс. Исправьте меня и спросите моё имя.",
+          "hint": "Et toi ?"
+        }
+      },
+      {
+        "ask": "Lis les messages. Qui se présente ? Réponds au groupe.",
+        "ru": "Прочитайте сообщения в чате группы. Узнайте имена участников и представьтесь сами.",
+        "hint": "Repère les prénoms.",
+        "reading": {
+          "title": "Le groupe de dessin · Чат кружка рисования",
+          "paragraphs": [
+            "Bonjour ! Je m’appelle Nora. Et toi ?",
+            "Bonjour, Nora ! Je m’appelle Yanis.",
+            "Bonjour, Yanis ! Je m’appelle Inès. Et toi ?"
+          ],
+          "questions": [
+            {
+              "id": "fr1-paragraph1q1",
+              "kind": "fact",
+              "prompt": "Qui ouvre la discussion ? (Кто пишет первым?)",
+              "answers": [
+                "Nora",
+                "C’est Nora."
+              ],
+              "evidence": {
+                "paragraph": 0,
+                "quote": "Je m’appelle Nora."
+              }
+            },
+            {
+              "id": "fr1-paragraph1q2",
+              "kind": "fact",
+              "prompt": "Qui répond à Nora ? (Кто отвечает Норе?)",
+              "answers": [
+                "Yanis",
+                "C’est Yanis."
+              ],
+              "evidence": {
+                "paragraph": 1,
+                "quote": "Je m’appelle Yanis."
+              }
+            },
+            {
+              "id": "fr1-paragraph1q3",
+              "kind": "fact",
+              "prompt": "Qui pose la dernière question ? (Кто задаёт последний вопрос?)",
+              "answers": [
+                "Inès",
+                "Ines",
+                "C’est Inès."
+              ],
+              "evidence": {
+                "paragraph": 2,
+                "quote": "Je m’appelle Inès. Et toi ?"
+              }
+            }
+          ],
+          "writing": {
+            "prompt": "Salue Inès et donne ton prénom. (Поздоровайтесь с Инес и назовите своё имя.)",
+            "purpose": "Faire connaissance. (Познакомиться.)",
+            "audience": "Inès, dans le groupe de dessin (Инес в чате кружка)",
+            "criteria": [
+              "Salue Inès par son prénom. (Обратись к Инес по имени.)",
+              "Donne ton prénom. (Назови своё имя.)"
+            ]
+          }
+        },
+        "followup": {
+          "ask": "Lis le dialogue du club. Quel prénom faut-il corriger ? Écris au club.",
+          "ru": "Прочитайте переписку в клубе. Какое имя нужно исправить? Напишите в клуб от имени нового участника.",
+          "hint": "Regarde la deuxième réponse.",
+          "reading": {
+            "title": "Un prénom sur la liste · Имя в списке",
+            "paragraphs": [
+              "Bonjour ! Tu t’appelles Lisa ?",
+              "Lina ! Je m’appelle Lina. Et toi ?",
+              "Je m’appelle Noé. Bonjour, Lina !"
+            ],
+            "questions": [
+              {
+                "id": "fr1-paragraph2q1",
+                "kind": "fact",
+                "prompt": "Quel prénom est proposé au début ? (Какое имя предполагает собеседник вначале?)",
+                "answers": [
+                  "Lisa"
+                ],
+                "evidence": {
+                  "paragraph": 0,
+                  "quote": "Tu t’appelles Lisa ?"
+                }
+              },
+              {
+                "id": "fr1-paragraph2q2",
+                "kind": "fact",
+                "prompt": "Quel prénom est correct ? (Какое имя верно?)",
+                "answers": [
+                  "Lina"
+                ],
+                "evidence": {
+                  "paragraph": 1,
+                  "quote": "Je m’appelle Lina."
+                }
+              },
+              {
+                "id": "fr1-paragraph2q3",
+                "kind": "fact",
+                "prompt": "Qui envoie le dernier message ? (Кто отправляет последнее сообщение?)",
+                "answers": [
+                  "Noé",
+                  "Noe"
+                ],
+                "evidence": {
+                  "paragraph": 2,
+                  "quote": "Je m’appelle Noé."
+                }
+              }
+            ],
+            "writing": {
+              "prompt": "Tu es Lou. On t’appelle Léo par erreur. Donne ton vrai prénom et demande celui du nouveau membre. (Вы Лу. Вас ошибочно назвали Лео. Назовите правильное имя и спросите имя нового участника.)",
+              "purpose": "Corriger une erreur et faire connaissance. (Исправить ошибку и познакомиться.)",
+              "audience": "Un nouveau membre du club (новый участник клуба)",
+              "criteria": [
+                "Indique le bon prénom. (Назови верное имя.)",
+                "Pose une question à l’autre personne. (Спроси имя собеседника.)"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ask": "Tu rencontres une personne de ton âge à un concert. Salue-la et présente-toi.",
+        "ru": "На концерте вы встретили ровесника. Поздоровайтесь и представьтесь.",
+        "hint": "",
+        "followup": {
+          "ask": "Dans un jeu en ligne, choisis un prénom pour ton personnage et demande le prénom de ton partenaire.",
+          "ru": "В игре придумайте имя персонажу. Представьтесь от его лица и узнайте имя напарника.",
+          "hint": ""
+        }
+      }
+    ],
+    "homework": "Enregistre un court message pour un nouveau camarade. Salue-le, donne un prénom de ton choix et demande le sien. (Запишите короткое сообщение новому однокурснику. Поздоровайтесь, назовите вымышленное имя и спросите его имя.)"
+  }
+}

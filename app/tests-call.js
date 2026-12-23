@@ -3,13 +3,330 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const path=require('node:path')
 const origin='http://127.0.0.1:18747'
+const served=['','main.js','content.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js','mic.js']
+
+// Stand-ins for shared functions of main.js. The application's own declarations replace them.
+function stubs(){
+ window.stageMinutes=l=>l.stageMinutes||[6,10,10,18,10,6]
+ window.lessonLevel=l=>l.level||C.level
+ window.needsSupport=()=>false
+ window.taskSupport=()=>''
+ window.grammarTitle=p=>p.grammar
+ window.answerNote=()=>''
+ window.languagePolicy=()=>''
+ window.hasVoice=()=>false
+ window.checkAnswer=(q,text)=>{
+  const fold=x=>x.toLowerCase().replace(/[.!?’']/g,'').trim()
+  return {ok:q.answers.some(a=>fold(a)===fold(text)),note:''}
+ }
+}
+
+// The generation job API, with the dependencies between steps of the real engine.
+function jobServer(){
+ const server={jobs:{},calls:[],starts:[],reject:{},running:0,peak:0,delay:40,hold:null,publish:null,n:0}
+ const parts=['words','grammar','listening','speaking','reading']
+ const ready=(job,step)=>{
+  if(step==='outline')return true
+  const [n,part]=step.split('-')
+  if(!job.done.has('outline'))return false
+  if(part==='language')return true
+  if(part==='skills')return job.done.has(n+'-language')
+  if(part==='words')return [...Array(n-1)].every((_,i)=>job.done.has((i+1)+'-words'))
+  if(part==='review')return parts.every(x=>job.done.has(n+'-'+x))
+  return job.done.has(n+'-words')
+ }
+ server.create=d=>{
+  const web=d.mode==='web',count=d.lesson||d.custom?1:4,steps=['outline']
+  for(let n=1;n<=count;n++)steps.push(...(web?['language','skills']:[...parts,...(d.review?['review']:[])]).map(x=>n+'-'+x))
+  const job={data:d,web,count,steps,done:new Set(),running:new Set(),failures:{},prompts:[],used:0,state:'draft',id:'job'+(++server.n)}
+  server.jobs[job.id]=job
+  return job
+ }
+ server.view=job=>({id:job.id,cid:job.data.cid,mode:job.web?'web':'plan',provider:'ChatGPT',model:'test',topic:job.data.topic,
+  custom:job.data.custom,replace:job.data.lesson||'',state:job.state,revision:'r1',created:'now',
+  titles:job.done.has('outline')?[...Array(job.count)].map((_,i)=>'Planned '+(i+1)):[],count:job.count,
+  steps:job.steps.map(id=>({id,state:job.done.has(id)?'done':job.running.has(id)?'running':job.failures[id]?'failed':ready(job,id)?'ready':'waiting'})),
+  done:job.done.size,total:job.steps.length,next:job.steps.filter(id=>!job.done.has(id)&&!job.running.has(id)&&ready(job,id)),
+  parallel:job.web?1:3,used:job.used,budget:job.steps.length*2,outputLimit:12000,failures:job.failures,ready:job.done.size===job.steps.length,
+  review:job.done.size===job.steps.length&&job.data.review?[
+   {lesson:1,part:'grammar',item:'c1',severity:'major',problem:'Two <b>keys</b> fit',fix:'Narrow it',state:'fixed'},
+   {lesson:2,part:'reading',item:'r1',severity:'minor',problem:'Long text',fix:'Shorten it',state:'open'}]:[],
+  prompts:job.prompts,sources:[],rules:{folder:'C:/rules',files:['common.txt','grammar.txt']}})
+ server.route=async(action,d)=>{
+  server.calls.push(action+(d.step?':'+d.step:''))
+  if(action==='list')return {json:Object.values(server.jobs).filter(j=>j.state!=='published').map(server.view)}
+  if(action==='start'){
+   server.starts.push(d)
+   return {json:server.view(server.create({...d,mode:server.web?'web':'plan'}))}
+  }
+  if(action==='rules')return {json:{folder:'C:/rules',files:['common.txt']}}
+  if(action==='audit')return {json:{}}
+  const job=server.jobs[d.job]
+  if(action==='cancel'){job.state='cancelled';return {json:server.view(job)}}
+  if(action==='resume'){job.state='draft';return {json:server.view(job)}}
+  if(action==='status')return {json:server.view(job)}
+  if(action==='preview')return {json:{...server.view(job),step:d.step,prompt:'Prompt '+d.step+(job.failures[d.step]||''),files:['common.txt','grammar.txt']}}
+  if(action==='sent')return {json:server.view(job)}
+  if(action==='publish'){
+   assert.equal(job.done.size,job.steps.length)
+   job.state='published'
+   return {json:server.publish(job,d)}
+  }
+  assert.ok(action==='run'||action==='submit',action)
+  assert.equal(job.state,'draft')
+  assert.ok(ready(job,d.step)&&!job.done.has(d.step)&&!job.running.has(d.step),'unexpected step '+d.step)
+  job.used++;job.running.add(d.step)
+  server.peak=Math.max(server.peak,++server.running)
+  await new Promise(resolve=>setTimeout(resolve,server.delay))
+  if(server.hold&&d.step!=='outline')await server.hold
+  server.running--;job.running.delete(d.step)
+  const fault=server.reject[d.step]?.shift()
+  if(fault){
+   job.failures[d.step]=fault
+   return {status:400,json:{error:fault}}
+  }
+  delete job.failures[d.step];job.done.add(d.step)
+  job.prompts.push({step:d.step,attempt:1,prompt:'Sent '+d.step,provider:'ChatGPT',model:'test',revision:'r1',created:'now',sent:['now']})
+  return {json:server.view(job)}
+ }
+ return server
+}
+
+const storedLesson=()=>{
+ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
+ const q=(key,extra)=>({id:key,kind:'fact',prompt:'Question '+key,answers:['SECRET'+key],evidence:{turn:0,quote:''},...extra})
+ const task=(extra={})=>({ask:'Say something.',ru:'Скажите что-нибудь.',hint:'Well…',audio:'',...extra})
+ return {id:id(1),kind:'course',title:'Stored lesson',goal:'Цель',goalEN:'Goal',level:'A2',contentVersion:2,contentRevision:'r1',homework:'',
+  contentLanguages:{language:'English',baseLanguage:'Russian',locale:'en-US'},
+  plan:{grammar:'Past simple',grammarEN:'Past simple',lexis:'Поездки',lexisEN:'Travel',rule:'Правило',ruleEN:'Rule',example:'I went.'},
+  words:[{id:'w1',term:'run late',meaning:'опаздывать',example:'I am running late.',translation:'Я опаздываю.',status:'new',variants:[],practiceRefs:['x1']}],
+  exercises:[{id:'c1',kind:'choice',prompt:'I ___ home.',options:['go','went'],answers:['went'],why:'Past.'}],
+  practiceTransfer:{prompt:'Write.',criteria:['Past']},
+  tasks:[task({lexical:['x1','x2'].map(key=>({id:key,kind:'lex',prompt:'Recall '+key+' ___',answers:['late'],termId:'w1',cue:'опаздывать'}))}),
+   task(),
+   task({audio:'Ann: Hello there. Ben: Hi Ann.',listening:{speakers:[{name:'Ann',voice:'female'},{name:'Ben',voice:'male'}],
+    turns:[{speaker:'Ann',text:'Hello there.'},{speaker:'Ben',text:'Hi Ann.'}],recordingId:'x',
+    questions:[q('a1',{options:['north','SECRETa1','south']}),q('a2'),q('a3')]}}),
+   task({steps:['Greet','Ask about <plans>','Say goodbye']}),
+   task({reading:{title:'A note',paragraphs:['Please come at six.'],questions:[q('r1')],writing:{prompt:'Reply.',purpose:'Confirm',audience:'A friend',
+    criteria:['Say the time'],useful:['See you then'],words:[40,60]}}}),
+   task({steps:['Start','Finish']})],
+  index:0,seconds:0,done:false,chat:[],question:'Say something.',draft:'',hint:false}
+}
+
+// A small app session with one stored lesson, for the parts that need no conversation.
+async function materials(browser){
+ const p=await browser.newPage({viewport:{width:1366,height:768}})
+ p.setDefaultTimeout(7000)
+ const server=jobServer(),errors=[],checks=[],confirms=[]
+ let state=null,rev=0,connected=false,recording='speech',accept=false
+ p.on('pageerror',e=>errors.push(String(e)))
+ p.on('dialog',d=>{confirms.push(d.message());return accept?d.accept():d.dismiss()})
+ server.publish=(job,d)=>{
+  assert.equal(d.rev,rev)
+  const course=state.courses.find(c=>c.id===state.cid)
+  const at=course.lessons.findIndex(l=>l.id===job.data.lesson)
+  if(at>=0){
+   const old=course.lessons[at]
+   course.lessons[at]={...storedLesson(),id:old.id,chat:old.chat,seconds:old.seconds,started:true,title:'Updated lesson'}
+  }
+  return {state,rev:++rev,lessonIds:[job.data.lesson]}
+ }
+ await p.route('**/*',async r=>{
+  const url=new URL(r.request().url())
+  if(url.origin!==origin)return r.abort()
+  const resource=url.pathname.slice(1)
+  if(resource.startsWith('lessons/')){
+   const name=resource.slice(8,-5)
+   if(name==='index')return r.fulfill({json:{revision:'builtin-1',sets:{'en-a1':4,'fr-a1':4,'en-b1':32}}})
+   if(!name.startsWith('en-a1-'))return r.fulfill({status:404,body:''})
+   return r.fulfill({json:{...storedLesson(),title:'Starter '+name.slice(-1),zeroStart:true,level:'A1'}})
+  }
+  if(!resource.startsWith('api/'))return served.includes(resource)?r.fulfill({path:path.join(__dirname,'web',resource||'index.html')}):r.abort()
+  const d=r.request().postDataJSON(),action=resource.slice(4)
+  const status={folder:'',backup:{status:'off'},keys:{},plan:{connected,models:[]}}
+  if(action==='state')return r.fulfill({json:{...status,rev,state}})
+  if(action==='status')return r.fulfill({json:status})
+  if(action==='save'){state=d.state;return r.fulfill({json:{rev:++rev,status:'off'}})}
+  if(action.startsWith('content/'))return r.fulfill(await server.route(action.slice(8),d))
+  if(action==='ask'){checks.push(d);return r.fulfill({json:{success:false,feedback:'Not quite.'}})}
+  if(action==='recording'){
+   assert.equal(d.round,0)
+   if(recording==='speech')return r.fulfill({status:400,json:{error:'TTS'}})
+   const wav=Buffer.alloc(44+1600)
+   wav.write('RIFF');wav.writeUInt32LE(36+1600,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22)
+   wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(1600,40)
+   return r.fulfill({body:wav,headers:{'content-type':'audio/wav','x-recording':'openai'}})
+  }
+  errors.push(resource);return r.abort()
+ })
+ await p.addInitScript(stubs)
+ await p.addInitScript(()=>{
+  window.spoken=[]
+  window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}}
+  window.speechSynthesis.speak=u=>spoken.push(u)
+  window.speechSynthesis.cancel=()=>{}
+  window.speechSynthesis.getVoices=()=>[{name:'Local One',lang:'en-US',localService:true},{name:'Two (Natural)',lang:'en-US'},{name:'Three Online',lang:'en-US'}]
+ })
+ const tap=action=>p.locator('[data-do="'+action+'"]').first().click()
+ const row=key=>p.locator('[data-question="'+key+'"]')
+ const focused=()=>p.evaluate(()=>document.activeElement.closest('[data-question]')?.dataset.question)
+ const count=text=>p.getByText(text,{exact:true}).count()
+ await p.goto(origin)
+ await p.waitForSelector('.hero')
+ await p.evaluate(async lesson=>{
+  C.lessons=[lesson];C.level='A2';C.current=lesson.id;await save();await start(lesson)
+ },storedLesson())
+
+ // Warm-up: the list is open until the first recall answer.
+ await p.waitForSelector('[data-words][open]')
+ assert.equal(await p.locator('[data-do^="lesson-word"]').count(),0)
+ await p.fill('[data-item=x1]','wrong')
+ await tap('check-activity:lexical:x1')
+ await row('lexical:x1').locator('[role=status]').waitFor()
+ assert.equal(await p.locator('[data-words][open]').count(),0)
+ assert.equal(await focused(),'lexical:x1')
+ await p.fill('[data-item=x1]','Late!')
+ await p.press('[data-item=x1]','Enter')
+ await row('lexical:x1').locator('.green').waitFor()
+ assert.equal(await focused(),'lexical:x2')
+
+ // Listening: buttons compare exactly; typed answers without AI stay neutral.
+ await p.evaluate(()=>selectStage(2))
+ await row('listening:a1').waitFor()
+ assert.equal(await p.locator('[data-do=listen]').count(),1)
+ assert.ok(!(await p.locator('.quickCheck').innerText()).includes('SECRETa2'))
+ assert.equal(await p.locator('.quickCheck .modelText').count(),0)
+ await tap('check-activity:listening:a1:0')
+ await row('listening:a1').locator('.wrong').waitFor()
+ assert.equal(await row('listening:a1').locator('.modelText').count(),0)
+ await tap('check-activity:listening:a1:1')
+ await row('listening:a1').locator('.right').waitFor()
+ assert.equal(await focused(),'listening:a2')
+ await p.fill('[data-item=a2]','no idea')
+ const scrolled=await p.evaluate(()=>scrollY)
+ await p.press('[data-item=a2]','Enter')
+ await row('listening:a2').locator('.note').waitFor()
+ assert.equal(checks.length,0)
+ assert.equal(await focused(),'listening:a3')
+ assert.ok(Math.abs(await p.evaluate(()=>scrollY)-scrolled)<60)
+ await tap('check-activity:listening:a2:show')
+ assert.equal(await row('listening:a2').locator('.modelText').innerText(),'SECRETa2')
+ assert.equal(await p.locator('[data-do="check-activity:listening:a3:show"]').count(),0)
+ connected=true
+ await p.evaluate(()=>{info.plan.connected=true})
+ await p.fill('[data-item=a3]','something else')
+ await tap('check-activity:listening:a3')
+ await row('listening:a3').getByText('Not quite.').waitFor()
+ assert.deepEqual([checks[0].action,checks[0].section,checks[0].item,checks[0].answer],['content_check','listening','a3','something else'])
+
+ // Browser speech: one utterance per turn, natural voices first, stoppable.
+ await tap('listen')
+ await p.waitForFunction(()=>spoken.length===1)
+ await p.evaluate(()=>spoken[0].onend())
+ await p.waitForFunction(()=>spoken.length===2)
+ assert.deepEqual(await p.evaluate(()=>spoken.map(u=>u.text+' / '+u.voice.name)),['Hello there. / Two (Natural)','Hi Ann. / Three Online'])
+ await p.evaluate(()=>{const u=spoken[1];stopSound();u.onend()})
+ assert.equal(await p.evaluate(()=>spoken.length),2)
+ assert.equal(await p.locator('[data-track]').isVisible(),false)
+ recording='openai'
+ await p.selectOption('[data-rate]','0.75')
+ // The same button pauses and resumes the recording.
+ const player=()=>p.evaluate(()=>[recordingRuns(),!!recordingPlayback,trackOf(L).rate])
+ await tap('listen')
+ await p.locator('[data-track]').waitFor()
+ await p.waitForFunction(()=>recordingPlayback?.player)
+ assert.deepEqual(await player(),[true,true,.75])
+ await tap('listen')
+ assert.deepEqual(await player(),[false,true,.75])
+ await tap('listen')
+ assert.deepEqual(await player(),[true,true,.75])
+ await p.evaluate(()=>stopSound())
+ await tap('script')
+ assert.ok((await p.locator('.note[lang]').innerText()).includes('Ben'))
+
+ // Role play steps and the writing task.
+ await p.evaluate(()=>selectStage(3))
+ await p.getByText('Ask about <plans>').waitFor()
+ assert.equal(await count('Ask about <plans>'),1)
+ await p.evaluate(()=>selectStage(4))
+ await row('reading:r1').waitFor()
+ const reading=await p.locator('.card').first().innerText()
+ for(const text of ['A friend','Confirm','40–60','See you then','Say the time'])assert.ok(reading.includes(text),text)
+
+ // Updating an old lesson.
+ await p.evaluate(async()=>{
+  const old=C.lessons[0]
+  delete old.contentVersion;delete old.contentRevision;delete old.activityWork
+  old.chat=[{role:'me',text:'Keep this answer'}];old.index=0;old.draft='';old.question=old.tasks[0].ask
+  await save();await start(old);handle('content-upgrade')
+ })
+ await p.waitForTimeout(300)
+ assert.equal(confirms.length,1)
+ assert.equal(server.starts.length,0)
+ accept=true
+ await p.evaluate(()=>{handle('content-upgrade')})
+ await p.waitForFunction(()=>contentDialog?.step==='outline')
+ assert.equal(server.starts[0].lesson,await p.evaluate(()=>L.id))
+ assert.equal(server.starts[0].review,true)
+ await p.locator('dialog [type=submit]').click()
+ await p.waitForFunction(()=>contentDialog?.job.ready)
+ await p.locator('dialog [type=submit]').click()
+ await p.waitForFunction(()=>L?.title==='Updated lesson'&&screen==='lesson'&&!dialog.open)
+ assert.equal(await p.evaluate(()=>L.chat[0].text),'Keep this answer')
+ assert.ok(!server.calls.includes('cancel'))
+
+ // Web mode: two pastes per lesson, with a short correction message.
+ server.web=true;server.calls.length=0
+ await p.evaluate(async()=>{S.mode='web';await go('course');await generate(true)})
+ assert.equal(await p.locator('dialog [name=review]').count(),0)
+ await p.fill('dialog [name=topic]','Trains')
+ await p.locator('dialog [type=submit]').click()
+ const paste=async()=>{await p.fill('#contentResult','{}');await p.locator('dialog [type=submit]').click()}
+ await p.waitForFunction(()=>contentDialog?.step==='outline')
+ await paste()
+ await p.waitForFunction(()=>contentDialog?.step==='1-language')
+ server.reject['1-language']=['CONTENT: words.list: 8 entries']
+ await paste()
+ await p.waitForSelector('#contentFix')
+ assert.ok((await p.locator('#contentFix').inputValue()).includes('words.list: 8 entries'))
+ assert.equal(await p.locator('#contentResult').inputValue(),'{}')
+ await paste()
+ await p.waitForFunction(()=>contentDialog?.step==='1-skills')
+ await paste()
+ await p.waitForFunction(()=>contentDialog?.job.ready)
+ assert.deepEqual(server.calls.filter(c=>c.startsWith('submit')),['submit:outline','submit:1-language','submit:1-language','submit:1-skills'])
+ await p.evaluate(()=>close())
+ await p.waitForTimeout(200)
+
+ // A new A1 course: ready-made starter lessons without any request to AI.
+ server.web=false;server.calls.length=0
+ await p.evaluate(async()=>{S.mode='plan';C.level='A1';C.lessons=[];await save();await go('course');await generate(false)})
+ assert.ok(await p.locator('dialog [name=zero]').isChecked())
+ await p.locator('dialog [type=submit]').click()
+ await p.waitForFunction(()=>!dialog.open&&regular().length===4)
+ assert.ok(await p.evaluate(()=>regular().every(l=>l.zeroStart)&&C.current===regular()[0].id&&document.querySelector('#notice').textContent.length>0))
+ assert.deepEqual(server.calls,['list'])
+ await p.evaluate(()=>generate(false))
+ assert.equal(await p.locator('dialog [name=zero]').count(),0)
+ assert.deepEqual(errors,[])
+ await p.close()
+}
+
 async function test(){
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
+  await materials(browser)
   const p=await browser.newPage({viewport:{width:1366,height:768}})
   p.setDefaultTimeout(7000)
   let state=null,rev=0,connected=false,asks=0,popups=0,done=false
-  const errors=[],builds=[]
+  const errors=[],planned=[],server=jobServer()
+  server.publish=(job,d)=>{
+   assert.equal(d.rev,rev)
+   for(const item of state.courses[0].lessons.slice(1,5))planned.push({...item,id:crypto.randomUUID()})
+   state.courses[0].lessons.push(...planned)
+   return {state,rev:++rev,lessonIds:planned.map(l=>l.id)}
+  }
   p.on('pageerror',e=>errors.push(String(e)))
   p.on('popup',()=>popups++)
   await p.route('**/*',async r=>{
@@ -21,11 +338,15 @@ async function test(){
    if(url.origin!==origin)return r.abort()
    const resource=url.pathname.slice(1)
    if(!resource.startsWith('api/')){
-    if(!['','main.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js'].includes(resource))return r.abort()
+    if(!served.includes(resource))return r.abort()
     return r.fulfill({path:path.join(__dirname,'web',resource||'index.html')})
    }
    const d=r.request().postDataJSON()
    const status={folder:'',backup:{status:'off'},keys:{},plan:{connected,models:[]}}
+   if(resource.startsWith('api/content/')){
+    assert.ok(connected||!resource.endsWith('/run'))
+    return r.fulfill(await server.route(resource.slice(12),d))
+   }
    switch(resource.slice(4)){
     case 'state':return r.fulfill({json:{...status,rev,state}})
     case 'status':return r.fulfill({json:status})
@@ -35,23 +356,13 @@ async function test(){
      return r.fulfill({json:{rev:++rev,status:'off'}})
     case 'plan/start':return r.fulfill({json:{url:'https://auth.openai.com/example'}})
     case 'ask':
-     if(d.action==='outline'){
-      builds.push(d.action)
-      const rows=state.courses[0].lessons.slice(0,d.count).map(l=>({title:l.title,goal:l.goal,goalEN:l.goalEN,...l.plan}))
-      return r.fulfill({json:rows})
-     }
-     if(d.action==='plan'){
-      builds.push(d.action)
-      const item=state.courses[0].lessons.find(x=>x.title===d.outline.title)
-      assert.equal(item.plan.grammar,d.outline.grammar)
-      return r.fulfill({json:[item]})
-     }
      asks++
      if(!connected||d.action!=='grade'||state.mode!=='plan')return r.abort()
      return r.fulfill({json:{feedback:'That sounds interesting.',next:'Where did you go next?',summary:'Разговор о знакомстве',complete:done,success:true}})
     default:errors.push(resource);return r.abort()
    }
   })
+  await p.addInitScript(stubs)
   await p.addInitScript(()=>{
    window.events=[]
    window.spoken=[]
@@ -240,9 +551,76 @@ async function test(){
   await menu.click()
   await tap('plan')
   await p.locator('dialog [type=submit]').click()
+  const submit=p.locator('dialog [type=submit]')
+  const runs=step=>server.calls.filter(c=>c==='run:'+step).length
+  const allRuns=()=>server.calls.filter(c=>c.startsWith('run:')).length
+  const idle=()=>p.waitForFunction(()=>dialog.open&&contentDialog&&!dialog.querySelector('[type=submit]')?.disabled)
+  // Nothing is sent before the exact prompt is on screen.
+  await p.waitForFunction(()=>contentDialog?.step==='outline')
+  assert.equal(await p.locator('#contentPrompt').inputValue(),'Prompt outline')
+  assert.equal(await p.locator('dialog [name=zero]').count(),0)
+  assert.equal(server.starts[0].review,true)
+  assert.equal(server.starts[0].zero,false)
+  assert.equal(allRuns(),0)
+  await p.locator('dialog details').first().locator('summary').click()
+  assert.ok((await p.locator('dialog details').first().innerText()).includes('grammar.txt'))
+  await tap('content-rules')
+  await p.waitForFunction(()=>document.querySelector('#modalMsg').textContent.includes('C:/rules'))
+  // Closing keeps the draft and starts nothing more.
+  let release
+  server.hold=new Promise(resolve=>{release=resolve})
+  await submit.click()
+  await p.waitForFunction(()=>dialog.querySelector('[role=status]').textContent.includes(' 1 ')&&dialog.querySelector('[role=status]').textContent.includes('1 ·'))
+  await tap('close')
+  const before=allRuns()
+  release();server.hold=null
+  await p.waitForTimeout(400)
+  assert.equal(allRuns(),before)
+  assert.ok(server.calls.includes('cancel'))
+  // A rejected reply is repeated, a service error stops new steps.
+  server.reject['2-grammar']=['CONTENT: c1: two keys']
+  server.reject['3-words']=['LIMIT']
+  await menu.click();await tap('plan')
+  await p.locator('dialog summary').click()
+  await p.locator('dialog [data-do^="content-resume"]').click()
+  await idle()
+  server.peak=0
+  await submit.click()
+  await p.waitForFunction(()=>dialog.querySelector('.error')?.textContent.includes('3'))
+  await idle()
+  assert.equal(server.peak,3)
+  assert.equal(runs('outline'),1)
+  assert.equal(runs('1-words'),1)
+  assert.equal(runs('2-grammar'),2)
+  assert.equal(runs('3-words'),1)
+  assert.equal(runs('4-words'),0)
+  // Three rejections in a row are the end of automatic repeats.
+  server.reject['3-words']=Array(5).fill('CONTENT: words.list')
+  await submit.click()
+  await idle()
+  await p.waitForFunction(()=>dialog.querySelector('.error')?.textContent.includes('words.list'))
+  assert.equal(runs('3-words'),4)
+  assert.equal(runs('4-words'),0)
+  delete server.reject['3-words']
+  await submit.click()
+  await p.waitForFunction(()=>contentDialog?.job.ready)
+  assert.equal(runs('1-words'),1)
+  assert.equal(server.jobs.job1.done.size,25)
+  // Findings and history.
+  const findings=p.locator('dialog details',{hasText:'Narrow it'})
+  await findings.locator('summary').click()
+  assert.ok((await findings.innerText()).includes('Two <b>keys</b> fit'))
+  assert.equal(await findings.locator('p b b').count(),0)
+  const history=p.locator('dialog details',{has:p.locator('#contentRecord')})
+  await history.locator('summary').first().click()
+  assert.equal(await history.locator('[data-do^="content-record"]').count(),25)
+  await history.locator('[data-do="content-record:0"]').click()
+  assert.equal(await p.locator('#contentSeen').inputValue(),'Sent outline')
+  const cancels=server.calls.filter(c=>c==='cancel').length
+  await submit.click()
   await p.waitForFunction(()=>regular().length===36&&screen==='course')
-  assert.deepEqual(builds,['outline','plan','plan','plan','plan'])
-  assert.ok(await p.evaluate(()=>C.lessons.slice(-4).every(l=>l.plan.grammar&&l.plan.lexis&&l.exercises.length===10)))
+  await p.waitForTimeout(200)
+  assert.equal(server.calls.filter(c=>c==='cancel').length,cancels)
   await tap('lang')
   await p.waitForSelector('html[lang=en]')
   await tap('profiles')

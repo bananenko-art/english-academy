@@ -1,0 +1,1423 @@
+{
+  "schema_version": 1,
+  "prompt_revision": "materials-en-2",
+  "verification_prompt_file": "materials-check.txt",
+  "verification_scope": {
+    "reviewed_on": "2026-12-21",
+    "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+    "external_model_calls": 0,
+    "purpose": "Opt-in external references for English lessons. No source text, audio, pictures, quizzes or video are bundled. Questions and writing tasks are original pilot work. Source exercise descriptions are paraphrases.",
+    "checks": "The reviewer read the selected texts, checked publisher notices and compared each lesson's Conversation credit, linked player and adjacent transcript. The MP3s were neither downloaded nor auditioned. Exact sound alignment remains unconfirmed. The reader PDF was inspected, including credits and written discussion exercises. The original interactive site could not be reached.",
+    "measurement": "Count whitespace-separated units containing a letter or digit. For a repeatable text fingerprint, lowercase the indicated segment, remove all characters outside ASCII a-z and 0-9, then apply 32-bit FNV-1a. Omit titles, speaker labels, page furniture, illustrations, prompts and separately printed morals. This identifies the text reviewed, not the audio.",
+    "rubric": "Each score is 2 for a direct fit, 1 for a fit requiring support or editing and 0 for a mismatch. Accept a complete selection with four 2s. Adapt a usable text that needs changes, segmentation or support. Reject an unsuitable objective or uncertain source. Decisions concern the stated lesson and selection only. Independent content and media checks remain separate.",
+    "workbook_url": "https://pressbooks.pub/esl31/front-matter/introduction-2/",
+    "workbook_readers_url": "https://pressbooks.pub/esl31/part/readers-google-forms/",
+    "workbook_credits": "A Digital Workbook for Beginning ESOL, © 2018 Eric Dodson, Davida Jordan and Tim Krause. Its companion reader Home and School has its own CC BY 4.0 notice crediting Timothy Krause.",
+    "workbook_exceptions_url": "https://pressbooks.pub/esl31/back-matter/frequently-asked-questions-for-teachers/",
+    "workbook_exceptions": "Exclude third-party YouTube videos, linked external materials, photos and all separately credited content. Do not assume the workbook's general licence covers them. The link for each written exercise is the PDF, while interactive_url records the original unverified quiz destination.",
+    "link_check": {
+      "checked": "2026-12-22",
+      "method": "Each address requested today. Page content compared with the record; MP3 addresses answered with an audio file but were not listened to.",
+      "blocked": "pressbooks.pub and openoregon.pressbooks.pub refuse automated requests (HTTP 403), so the workbook pages, its licence exceptions page and the interactive quizzes were not re-verified. The app does not show those links."
+    },
+    "length_rule": "From revision materials-en-2 a complete selection fits when it has between half of the lower limit and 125% of the upper limit of the levels.json range. Older records are shorter than full lesson texts and serve as short extra practice. word_range holds the levels.json range.",
+    "second_review": {
+      "reviewed_on": "2026-12-22",
+      "reviewer": "Claude (Sonnet 5.6), direct AI review of retrieved source texts",
+      "external_model_calls": 0,
+      "scope": "Six records added with revision materials-en-2. Their selected texts were read completely and counted. No recording was listened to. The 13 older records were link-checked, not re-graded."
+    },
+    "candidates_not_included": {
+      "ELLLO": "No terms of use page could be retrieved, so permission to link was not confirmed.",
+      "LibriVox": "Recordings are public domain in the United States, but no short recording with a matching modern adult text was selected.",
+      "Tatoeba": "Single sentences, not a lesson text or recording.",
+      "consumer.ftc.gov": "The full article text could not be retrieved for reading and counting."
+    }
+  },
+  "eligibility": {
+    "default": "off",
+    "use": "Optional linked practice only. Use only accepted records matching the learner's language, level, skill, topic, objectives and allowed length. A1_start is for supported beginners. Check prior vocabulary and use a new source for the second round.",
+    "fallback": "Keep the original lesson if a matching source or credit is missing, the source cannot be reached or the rights have changed. Adaptations need another review. Never offer rejected items.",
+    "reuse": "Recheck the specific segment, local rights and attribution before reproducing any material. Public-domain findings apply to the stated jurisdiction. An audio recording needs a separate listening check against the final transcript and questions before use for grading.",
+    "allowed_decisions": [
+      "accept"
+    ],
+    "requires_opt_in": true,
+    "automatic_import": false
+  },
+  "items": [
+    {
+      "id": "voa-l1-1",
+      "kind": "voa",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "listening",
+      "title": "Lesson 1: Welcome!",
+      "level": "A1",
+      "estimated_cefr": "A1",
+      "confidence": "high",
+      "topic": "Home and city: meeting a new neighbor, introductions and spelling a name",
+      "objectives": [
+        "Recognize two introductions.",
+        "Distinguish a suggested spelling from a corrected spelling."
+      ],
+      "selection": "Conversation, all nine turns from Pete's opening greeting through Anna's reaction to the apartment.",
+      "word_count": 49,
+      "content_fingerprint": "fnv1a32:fea25e79",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+      "transcript_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+      "player_url": "https://learningenglish.voanews.com/a/3181231.html",
+      "audio_url": "https://voa-audio.voanews.eu/vle/2016/02/08/49485bf8-4277-47f6-9abe-617ee2473f8c.mp3?download=1",
+      "attribution": "VOA Learning English, Let's Learn English Level 1, Lesson 1, Welcome! — learningenglish.voanews.com",
+      "rights_url": "https://learningenglish.voanews.com/p/6861.html",
+      "usage_terms": "VOA identifies its own Learning English texts and MP3s as public domain for educational and commercial use with credit to learningenglish.voanews.com. Exclude agency content including AP, Reuters and AFP, all images, video and unrelated recordings.",
+      "rights_evidence": "The Conversation player for Lesson 1 credits VOA – Voice of America English News and links to audio 3181231 directly above this transcript. No agency credit appears in this selection.",
+      "audio_check": "Publisher pairing verified. Listen for wording, sequence and audio boundaries before assessment.",
+      "modifications": "Only source references and original prompts are supplied.",
+      "evidence": "Pete gives his name, checks a spelling and then repeats how many Ns the name has. The correction is explicit.",
+      "language_fit": "Short forms of be, yes/no questions and single letters make this suitable after a model introduction and alphabet practice.",
+      "limits": "Use after teaching the letters A and N. The street number adds an unrelated listening demand. Use a fictional name for practice.",
+      "writing_task": "Write a welcome message to a new neighbor. Introduce yourself with an invented name and spell it.",
+      "question_anchors": [
+        {
+          "question": "Who greets Anna first?",
+          "answer": "Pete.",
+          "anchor": "Opening exchange, turns 1–3."
+        },
+        {
+          "question": "How many Ns are in the spelling Anna gives?",
+          "answer": "Two.",
+          "anchor": "Anna corrects Pete in turn 7 and Pete confirms in turn 8."
+        },
+        {
+          "question": "What is new for Anna?",
+          "answer": "Her apartment.",
+          "anchor": "Anna's last line."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A1",
+      "word_range": [
+        70,
+        120
+      ],
+      "score_out_of_8": 8,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "voa-l1-2",
+      "kind": "voa",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "listening",
+      "title": "Lesson 2: Hello, I'm Anna!",
+      "level": "A2",
+      "estimated_cefr": "A2",
+      "confidence": "high",
+      "topic": "Home, friends and work: moving into an apartment and passing on a phone message",
+      "objectives": [
+        "Match residents to apartment codes.",
+        "Identify a requested call and its purpose."
+      ],
+      "selection": "Conversation, the full exchange from Jonathan's question about Pete's friend to Anna's final apartment number.",
+      "word_count": 89,
+      "content_fingerprint": "fnv1a32:cfdeca18",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-2-hello/3113733.html",
+      "transcript_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-2-hello/3113733.html",
+      "player_url": "https://learningenglish.voanews.com/a/3185254.html",
+      "audio_url": "https://voa-audio.voanews.eu/vle/2016/02/10/56246d7b-5fa4-42d2-90b0-d403e6b46227_hq.mp3?download=1",
+      "attribution": "VOA Learning English, Let's Learn English Level 1, Lesson 2, Hello, I'm Anna! — learningenglish.voanews.com",
+      "rights_url": "https://learningenglish.voanews.com/p/6861.html",
+      "usage_terms": "VOA identifies its own Learning English texts and MP3s as public domain for educational and commercial use with credit to learningenglish.voanews.com. Exclude agency content including AP, Reuters and AFP, all images, video and unrelated recordings.",
+      "rights_evidence": "The Conversation player for Lesson 2 credits VOA – Voice of America English News and links to audio 3185254 directly above this transcript. No agency credit appears in this selection.",
+      "audio_check": "Publisher pairing verified. Listen for wording, sequence and audio boundaries before assessment.",
+      "modifications": "Only source references and original prompts are supplied.",
+      "evidence": "Three speakers give different apartment codes. Pete's parting reminder names the person to contact and the news to report.",
+      "language_fit": "Present-tense introductions and a two-part imperative suit a familiar situation. Review roommate, phone calls and letter-number pairs.",
+      "limits": "Ask for the unit codes in the story only. There is no need for the learner's address.",
+      "writing_task": "Write Marsha a short message as Anna. Say where you are and why you are contacting her.",
+      "question_anchors": [
+        {
+          "question": "What kind of place is Anna from?",
+          "answer": "A small town.",
+          "anchor": "Anna's first reply to Jonathan."
+        },
+        {
+          "question": "Which unit is Anna's, and which is Jonathan's?",
+          "answer": "Anna lives in C2 and Jonathan lives in B4.",
+          "anchor": "Their consecutive introductions after Jonathan welcomes Anna."
+        },
+        {
+          "question": "Who should Anna call and what should she say?",
+          "answer": "She should tell Marsha at work that she has arrived.",
+          "anchor": "Pete's final reminder."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A2",
+      "word_range": [
+        120,
+        190
+      ],
+      "score_out_of_8": 8,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "voa-l1-16",
+      "kind": "voa",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "listening",
+      "title": "Lesson 16: Where Are You From?",
+      "level": "A2",
+      "estimated_cefr": "A2",
+      "confidence": "high",
+      "topic": "Travel and city: interviewing a visitor about languages, museums and hobbies",
+      "objectives": [
+        "Separate a visitor's origin from the languages they speak.",
+        "Choose an attraction using a stated preference."
+      ],
+      "selection": "Conversation, the middle interview only. Start with Anna addressing the second visitor after Sabrina. Stop at Louis's goodbye.",
+      "word_count": 92,
+      "content_fingerprint": "fnv1a32:8a2aa6d1",
+      "decision": "adapt",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 1,
+        "answerability": 2
+      },
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-16-where-are-you-from/3355849.html",
+      "transcript_url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-16-where-are-you-from/3355849.html",
+      "player_url": "https://learningenglish.voanews.com/a/3359355.html",
+      "audio_url": "https://voa-audio.voanews.eu/vle/2016/06/02/869a701e-1242-4c34-a679-7a9454a770f1_hq.mp3?download=1",
+      "attribution": "VOA Learning English, Let's Learn English Level 1, Lesson 16, Where Are You From? — learningenglish.voanews.com",
+      "rights_url": "https://learningenglish.voanews.com/p/6861.html",
+      "usage_terms": "VOA identifies its own Learning English texts and MP3s as public domain for educational and commercial use with credit to learningenglish.voanews.com. Exclude agency content including AP, Reuters and AFP, all images, video and unrelated recordings.",
+      "rights_evidence": "The Conversation player for Lesson 16 credits VOA – Voice of America English News and links to audio 3359355 directly above this transcript. No agency credit appears in this selection.",
+      "audio_check": "Publisher pairing verified. Listen for wording, sequence and audio boundaries before assessment.",
+      "modifications": "Only source references and original prompts are supplied.",
+      "full_word_count": 405,
+      "evidence": "Louis gives his country and two languages separately, then specifies the kind of museum he especially enjoys. The full track contains two more interviews.",
+      "language_fit": "Short wh-questions and present simple answers repeat. Teach the cost meaning of free and the difference between a country and a language.",
+      "limits": "Mark and replay only the Louis exchange after checking the recording. All speakers appear on the linked track. Avoid generalizing from the visitor's language to nationality.",
+      "writing_task": "Send Louis a two-sentence recommendation for a place to visit. Explain which of his interests it matches.",
+      "question_anchors": [
+        {
+          "question": "Which country does Louis name?",
+          "answer": "China.",
+          "anchor": "His answer when Anna asks his name and origin."
+        },
+        {
+          "question": "Which two languages does he say he speaks?",
+          "answer": "Chinese and English.",
+          "anchor": "His next answer, about languages."
+        },
+        {
+          "question": "Which museums does Louis especially like?",
+          "answer": "Art museums.",
+          "anchor": "His first reply about Washington attractions."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A2",
+      "word_range": [
+        120,
+        190
+      ],
+      "score_out_of_8": 7,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "voa-l1-17",
+      "kind": "voa",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "listening",
+      "title": "Lesson 17: Are You Free on Friday?",
+      "level": "B1",
+      "estimated_cefr": "B1",
+      "confidence": "high",
+      "topic": "Friends, work and hobbies: changing plans to see a film",
+      "objectives": [
+        "Track a correction about availability.",
+        "Explain how two friends resolve a scheduling conflict."
+      ],
+      "selection": "Conversation, final scheduling exchange from Marsha's Wednesday-night proposal through her decision to go. Omit Anna's closing commentary.",
+      "word_count": 102,
+      "content_fingerprint": "fnv1a32:a9f8a6f3",
+      "decision": "adapt",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 1,
+        "answerability": 2
+      },
+      "source_url": "https://learningenglish.voanews.com/a/are-you-free-on-friday-lets-learn-english/3355785.html",
+      "transcript_url": "https://learningenglish.voanews.com/a/are-you-free-on-friday-lets-learn-english/3355785.html",
+      "player_url": "https://learningenglish.voanews.com/a/3365253.html",
+      "audio_url": "https://voa-audio.voanews.eu/vle/2016/06/07/3cb6442c-001f-4fd7-bf37-7507a49e89e4_hq.mp3?download=1",
+      "attribution": "VOA Learning English, Let's Learn English Level 1, Lesson 17, Are You Free on Friday? — learningenglish.voanews.com",
+      "rights_url": "https://learningenglish.voanews.com/p/6861.html",
+      "usage_terms": "VOA identifies its own Learning English texts and MP3s as public domain for educational and commercial use with credit to learningenglish.voanews.com. Exclude agency content including AP, Reuters and AFP, all images, video and unrelated recordings.",
+      "rights_evidence": "The Conversation player for Lesson 17 credits VOA – Voice of America English News and links to audio 3365253 directly above this transcript. No agency credit appears in this selection.",
+      "audio_check": "Publisher pairing verified. Listen for wording, sequence and audio boundaries before assessment.",
+      "modifications": "Only source references and original prompts are supplied.",
+      "full_word_count": 322,
+      "evidence": "Anna retracts her first answer about Wednesday. The film's start time and Marsha's change of day for her errands explain their decision.",
+      "language_fit": "The spontaneous correction and informal future forms matter more than sentence length. Clarify errands, ukulele and spoken gonna.",
+      "limits": "The link plays the full lesson. Locate the selected exchange and check its exact boundary before replay. The dialogue gives a duration until the film, not a clock time.",
+      "writing_task": "Text another friend about the revised plan. Give one rejected day, its problem and the opportunity to join now.",
+      "question_anchors": [
+        {
+          "question": "Why is Wednesday unavailable after all?",
+          "answer": "Anna is teaching children to play the ukulele.",
+          "anchor": "Anna's correction and her answer to Marsha's follow-up."
+        },
+        {
+          "question": "How soon does the film start?",
+          "answer": "In 30 minutes.",
+          "anchor": "Anna's last proposal."
+        },
+        {
+          "question": "What makes Saturday possible?",
+          "answer": "Marsha moves her errands to Sunday.",
+          "anchor": "Marsha's final decision."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "B1",
+      "word_range": [
+        180,
+        270
+      ],
+      "score_out_of_8": 7,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "workbook-classmates",
+      "kind": "workbook",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Niki and Matt are classmates",
+      "level": "A1",
+      "estimated_cefr": "A1",
+      "confidence": "high",
+      "topic": "School: greeting a classmate",
+      "objectives": [
+        "Identify two classmates and their shared activity.",
+        "Recognize a greeting and a friendly reply."
+      ],
+      "selection": "Home and School, printed pages 3–7 (PDF pages 9–13). Read the full story up to Comprehension Questions.",
+      "word_count": 32,
+      "content_fingerprint": "fnv1a32:09ee64d8",
+      "decision": "adapt",
+      "scores": {
+        "objective": 2,
+        "language": 1,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=9",
+      "exercise_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=13",
+      "interactive_url": "https://openoregon.pressbooks.pub/homeandschool/?p=5",
+      "workbook_url": "https://pressbooks.pub/esl31/part/readers-google-forms/",
+      "source_exercise": "Printed page 7 discussion exercise, paraphrased. Introduce yourself with a first name, a last name and a place of origin.",
+      "exercise_check": "The printed exercise was inspected. Interactive comprehension activities are linked, unavailable in the PDF and untested. The pilot questions are independent.",
+      "attribution": "Timothy Krause, “Niki and Matt are classmates”, Home and School, Portland Community College, 2018, CC BY 4.0. Companion to A Digital Workbook for Beginning ESOL. Discussion exercise paraphrased, new questions supplied.",
+      "rights_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=4",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "usage_terms": "CC BY 4.0 for the original reader text and written discussion exercise, except as separately noted. Credit the author and source, link the licence and identify changes. Exclude third-party videos, images and embedded activities from this selection.",
+      "rights_evidence": "The reader’s own notice on PDF page 4 and authorship on page 7 cover the story and discussion. No separate text exception appears. PDF page 13 credits stockimages at FreeDigitalImages.net. No pictures are included.",
+      "modifications": "The discussion prompt is summarized. All comprehension and writing questions are new.",
+      "profile": "A1-zero",
+      "evidence": "The text introduces the two names separately and then changes to they. The short dialogue gives a reciprocal greeting. No place of origin is supplied.",
+      "language_fit": "A short supported A1 text with be and go. Model her, his and they, then rehearse the greeting before independent use.",
+      "limits": "Use fictional names. Leave the origin question for a later lesson if that frame is new. Do not attribute the first greeting to a specific student.",
+      "writing_task": "Write a short greeting to an imaginary classmate. Give your character's first name and ask how the classmate is.",
+      "question_anchors": [
+        {
+          "question": "What are the two students' names?",
+          "answer": "Niki and Matt.",
+          "anchor": "Printed page 3, two opening statements."
+        },
+        {
+          "question": "Which class do they go to?",
+          "answer": "English class.",
+          "anchor": "Printed page 4, after the sentence about friendship."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "word_range": [
+        25,
+        55
+      ],
+      "score_out_of_8": 7,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "link_note": "PDF and licence links work. The workbook page and interactive quiz answered HTTP 403 to automated requests and were not verified."
+    },
+    {
+      "id": "workbook-computer-lab",
+      "kind": "workbook",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Minako and Tom study in the computer lab",
+      "level": "A1",
+      "estimated_cefr": "A1",
+      "confidence": "high",
+      "topic": "Technology and study: using a computer and classroom equipment",
+      "objectives": [
+        "Match computer equipment to common actions.",
+        "Identify the object a classmate is looking for."
+      ],
+      "selection": "Home and School, printed pages 8–16 (PDF pages 14–22). Read the full story up to Comprehension Questions.",
+      "word_count": 67,
+      "content_fingerprint": "fnv1a32:f8e00ea8",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=14",
+      "exercise_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=22",
+      "interactive_url": "https://openoregon.pressbooks.pub/homeandschool/?p=20",
+      "workbook_url": "https://pressbooks.pub/esl31/part/readers-google-forms/",
+      "source_exercise": "Printed page 16 discussion exercise, paraphrased. Identify six pieces of classroom equipment and point to any that are present.",
+      "exercise_check": "The printed exercise was inspected. Interactive comprehension activities are linked, unavailable in the PDF and untested. The pilot questions are independent.",
+      "attribution": "Timothy Krause, “Minako and Tom study in the computer lab”, Home and School, Portland Community College, 2018, CC BY 4.0. Companion to A Digital Workbook for Beginning ESOL. Discussion exercise paraphrased, new questions supplied.",
+      "rights_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=4",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "usage_terms": "CC BY 4.0 for the original reader text and written discussion exercise, except as separately noted. Credit the author and source, link the licence and identify changes. Exclude third-party videos, images and embedded activities from this selection.",
+      "rights_evidence": "The reader’s own notice on PDF page 4 and authorship on page 7 cover the story and discussion. No separate text exception appears. PDF page 22 credits photos of Minako and Tom to mrsiraphol and artur84. No photos are selected.",
+      "modifications": "The discussion prompt is summarized. All comprehension and writing questions are new.",
+      "evidence": "Parallel lines pair reading, typing and clicking with different objects. Tom asks for one specific device by name.",
+      "language_fit": "Repeated present simple sentences and concrete nouns suit A1 after teaching keyboard, mouse, printer and headphones. The story is understandable without the photos.",
+      "limits": "Use the words on the page for comprehension. An exact printer location cannot be inferred from the text.",
+      "writing_task": "Leave a note for a new student. Name two pieces of equipment and say what the student can do with each.",
+      "question_anchors": [
+        {
+          "question": "What does Minako type on?",
+          "answer": "A keyboard.",
+          "anchor": "Printed page 10, before the mouse."
+        },
+        {
+          "question": "What does Minako use after a classmate asks for quiet?",
+          "answer": "Headphones.",
+          "anchor": "Printed pages 11–12, immediately after the request for quiet."
+        },
+        {
+          "question": "What is Tom looking for?",
+          "answer": "A printer.",
+          "anchor": "Printed page 12, Tom's question."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A1",
+      "word_range": [
+        80,
+        130
+      ],
+      "score_out_of_8": 8,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "link_note": "PDF and licence links work. The workbook page and interactive quiz answered HTTP 403 to automated requests and were not verified."
+    },
+    {
+      "id": "workbook-shopping",
+      "kind": "workbook",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Wu buys food",
+      "level": "A1",
+      "estimated_cefr": "A1",
+      "confidence": "high",
+      "topic": "Food and shopping: buying food and cooking dinner at home",
+      "objectives": [
+        "Recognize groceries in a simple list.",
+        "Identify what happens after shopping."
+      ],
+      "selection": "Home and School, printed pages 17–21 (PDF pages 23–27). Read the full story up to Comprehension Questions.",
+      "word_count": 27,
+      "content_fingerprint": "fnv1a32:88e71719",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=23",
+      "exercise_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=27",
+      "interactive_url": "https://openoregon.pressbooks.pub/homeandschool/?p=22",
+      "workbook_url": "https://pressbooks.pub/esl31/part/readers-google-forms/",
+      "source_exercise": "Printed page 21 discussion exercise, paraphrased. Discuss a favorite food and foods associated with your country.",
+      "exercise_check": "The printed exercise was inspected. Interactive comprehension activities are linked, unavailable in the PDF and untested. The pilot questions are independent.",
+      "attribution": "Timothy Krause, “Wu buys food”, Home and School, Portland Community College, 2018, CC BY 4.0. Companion to A Digital Workbook for Beginning ESOL. Discussion exercise paraphrased, new questions supplied.",
+      "rights_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=4",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "usage_terms": "CC BY 4.0 for the original reader text and written discussion exercise, except as separately noted. Credit the author and source, link the licence and identify changes. Exclude third-party videos, images and embedded activities from this selection.",
+      "rights_evidence": "The reader’s own notice on PDF page 4 and authorship on page 7 cover the story and discussion. No separate text exception appears. PDF page 27 labels the illustrations public domain. This record still uses text only.",
+      "modifications": "The discussion prompt is summarized. All comprehension and writing questions are new.",
+      "profile": "A1-zero",
+      "evidence": "The same verb introduces six foods in order. The final two short statements change the scene from shopping to home.",
+      "language_fit": "Repeated buys with nouns and two familiar actions fit an early supported reading. Teach three foods and review the other three first.",
+      "limits": "This is a short beginner selection. The story does not specify a price, quantity or recipe. Use a fictional shopping list if preferred.",
+      "writing_task": "Send a housemate a short shopping note. Name two foods to buy for dinner.",
+      "question_anchors": [
+        {
+          "question": "Which food does Wu buy first?",
+          "answer": "Lemons.",
+          "anchor": "Printed page 17, after the opening sentence."
+        },
+        {
+          "question": "What does he buy right after rice?",
+          "answer": "Fish.",
+          "anchor": "Printed page 18, the last purchase on that page."
+        },
+        {
+          "question": "What does he do at home?",
+          "answer": "He cooks dinner.",
+          "anchor": "Printed page 20, the final sentence."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "word_range": [
+        25,
+        55
+      ],
+      "score_out_of_8": 8,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "link_note": "PDF and licence links work. The workbook page and interactive quiz answered HTTP 403 to automated requests and were not verified."
+    },
+    {
+      "id": "workbook-apartment",
+      "kind": "workbook",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Sunee and Chet live in an apartment",
+      "level": "A1",
+      "estimated_cefr": "A1",
+      "confidence": "high",
+      "topic": "Home and family: rooms in an apartment and evening routines",
+      "objectives": [
+        "Identify which person does each activity.",
+        "Distinguish events before and after dinner."
+      ],
+      "selection": "Home and School, printed pages 31–37 (PDF pages 37–43). Read the full story up to Comprehension Questions.",
+      "word_count": 74,
+      "content_fingerprint": "fnv1a32:6663fa79",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=37",
+      "exercise_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=43",
+      "interactive_url": "https://openoregon.pressbooks.pub/homeandschool/?p=26",
+      "workbook_url": "https://pressbooks.pub/esl31/part/readers-google-forms/",
+      "source_exercise": "Printed page 37 discussion exercise, paraphrased. Describe your usual activity after dinner.",
+      "exercise_check": "The printed exercise was inspected. Interactive comprehension activities are linked, unavailable in the PDF and untested. The pilot questions are independent.",
+      "attribution": "Timothy Krause, “Sunee and Chet live in an apartment”, Home and School, Portland Community College, 2018, CC BY 4.0. Companion to A Digital Workbook for Beginning ESOL. Discussion exercise paraphrased, new questions supplied.",
+      "rights_url": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/760/3/Home-and-School-1549383187.pdf#page=4",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "usage_terms": "CC BY 4.0 for the original reader text and written discussion exercise, except as separately noted. Credit the author and source, link the licence and identify changes. Exclude third-party videos, images and embedded activities from this selection.",
+      "rights_evidence": "The reader’s own notice on PDF page 4 and authorship on page 7 cover the story and discussion. No separate text exception appears. PDF page 43 gives separate photo credits to Vichaya Kiatying-Angsulee, kdshutterman and khunaspix. Images are excluded.",
+      "modifications": "The discussion prompt is summarized. All comprehension and writing questions are new.",
+      "evidence": "The parents have different tasks in separate rooms. The text distinguishes the two children's activities and closes with one shared activity after dinner.",
+      "language_fit": "The repeated subject plus verb pattern supports A1 comprehension. Review room names, family words, simple present forms and after.",
+      "limits": "The text describes one household. Keep personal family details optional. Use names in questions to avoid unclear pronouns.",
+      "writing_task": "Write a note to a visitor about the household. Say who cooks and what the family does after dinner.",
+      "question_anchors": [
+        {
+          "question": "Where does Chet cook?",
+          "answer": "In the kitchen.",
+          "anchor": "Printed page 33, the first room description."
+        },
+        {
+          "question": "Who is doing homework?",
+          "answer": "The daughter.",
+          "anchor": "Printed page 34, the sentence after the son's game."
+        },
+        {
+          "question": "What happens after the meal?",
+          "answer": "The family watches television.",
+          "anchor": "Printed page 36, last story sentence."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A1",
+      "word_range": [
+        80,
+        130
+      ],
+      "score_out_of_8": 8,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "link_note": "PDF and licence links work. The workbook page and interactive quiz answered HTTP 403 to automated requests and were not verified."
+    },
+    {
+      "id": "pd-crow",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "The Crow & the Pitcher",
+      "level": "A2",
+      "estimated_cefr": "B1",
+      "confidence": "medium",
+      "topic": "Stories: explaining a simple solution to a problem",
+      "objectives": [
+        "Identify a physical obstacle.",
+        "Order the steps that solve the problem."
+      ],
+      "selection": "Narrative and dialogue on the single fable page, excluding title and final printed moral.",
+      "word_count": 101,
+      "content_fingerprint": "fnv1a32:29599ebb",
+      "decision": "adapt",
+      "scores": {
+        "objective": 2,
+        "language": 1,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://read.gov/aesop/012.html",
+      "attribution": "Aesop, “The Crow & the Pitcher”, The Aesop for Children, Rand, McNally & Co., 1919. Library of Congress reading edition.",
+      "rights_url": "https://www.loc.gov/static/collections/childrens-book-selections/articles-and-essays/aesop/about.html",
+      "usage_terms": "The Library of Congress identifies this work as public domain in the United States. Limit selection to the written fable. Exclude the site's software, animation and artwork. Confirm local status before reuse outside the US.",
+      "rights_evidence": "The Library's numbered fable 012 belongs to the 1919 collection identified on its About page. There is no separate writer or rights notice for the story.",
+      "modifications": "Original questions only. No source text reproduced.",
+      "evidence": "The first paragraph gives the obstacle and the second describes the repeated action, rising water and result. The story is concise, but the opening has multiple clauses.",
+      "language_fit": "The past-tense sequence is useful. Preteach pitcher, narrow and pebble. The participle phrase and idiomatic moral would add difficulty at A2.",
+      "limits": "Split the opening into shorter sentences for A2 and omit the moral. Check the adapted version independently. Treat the fable as an optional genre.",
+      "writing_task": "Write a short explanation for a classmate who missed the story. Explain the problem, the action and its result.",
+      "question_anchors": [
+        {
+          "question": "Why can't the crow reach the water at first?",
+          "answer": "The pitcher is tall and narrow with very little water.",
+          "anchor": "Paragraph 1, first two sentences."
+        },
+        {
+          "question": "What does the crow put into the pitcher?",
+          "answer": "Small stones, one at a time.",
+          "anchor": "Paragraph 2, the sentence after the idea."
+        },
+        {
+          "question": "What changes after each stone?",
+          "answer": "The water rises until the crow can drink.",
+          "anchor": "Paragraph 2, last sentence."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A2",
+      "word_range": [
+        150,
+        220
+      ],
+      "score_out_of_8": 7,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "pd-wind",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "The North Wind & the Sun",
+      "level": "B2",
+      "estimated_cefr": "B2",
+      "confidence": "medium",
+      "topic": "Stories and discussion: comparing two ways of persuading someone, weather",
+      "objectives": [
+        "Identify how a contest will be decided.",
+        "Compare the effects of two contrasting actions using textual evidence."
+      ],
+      "selection": "Narrative and dialogue on the single fable page, excluding title and final printed moral.",
+      "word_count": 209,
+      "content_fingerprint": "fnv1a32:d2f42467",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://read.gov/aesop/143.html",
+      "attribution": "Aesop, “The North Wind & the Sun”, The Aesop for Children, Rand, McNally & Co., 1919. Library of Congress reading edition.",
+      "rights_url": "https://www.loc.gov/static/collections/childrens-book-selections/articles-and-essays/aesop/about.html",
+      "usage_terms": "The Library of Congress identifies this work as public domain in the United States. Limit selection to the written fable. Exclude the site's software, animation and artwork. Confirm local status before reuse outside the US.",
+      "rights_evidence": "The Library's numbered fable 143 belongs to the 1919 collection identified on its About page. There is no separate writer or rights notice for the story.",
+      "modifications": "Original questions only. No source text reproduced.",
+      "evidence": "The Sun sets a shared test. The Wind's growing force and the traveler's tightening grip form one cause-and-effect chain. Increasing warmth produces the opposite outcome.",
+      "language_fit": "The paired comparative construction and varied past verbs support a B2 comparison. The older vocabulary for clothing and weather is understandable in context.",
+      "limits": "Use for narrative analysis and a justified interpretation. Do not grade agreement with the moral or offer this as modern conversation practice.",
+      "writing_task": "Write to a discussion partner. Compare the two approaches and argue which was more effective, citing one reaction to each.",
+      "question_anchors": [
+        {
+          "question": "What must the winner get the traveler to do?",
+          "answer": "Remove his cloak.",
+          "anchor": "Paragraph 2, the Sun's proposal."
+        },
+        {
+          "question": "How does stronger wind affect the traveler?",
+          "answer": "He holds the cloak more tightly.",
+          "anchor": "Paragraph 4, the comparison of wind strength and grip."
+        },
+        {
+          "question": "What does he do after he removes the cloak?",
+          "answer": "He seeks shade under a tree.",
+          "anchor": "Final narrative paragraph, last sentence."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "B2",
+      "word_range": [
+        330,
+        480
+      ],
+      "score_out_of_8": 8,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "pd-yosemite-shuttle",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Valley Shuttle Stop 1: Yosemite Village Parking",
+      "level": "A2",
+      "estimated_cefr": "A2",
+      "confidence": "high",
+      "topic": "Travel and transport: a free shuttle bus notice with hours and tickets",
+      "objectives": [
+        "Find operating hours and fare rules.",
+        "Distinguish between two approximate service intervals."
+      ],
+      "selection": "The two prose paragraphs immediately below the amenities in Quick Facts, ending before What's Nearby. Page last updated September 12, 2025.",
+      "word_count": 76,
+      "content_fingerprint": "fnv1a32:a0a7f85d",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "source_url": "https://www.nps.gov/places/000/valleywide-shuttle-stop-1-yosemite-village-parking.htm",
+      "attribution": "US National Park Service, Yosemite National Park, Valley Shuttle Stop 1, Yosemite Village Parking. No claim to original US Government works.",
+      "rights_url": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "usage_terms": "NPS identifies its own government text as generally public domain in the United States. Credit NPS and acknowledge the original government work in any commercial copyright notice. Exclude logos, the photograph, maps, marks and third-party content.",
+      "rights_evidence": "The two service paragraphs are the park's own visitor information, with no third-party byline or exception. The NPS Ownership policy applies only to agency-created material.",
+      "modifications": "Original questions only. No source text reproduced.",
+      "evidence": "The same stop serves two named routes, each with its own interval. The fare, ticket rule and hours are stated in one paragraph.",
+      "language_fit": "A short factual notice with time and number ranges fits A2 after reviewing route, shuttle and approximately. No interpretation of maps is necessary.",
+      "limits": "This is a reading exercise based on the dated notice. Recheck the source before assignment. The intervals cannot determine an exact departure time.",
+      "writing_task": "Send a visiting friend a note about the shuttle. Mention the ticket rule, service hours and the interval for one route.",
+      "question_anchors": [
+        {
+          "question": "What do riders pay, and do they need a ticket?",
+          "answer": "The ride is free and no ticket is required.",
+          "anchor": "Quick Facts, second paragraph, fare and ticket sentences."
+        },
+        {
+          "question": "When does the service run each day?",
+          "answer": "From 7 am until 10 pm.",
+          "anchor": "Quick Facts, second paragraph, opening sentence."
+        },
+        {
+          "question": "Which route has a listed interval of 18 to 22 minutes?",
+          "answer": "The East Valley Shuttle.",
+          "anchor": "Quick Facts, second paragraph, the second frequency statement."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A2",
+      "word_range": [
+        150,
+        220
+      ],
+      "score_out_of_8": 8,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "pd-hawthorne-hill",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "To a house-party, invitation B",
+      "level": "B1",
+      "estimated_cefr": "B1",
+      "confidence": "medium",
+      "topic": "Travel and friends: replying to a weekend invitation and choosing a train",
+      "objectives": [
+        "Identify two train options and what to pack.",
+        "Reply with a choice and a reason."
+      ],
+      "selection": "Chapter V, printed p. 88, example B under To a house-party. Find Hawthorne Hill, then read the salutation to Anne through Myra's signature. Exclude the next paragraph on thank-you letters.",
+      "word_count": 99,
+      "content_fingerprint": "fnv1a32:fb0ff52b",
+      "decision": "adapt",
+      "scores": {
+        "objective": 2,
+        "language": 1,
+        "length": 1,
+        "answerability": 2
+      },
+      "source_url": "https://www.gutenberg.org/cache/epub/22222/pg22222-images.html#Page_88",
+      "attribution": "Mary Owens Crowther, How to Write Letters, 1922, chapter V, p. 88, invitation B. Project Gutenberg eBook 22222.",
+      "rights_url": "https://www.gutenberg.org/ebooks/22222",
+      "terms_url": "https://www.gutenberg.org/policy/permission.html",
+      "usage_terms": "Project Gutenberg lists the original book as public domain in the United States. Confirm local status elsewhere. This reference excludes the branded eBook package, artwork and any right to use Project Gutenberg trademarks.",
+      "rights_evidence": "The catalog entry for eBook 22222 gives its US copyright status. The selected personal invitation is plain book text and has no separate attribution.",
+      "modifications": "Original questions only. No source text reproduced.",
+      "evidence": "Myra suggests two days and times and names something to bring for skating. The invitation does not supply a cancellation, reply deadline or reason to refuse either train.",
+      "language_fit": "The polite invitation and contrasting times are useful. Explain the historical sled terminology and old spelling of weekend. This letter is short for a full B1 reading.",
+      "limits": "Use as a short comparison exercise or pair with another reviewed text. Give a fictional Friday commitment as a writing constraint only. Avoid presenting historical formulas as current email conventions.",
+      "writing_task": "Reply to Myra as Anne. You work until 5 pm on Friday. Choose a train, explain your decision and confirm what you will pack.",
+      "question_anchors": [
+        {
+          "question": "Why is Myra writing to Anne?",
+          "answer": "To invite her to spend the weekend with Dorothy's friends.",
+          "anchor": "Invitation B, opening paragraph."
+        },
+        {
+          "question": "What does Myra ask Anne to bring?",
+          "answer": "Skates.",
+          "anchor": "Invitation B, paragraph about the pond."
+        },
+        {
+          "question": "What are the two train options?",
+          "answer": "Friday at 3:12 in the afternoon or Saturday at 9:30 in the morning.",
+          "anchor": "Invitation B, final travel paragraph."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "B1",
+      "word_range": [
+        260,
+        380
+      ],
+      "score_out_of_8": 6,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "pd-purse",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "The Travelers & the Purse",
+      "level": "A1",
+      "estimated_cefr": "B1",
+      "confidence": "high",
+      "topic": "Stories: lost property and who owns it",
+      "objectives": [
+        "Identify the owner of a found object.",
+        "Make a simple lost-property report."
+      ],
+      "selection": "Narrative and dialogue on the single fable page, excluding title and final printed moral.",
+      "word_count": 158,
+      "content_fingerprint": "fnv1a32:645b1cf3",
+      "decision": "reject",
+      "scores": {
+        "objective": 0,
+        "language": 0,
+        "length": 0,
+        "answerability": 2
+      },
+      "source_url": "https://read.gov/aesop/046.html",
+      "attribution": "Aesop, “The Travelers & the Purse”, The Aesop for Children, Rand, McNally & Co., 1919. Library of Congress reading edition.",
+      "rights_url": "https://www.loc.gov/static/collections/childrens-book-selections/articles-and-essays/aesop/about.html",
+      "usage_terms": "The Library of Congress identifies this work as public domain in the United States. Limit selection to the written fable. Exclude the site's software, animation and artwork. Confirm local status before reuse outside the US.",
+      "rights_evidence": "The Library's numbered fable 046 belongs to the 1919 collection identified on its About page. There is no separate writer or rights notice for the story.",
+      "modifications": "Original questions only. No source text reproduced.",
+      "evidence": "The travelers argue about ownership and switch pronouns in response to danger. The narrator never identifies the owner or confirms the contents. The intended report requires unsupported details.",
+      "language_fit": "The 158-word narrative exceeds A1 length. Hypotheticals, reported assumptions and the contrast between collective and individual responsibility require inference. The armed crowd changes the tone.",
+      "limits": "Exclude from the A1 activity. The questions below demonstrate what can actually be answered. Reconsider only under a separate review for B1 narrative perspective.",
+      "writing_task": "For a future B1 retelling only, write to a classmate about the change in pronouns. Separate the finder's guess from what is known.",
+      "question_anchors": [
+        {
+          "question": "What does one man pick up?",
+          "answer": "A purse.",
+          "anchor": "Opening sentence."
+        },
+        {
+          "question": "Does he know what is inside?",
+          "answer": "No. He guesses from the weight that it contains gold.",
+          "anchor": "His first speech, immediately after the discovery."
+        },
+        {
+          "question": "When does he start using we?",
+          "answer": "When a crowd approaches and he fears being caught.",
+          "anchor": "His first speech after the shouted accusation."
+        }
+      ],
+      "reviewed_on": "2026-12-21",
+      "prompt_revision": "materials-en-1",
+      "reviewer": "Codex (GPT-6), direct AI review of retrieved source texts in this session",
+      "access": "link_only",
+      "profile": "A1",
+      "word_range": [
+        80,
+        130
+      ],
+      "score_out_of_8": 2,
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "checked": "2026-12-22",
+      "link_status": "ok"
+    },
+    {
+      "id": "voa-l2-2-interview",
+      "kind": "voa",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "listening",
+      "title": "Level 2, Lesson 2: The Interview",
+      "level": "B1",
+      "estimated_cefr": "B1",
+      "confidence": "high",
+      "topic": "Work and career: a job offer, a job interview and personal skills",
+      "objectives": [
+        "Follow how a job offer leads to an interview.",
+        "Understand how a person describes their own strengths and weaknesses."
+      ],
+      "selection": "Conversation from Anna's line \"Pete, hi! Thanks for meeting me.\" to Pete's final \"Okay!\". Omit Professor Bot and the opening office scene.",
+      "word_count": 265,
+      "content_fingerprint": "fnv1a32:95526700",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "score_out_of_8": 8,
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-level-2-lesson-2/3960471.html",
+      "transcript_url": "https://learningenglish.voanews.com/a/lets-learn-english-level-2-lesson-2/3960471.html",
+      "player_url": "https://learningenglish.voanews.com/a/4016512.html",
+      "audio_url": "https://voa-audio.voanews.eu/vle/2017/09/05/676d9800-cee0-4a59-9e79-b9378e0061ad_hq.mp3?download=1",
+      "rights_url": "https://learningenglish.voanews.com/p/6861.html",
+      "attribution": "VOA Learning English, Let's Learn English Level 2, Lesson 2, The Interview — learningenglish.voanews.com",
+      "usage_terms": "VOA identifies its own Learning English texts and MP3s as public domain for educational and commercial use with credit to learningenglish.voanews.com. Exclude agency content including AP, Reuters and AFP, all images, video and unrelated recordings.",
+      "rights_evidence": "The conversation is credited to VOA – Voice of America English News. No agency credit appears on the selected words.",
+      "modifications": "Only source references and original questions are supplied.",
+      "evidence": "A job offer, the time of the interview, questions about skills and the result form one clear chain. Expressions such as looking for work, team up with, people person and most proud of are typical B1.",
+      "language_fit": "Mostly short turns, everyday phrasal verbs and simple past in the interview answers. Friendly comedy, adult work setting, nothing sensitive.",
+      "limits": "The recording also contains the opening scene and grammar comments from a cartoon robot. Explain want ads, grumpy and people person. The interview is comic and is not a model of good interview answers.",
+      "writing_task": "Write a message to a friend about a job at your company. Say what the job is, why your friend fits it and when the interview could be.",
+      "question_anchors": [
+        {
+          "question": "Why does Anna want to talk to Pete?",
+          "answer": "She has a job offer: her boss wants her to host a talk show with someone very different from her.",
+          "anchor": "Selection turns 5 and 7."
+        },
+        {
+          "question": "When is the interview?",
+          "answer": "The next morning at 10 am.",
+          "anchor": "Turn 9, Anna's line with the address."
+        },
+        {
+          "question": "Why can Pete get the job although he is grumpy and not good with people?",
+          "answer": "Inferred: the partner has to be very different from cheerful Anna.",
+          "anchor": "Turns 7, 22 and 24."
+        }
+      ],
+      "profile": "B1",
+      "word_range": [
+        180,
+        270
+      ],
+      "reviewed_on": "2026-12-22",
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "prompt_revision": "materials-en-2",
+      "reviewer": "Claude (Sonnet 5.6), direct AI review of retrieved source texts",
+      "access": "link_only",
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "audio_check": "Player and MP3 answer and carry the lesson title. The audio was not listened to: wording, order and segment boundaries are unconfirmed, so do not grade from the recording before checking it.",
+      "rights_gate": "pass",
+      "adult_gate": "pass"
+    },
+    {
+      "id": "voa-l2-5-vacation",
+      "kind": "voa",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "listening",
+      "title": "Level 2, Lesson 5: The Greatest Vacation Ever",
+      "level": "B1",
+      "estimated_cefr": "B1",
+      "confidence": "medium",
+      "topic": "Travel, holidays and hobbies: choosing a vacation at a travel agency and comparing transport",
+      "objectives": [
+        "Compare the trips offered by a travel agent.",
+        "Understand travel preferences and reasons."
+      ],
+      "selection": "Conversation from Dan's \"Hello! Have a seat!\" to the end of Anna's long answer about how she likes to travel.",
+      "word_count": 288,
+      "content_fingerprint": "fnv1a32:33b0a65a",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "score_out_of_8": 8,
+      "source_url": "https://learningenglish.voanews.com/a/lets-learn-english-level-2-lesson-5-greatest-vacation/4035571.html",
+      "transcript_url": "https://learningenglish.voanews.com/a/lets-learn-english-level-2-lesson-5-greatest-vacation/4035571.html",
+      "player_url": "https://learningenglish.voanews.com/a/4047111.html",
+      "audio_url": "https://voa-audio.voanews.eu/vle/2017/09/27/11289bfa-a821-47fb-905b-7b4174ae0c5e_hq.mp3?download=1",
+      "rights_url": "https://learningenglish.voanews.com/p/6861.html",
+      "attribution": "VOA Learning English, Let's Learn English Level 2, Lesson 5, The Greatest Vacation Ever — learningenglish.voanews.com",
+      "usage_terms": "VOA identifies its own Learning English texts and MP3s as public domain for educational and commercial use with credit to learningenglish.voanews.com. Exclude agency content including AP, Reuters and AFP, all images, video and unrelated recordings.",
+      "rights_evidence": "The conversation is credited to VOA – Voice of America English News. No agency credit appears on the selected words.",
+      "modifications": "Only source references and original questions are supplied.",
+      "evidence": "Three named trips are compared by price and by what Anna fears. Her final answer ranks planes, helicopters, trains, ships and bikes.",
+      "language_fit": "Comparatives and superlatives, concrete travel words and some idiom (getaway, pricey, hold my calls, camp out). Slapstick humour, harmless for adults. Level is between A2 and B1.",
+      "limits": "The humour is exaggerated. Explain getaway, pricey and cozy. The recording continues after the selection and includes a cartoon robot's grammar comments.",
+      "writing_task": "Write to a travel agency. Describe the trip you want, compare two ways of travelling, say what you want to avoid and ask one question.",
+      "question_anchors": [
+        {
+          "question": "Which three trips does Dan offer?",
+          "answer": "The Mountain Getaway, the Deep Sea Adventure and the Safari Camp Out.",
+          "anchor": "Dan's three offers in the first half of the selection."
+        },
+        {
+          "question": "Why is the mountain trip a bad choice for Anna?",
+          "answer": "She is afraid of high places.",
+          "anchor": "Anna's reply right after the first offer."
+        },
+        {
+          "question": "What is her favorite way of travelling?",
+          "answer": "By train.",
+          "anchor": "Anna's final answer."
+        }
+      ],
+      "profile": "B1",
+      "word_range": [
+        180,
+        270
+      ],
+      "reviewed_on": "2026-12-22",
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "prompt_revision": "materials-en-2",
+      "reviewer": "Claude (Sonnet 5.6), direct AI review of retrieved source texts",
+      "access": "link_only",
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "audio_check": "Player and MP3 answer and carry the lesson title. The audio was not listened to: wording, order and segment boundaries are unconfirmed, so do not grade from the recording before checking it.",
+      "rights_gate": "pass",
+      "adult_gate": "pass"
+    },
+    {
+      "id": "nps-yosemite-bicycling",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Bicycling in Yosemite: rentals and bike share",
+      "level": "B1",
+      "estimated_cefr": "B1",
+      "confidence": "high",
+      "topic": "Travel, hobbies, city transport and technology: renting a bike and using a bike share app",
+      "objectives": [
+        "Find rental places and booking rules.",
+        "Follow the steps for starting and ending a shared bike ride."
+      ],
+      "selection": "The opening paragraph, then everything from the heading Bike Rentals to \"...before you leave!\". Omit the road rules under Things to Know.",
+      "word_count": 302,
+      "content_fingerprint": "fnv1a32:e02a81e9",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "score_out_of_8": 8,
+      "source_url": "https://www.nps.gov/yose/planyourvisit/biking.htm",
+      "rights_url": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "attribution": "US National Park Service, Yosemite National Park, Bicycling. Page last updated November 13, 2026.",
+      "usage_terms": "NPS identifies its own government text as generally public domain in the United States. Credit NPS. Exclude logos, photographs, maps, marks, videos and third-party content.",
+      "rights_evidence": "Park visitor information with no third-party byline in the selection. App Store and Google Play names are trademarks.",
+      "modifications": "Only source references and original questions are supplied.",
+      "evidence": "Places, a two-hour limit, first-come first-served rentals and numbered app steps give concrete facts and a clear order of actions.",
+      "language_fit": "Practical notice with imperatives, can and short conditions. Helpful B1 words: rent, available, reservation, unlock, return, register. A few hard items: tandem, visually impaired, corral.",
+      "limits": "Explain first-come first-served and corral. Opening dates and rules may change, so recheck the page. It is visitor information about one park.",
+      "writing_task": "Write to a friend who will travel with you. Suggest renting a bike or using the bike share, give a reason and explain how to end a ride.",
+      "question_anchors": [
+        {
+          "question": "How long can you use a bike share bike for one trip?",
+          "answer": "Up to two hours.",
+          "anchor": "Bike Share Program paragraph."
+        },
+        {
+          "question": "Can any visitor reserve a rental bike?",
+          "answer": "No. Reservations are only for ADA bicycles; other rentals are first-come, first-served.",
+          "anchor": "Bike Rentals paragraph, last two sentences."
+        },
+        {
+          "question": "What must you do to end a shared ride?",
+          "answer": "Return the bike to the same station, close the rear lock, press STOP and check that the app registered the end.",
+          "anchor": "Last step of How It Works."
+        }
+      ],
+      "profile": "B1",
+      "word_range": [
+        260,
+        380
+      ],
+      "reviewed_on": "2026-12-22",
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "prompt_revision": "materials-en-2",
+      "reviewer": "Claude (Sonnet 5.6), direct AI review of retrieved source texts",
+      "access": "link_only",
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "rights_gate": "pass",
+      "adult_gate": "pass"
+    },
+    {
+      "id": "nps-ten-essentials",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Ten Essentials for a hike",
+      "level": "B2",
+      "estimated_cefr": "B2",
+      "confidence": "high",
+      "topic": "Hobbies and travel: hiking, outdoor equipment and preparing a trip to a national park",
+      "objectives": [
+        "Explain why each piece of equipment is needed.",
+        "Identify advice on planning before a hike."
+      ],
+      "selection": "From \"Heading out to a national park?\" through the end of the Illumination section (navigation, sun protection, extra clothing, light).",
+      "word_count": 351,
+      "content_fingerprint": "fnv1a32:56629901",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "score_out_of_8": 8,
+      "source_url": "https://www.nps.gov/articles/10essentials.htm",
+      "rights_url": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "attribution": "US National Park Service, The Ten Essentials. Page last updated May 28, 2026.",
+      "usage_terms": "NPS identifies its own government text as generally public domain in the United States. Credit NPS. Exclude logos, photographs, maps, marks, videos and third-party content.",
+      "rights_evidence": "Agency article. It credits The Mountaineers for the system of categories; no other author is named for the text.",
+      "modifications": "Only source references and original questions are supplied.",
+      "evidence": "Each item is followed by its purpose, so the reader links equipment to risks.",
+      "language_fit": "Formal advice with abstract nouns and phrases such as in the event of, depending on the activity, orienting yourself, most extreme conditions you could encounter. Neutral adult register.",
+      "limits": "The page says the list of ten categories was developed by The Mountaineers; the sentences are park text. Stop before the first-aid section so that no medical advice is taught.",
+      "writing_task": "Write to a friend joining their first hike. Recommend three things to bring, give a reason for each and say what to do before leaving.",
+      "question_anchors": [
+        {
+          "question": "What two planning steps should you take before heading out, apart from packing?",
+          "answer": "Learn about the park and make a plan; tell someone where you are going and when to expect you back.",
+          "anchor": "Second paragraph, last two sentences."
+        },
+        {
+          "question": "Why bring a paper map when you have a phone?",
+          "answer": "It is a backup. Inferred: a phone or its battery may fail.",
+          "anchor": "Navigation section."
+        },
+        {
+          "question": "Why is bright clothing useful?",
+          "answer": "Search and rescue teams can see you more easily.",
+          "anchor": "Extra clothing section, last sentence."
+        }
+      ],
+      "profile": "B2",
+      "word_range": [
+        330,
+        480
+      ],
+      "reviewed_on": "2026-12-22",
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "prompt_revision": "materials-en-2",
+      "reviewer": "Claude (Sonnet 5.6), direct AI review of retrieved source texts",
+      "access": "link_only",
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "rights_gate": "pass",
+      "adult_gate": "pass"
+    },
+    {
+      "id": "ready-car-safety",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "Car safety before and during an emergency",
+      "level": "B2",
+      "estimated_cefr": "B2",
+      "confidence": "high",
+      "topic": "Travel, driving and car technology: preparing a car for a long trip and bad weather",
+      "objectives": [
+        "Find actions that prepare a car for a trip.",
+        "Explain the reason behind a safety rule."
+      ],
+      "selection": "The whole page text from \"Plan long trips carefully\" to \"...signs and other hazards.\" including the two lists.",
+      "word_count": 341,
+      "content_fingerprint": "fnv1a32:2fabc67f",
+      "decision": "accept",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "score_out_of_8": 8,
+      "source_url": "https://www.ready.gov/car",
+      "rights_url": "https://www.fema.gov/about/website-information",
+      "attribution": "Ready.gov (US Department of Homeland Security, FEMA), Car Safety. Page last updated March 12, 2026.",
+      "usage_terms": "FEMA states that most material on its site is free of copyright and may be copied without permission. Pictures and logos may be restricted and are excluded.",
+      "rights_evidence": "US government advice page with no third-party byline. The rights notice is the general FEMA one linked from Ready.gov.",
+      "modifications": "Only source references and original questions are supplied.",
+      "evidence": "Several rules state a cause and a result, for example cruise control on slippery roads and water depth.",
+      "language_fit": "Imperatives, conditionals and technical driving words: traction, skid, stall, hydroplane, receded, tread. About half the page is lists of parts.",
+      "limits": "US driving advice with US units and words (gas tank, cruise control). Treat as reading practice; local road rules may differ. Pre-teach the technical words.",
+      "writing_task": "Write to a colleague who will drive with you in winter. List two checks and two things for the car, and explain one rule for bad weather.",
+      "question_anchors": [
+        {
+          "question": "Why should you keep the gas tank full?",
+          "answer": "For evacuation or power cuts, and so that the fuel line does not freeze.",
+          "anchor": "Car Safety Tips, first point."
+        },
+        {
+          "question": "Why turn off cruise control on slippery roads?",
+          "answer": "If the car loses traction, cruise control accelerates and the wheels spin even faster.",
+          "anchor": "Car Safety Tips, cruise control point."
+        },
+        {
+          "question": "What should you do if a power line falls on your car?",
+          "answer": "Stay inside until a trained person removes the wire.",
+          "anchor": "Car Safety Tips, power line point."
+        }
+      ],
+      "profile": "B2",
+      "word_range": [
+        330,
+        480
+      ],
+      "reviewed_on": "2026-12-22",
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "prompt_revision": "materials-en-2",
+      "reviewer": "Claude (Sonnet 5.6), direct AI review of retrieved source texts",
+      "access": "link_only",
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "rights_gate": "pass",
+      "adult_gate": "pass"
+    },
+    {
+      "id": "nasa-spacecraft-power",
+      "kind": "public_domain",
+      "language": "en",
+      "locale": "en-US",
+      "modality": "reading",
+      "title": "What Powers a Spacecraft?",
+      "level": "B1",
+      "estimated_cefr": "B1",
+      "confidence": "high",
+      "topic": "Technology and science: solar panels and batteries on spacecraft",
+      "objectives": [
+        "Explain how a satellite gets electricity.",
+        "Give one limit of solar power."
+      ],
+      "selection": "From \"Spacecraft have instruments\" through \"...such as caves on the Moon.\" Omit picture captions.",
+      "word_count": 303,
+      "content_fingerprint": "fnv1a32:a62e93b0",
+      "decision": "adapt",
+      "scores": {
+        "objective": 2,
+        "language": 2,
+        "length": 2,
+        "answerability": 2
+      },
+      "score_out_of_8": 8,
+      "source_url": "https://spaceplace.nasa.gov/what-powers-a-spacecraft/en/",
+      "rights_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "attribution": "NASA Space Place, What Powers a Spacecraft? NASA/JPL-Caltech. Page last updated July 31, 2026.",
+      "usage_terms": "NASA states that its content is generally not subject to copyright in the United States; acknowledge NASA and imply no endorsement. Images, logos and third-party material are excluded.",
+      "rights_evidence": "General NASA media guidelines; the page itself shows credits only for pictures.",
+      "modifications": "Only source references and original questions are supplied.",
+      "evidence": "A question, the factors behind the answer, then solar panels, batteries and limits.",
+      "language_fit": "Clear explanations with can, passive forms and for example. Mission names and arrays need support.",
+      "limits": "The page belongs to NASA Science for Kids, so it is not offered to adults as it stands. It needs an adult-oriented presentation and a new review. Text produced with NASA/JPL-Caltech: linking only, reuse not confirmed.",
+      "writing_task": "Explain to a colleague how a satellite gets power and why solar energy is not enough for every mission.",
+      "question_anchors": [
+        {
+          "question": "Name three things engineers consider when choosing power.",
+          "answer": "Where the spacecraft travels, what it will do and how long it must work.",
+          "anchor": "Second paragraph."
+        },
+        {
+          "question": "How can a satellite work out of direct sunlight?",
+          "answer": "Solar panels charge a battery which powers it.",
+          "anchor": "Solar power section, paragraph about the battery."
+        },
+        {
+          "question": "Why does Juno need very large panels?",
+          "answer": "It is far from the Sun and needs enough electricity.",
+          "anchor": "Paragraph about Juno."
+        }
+      ],
+      "profile": "B1",
+      "word_range": [
+        260,
+        380
+      ],
+      "reviewed_on": "2026-12-22",
+      "checked": "2026-12-22",
+      "link_status": "ok",
+      "prompt_revision": "materials-en-2",
+      "reviewer": "Claude (Sonnet 5.6), direct AI review of retrieved source texts",
+      "access": "link_only",
+      "human_review": "pending",
+      "rights_check": "publisher_notice_checked",
+      "source_checked": true,
+      "local_assets": [],
+      "rights_gate": "pass",
+      "adult_gate": "doubt"
+    }
+  ]
+}

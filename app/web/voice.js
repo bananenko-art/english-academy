@@ -30,6 +30,7 @@ function paintVoice(){
 }
 function status(v,text,phase='wait'){if(voice===v){v.status=text;v.phase=phase;paintVoice()}}
 function stopSound(){
+ if(typeof stopRecordingPlayback==='function')stopRecordingPlayback()
  if(reading){reading.onend=reading.onerror=null;reading=null}
  window.speechSynthesis?.cancel()
 }
@@ -111,7 +112,7 @@ function conversationView(){
  const last=L.chat.filter(x=>x.role==='me').at(-1)
  return `<div class="spread classbar mb"><h2 class="fill">${h(L.title)}</h2>
  ${intro?'':lessonClock(L)}
- ${v.finishing?'':B('pause',t('Пауза','Pause'),'Pause','white')}</div>
+ ${v.finishing?'':B('pause',t('Пауза','Pause'),'Pause','white')+finishButton()}</div>
  ${v.kind==='duplex'?liveMenus(v):''}
  ${training?'<div class="callLayout trainerLayout">':guided?stageBar(L)+lessonTools(L)+'<div class="callLayout">':''}
  <section id="callStage" class="card" data-phase="${v.phase||'wait'}">
@@ -183,6 +184,7 @@ function beginPractice(){
  draw()
  readTurn(v,.93,preferredName()&&C.locale.startsWith('en')?'Hello, '+preferredName()+'. ':'')
 }
+const hasVoice=locale=>!!window.speechSynthesis?.getVoices().some(x=>x.lang.replace('_','-').toLowerCase()===locale.toLowerCase())
 function missedTurn(v){
  if(voice!==v)return
  endRecording(v)
@@ -195,7 +197,9 @@ function missedTurn(v){
   return
  }
  status(v,msg,'speak')
- if(C.locale.toLowerCase().startsWith('en'))speak('Sorry, could you say that again?',.89,()=>listenBrowser(v))
+ const base=needsSupport(L)?baseLocale():''
+ if(/^(ru|en)/i.test(base)&&hasVoice(base))speak(/^ru/i.test(base)?'Извините, повторите, пожалуйста.':'Sorry, could you say that again?',.89,()=>listenBrowser(v),base)
+ else if(C.locale.toLowerCase().startsWith('en'))speak('Sorry, could you say that again?',.89,()=>listenBrowser(v))
  else readTurn(v,.8)
 }
 async function listenWindows(v){
@@ -304,7 +308,7 @@ async function translateTurn(v){
  await save()
  if(voice!==v||L!==l)return
  const locale=L.kind==='demo'?'ru-RU':baseLocale()
- if(!window.speechSynthesis?.getVoices().some(x=>x.lang.replace('_','-').toLowerCase()===locale.toLowerCase())){
+ if(!hasVoice(locale)){
   return readTurn(v,.83)
  }
  status(v,t('Перевод','Translation'),'speak')
@@ -358,11 +362,32 @@ function readTurn(v,speed=.93,prefix='',include=true){
  if($('#recognized'))$('#recognized').textContent=''
  status(v,t('Говорю…','Speaking…'),'speak')
  const task=activeTask(L)
- speak(prefix+((include&&task.audio)?task.audio+' ':'')+(v.checkIn||L.question),speed,()=>{
-  if(voice!==v)return
+ if(task.scaffold&&!v.checkIn&&!L.chat.some(m=>m.role==='me'&&(m.stage??0)===0)){
+  return speakScaffold(L,speed,()=>{if(voice===v)listenBrowser(v)})
+ }
+ const l=L
+ if(include&&recorded(l)){
+  const play=()=>playRecording(l,speed,()=>{
+   if(voice!==v)return
+   l.heard=true
+   speakTurn(v,'',v.checkIn||l.question,speed,()=>listenBrowser(v))
+  })
+  return prefix.trim()?speak(prefix,speed,()=>{if(voice===v&&L===l)play()}):play()
+ }
+ speakTurn(v,prefix,((include&&task.audio)?task.audio+' ':'')+(v.checkIn||L.question),speed,()=>{
   if(include&&task.audio)L.heard=true
   listenBrowser(v)
  })
+}
+// At A1 and A2 the explanation-language wording comes first, in its own voice.
+function speakTurn(v,prefix,text,speed,end){
+ const l=L,task=activeTask(l),locale=baseLocale()
+ const help=!v.checkIn&&needsSupport(l)&&hasVoice(locale)?(l.question===task.ask?task.ru:l.nextRu):''
+ const then=next=>()=>{if(voice===v&&L===l)next()}
+ if(!help)return speak(prefix+text,speed,()=>{if(voice===v)end()})
+ const explain=()=>speak(help,speed,then(()=>speak(text,speed,then(end))),locale)
+ if(prefix.trim())speak(prefix,speed,then(explain))
+ else explain()
 }
 function dictate(){
  if(!L||voice||L.pending||busy)return
@@ -438,7 +463,10 @@ async function startVoice(pronounce=false,welcomeTurns=[],demoBackup=false){
     case 'session.created':
      clearTimeout(v.timeout);v.since=Date.now();v.ready=true;updateVoiceStrictness(v)
      status(v,t('На связи','Connected'))
-     dc.send(JSON.stringify({type:'response.create'}));break
+     if(recorded(L)){
+      playRecording(L,1,()=>{if(voice===v)dc.send(JSON.stringify({type:'response.create'}))})
+     }else dc.send(JSON.stringify({type:'response.create'}))
+     break
     case 'response.created':interrupted=false;current='';break
     case 'input_audio_buffer.speech_started':
      interrupted=true;current='';status(v,t('Слушаю…','Listening…'),'listen');break

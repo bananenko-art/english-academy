@@ -30,11 +30,11 @@ def key(store, p):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a): return None
 
-def post(url, headers, body, ct='application/json'):
+def post(url, headers, body, ct='application/json', timeout=85):
     if isinstance(body,dict): body=json.dumps(body,ensure_ascii=False).encode()
     try:
         req=urllib.request.Request(url,body,{'Content-Type':ct, **headers})
-        with urllib.request.build_opener(NoRedirect).open(req,timeout=85) as r:
+        with urllib.request.build_opener(NoRedirect).open(req,timeout=timeout) as r:
             return r.read(3_000_000).decode()
     except urllib.error.HTTPError as e:
         raise Problem({401:'KEY',403:'DENIED',429:'LIMIT',400:'CONFIG',404:'CONFIG',503:'BUSY'}.get(e.code,'NETWORK'))
@@ -44,21 +44,30 @@ def valid_model(model):
     if not re.fullmatch(r'[A-Za-z0-9._:-]{1,100}',model): raise Problem('CONFIG')
     return model
 
-def completion(p,model,k,prompt):
+def complete(reason):
+    # A reply cut off by the output limit is half a document.
+    if reason in ('incomplete','max_tokens','budget_exceeded'): raise Problem('FORMAT')
+
+def completion(p,model,k,prompt,*,max_output=None,timeout=85):
     if not k: raise Problem('KEY')
     valid_model(model)
     if p=='OpenAI':
         data=json.loads(post('https://api.openai.com/v1/responses',{'Authorization':'Bearer '+k},
-           dict(model=model,input=prompt,store=False,text={'format':{'type':'json_object'}})))
+           dict(model=model,input=prompt,store=False,text={'format':{'type':'json_object'}},
+                **({'max_output_tokens':max_output} if max_output else {})),timeout=timeout))
+        complete(data.get('status'))
         content=''.join(part['text'] for item in data['output'] if item['type']=='message'
                         for part in item['content'] if part['type']=='output_text')
     elif p=='Claude':
         data=json.loads(post('https://api.anthropic.com/v1/messages',{'x-api-key':k,'anthropic-version':'2023-06-01'},
-            dict(model=model,max_tokens=6500,messages=[{'role':'user','content':prompt}])))
+            dict(model=model,max_tokens=max_output or 6500,messages=[{'role':'user','content':prompt}]),timeout=timeout))
+        complete(data.get('stop_reason'))
         content=''.join(x['text'] for x in data['content'] if x['type']=='text')
     else:
         data=json.loads(post('https://generativelanguage.googleapis.com/v1beta/interactions',
-           {'x-goog-api-key':k,'Api-Revision':'2026-05-20'},dict(model=model,input=prompt,store=False)))
+           {'x-goog-api-key':k,'Api-Revision':'2026-05-20'},dict(model=model,input=prompt,store=False,
+             **({'generation_config':{'max_output_tokens':max_output}} if max_output else {})),timeout=timeout))
+        complete(data.get('status'))
         content=''.join(x['text'] for step in data['steps'] if step['type']=='model_output'
                         for x in step['content'] if x['type']=='text')
     usage=data.get('usage',{})

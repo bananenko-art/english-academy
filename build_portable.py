@@ -8,23 +8,24 @@ ROOT = Path(__file__).resolve().parent
 PY = Path(sys.base_prefix)
 SITE = PY/'Lib'/'site-packages'
 RUNTIME = Path('app/runtime')
-ARCHIVE = ROOT/'English-Academy-1.4-Windows-x64.zip'
+ARCHIVE = ROOT/'English-Academy-1.5-Windows-x64.zip'
 PACKAGES = ('openpyxl','et_xmlfile','python-docx','lxml','typing_extensions',
             'cryptography','cffi','pycparser')
+
+def app_files():
+    app=ROOT/'app'
+    files=[f for pattern in ('*.py','*.ps1','*.json','*.txt','web/**/*','content/**/*') for f in app.glob(pattern)]
+    return sorted(f for f in files if f.is_file() and not f.name.startswith(('tests','~$')) and '__pycache__' not in f.parts)
 
 def build():
     if sys.platform!='win32' or sys.version_info[:2]!=(3,12) or sys.maxsize<=2**32:
         raise RuntimeError('Use Windows x64 CPython 3.12')
     with ZipFile(ARCHIVE,'w',ZIP_DEFLATED,compresslevel=6) as z:
-        for name in ('Запустить English Academy.cmd','Transfer to another PC.txt',
+        for name in ('Launch English Academy.cmd','Transfer to another PC.txt',
                      'Getting started.docx'):
             z.write(ROOT/name,name)
-        for name in ('academy.py','folders.py','guide.py','lesson_start.py','live.py',
-                     'voices.json','office.py','plan.py','providers.py','tutor.py','welcome.py','picker.ps1',
-                     'recognize.ps1','requirements.txt','Lucide-LICENSE.txt','web/index.html',
-                     'web/style.css','web/fox.svg','web/icons.js','web/live.js','web/trainer.js','web/main.js',
-                     'web/mic.js','web/seed.js','web/voice.js'):
-            z.write(ROOT/'app'/name,'app/'+name)
+        for f in app_files():
+            z.write(f,f.relative_to(ROOT).as_posix())
         for name in ('python.exe','pythonw.exe','python3.dll','python312.dll','LICENSE.txt',
                      'vcruntime140.dll','vcruntime140_1.dll'):
             z.write(PY/name,RUNTIME/name)

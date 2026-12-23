@@ -141,11 +141,10 @@ class AcademyTest(unittest.TestCase):
 
     def test_teaching(self):
         self.assertEqual(len(self.c['lessons']),32)
-        for i in range(0,32,4):
-            r=tutor.validate('plan',json.dumps({'lessons':self.c['lessons'][i:i+4]}),{'count':4},{})
-        self.assertEqual(len(r[2]['tasks']),6)
         for bad in ['{}','{"success":"true"}','null','<script>']:
             with self.assertRaises(providers.Problem): tutor.validate('grade',bad,{},self.l)
+        for gone in ('outline','plan'):
+            with self.assertRaisesRegex(providers.Problem,'CONFIG'): tutor.prompt(gone,self.c,self.l,{'count':1})
         q=tutor.prompt('live',self.c,self.l,{})
         self.assertIn(self.l['question'],q)
         self.assertNotIn(self.l['draft'],q)
@@ -154,36 +153,317 @@ class AcademyTest(unittest.TestCase):
         for action in ('live','grade'):
             self.assertIn('Анна',tutor.prompt(action,self.c,self.l,{}))
     def test_workbook(self):
-        rows=[dict(title=x['title'],goal=x['goal'],goalEN=x['goalEN'],**x['plan']) for x in self.c['lessons'][:4]]
-        request=dict(count=4,number=33,topic='Friends')
-        self.assertIn('syllabus',tutor.prompt('outline',self.c,{},request))
-        outline=tutor.validate('outline',json.dumps(dict(lessons=rows)),request,{})
-        params=dict(count=1,outline=outline[0])
-        self.assertIn(rows[0]['grammar'],tutor.prompt('plan',self.c,{},params))
-        material=json.dumps(dict(lessons=[self.l]))
-        result=tutor.validate('plan',material,params,{})[0]
-        self.assertEqual(result['plan'],self.l['plan'])
-        self.assertEqual(result['exercises'],self.l['exercises'])
         self.assertIn(lesson_start.OPENING,live.config(self.c,self.l)['instructions'])
         self.assertIn('single fresh check-in',str(live.config(self.c,self.l)['input']))
         self.l['index']=1
         self.assertIn('without a fresh greeting',str(live.config(self.c,self.l)['input']))
         self.assertIn('translate',live.teaching(self.c,self.l))
-        self.l['exercises'].pop()
-        with self.assertRaises(providers.Problem):
-            tutor.validate('plan',json.dumps(dict(lessons=[self.l])),params,{})
-        self.assertEqual(len(result['exercises']),10)
         self.assertEqual(tutor.lesson_plan(self.l)['activitiesPerStep'],[1,1,2,2,2,2])
-        self.c['baseLanguage']='French'
-        self.assertIn('French',tutor.prompt('plan',self.c,{},params))
-        self.assertNotIn('Russian-speaking',tutor.prompt('plan',self.c,{},params))
         self.l['index']=2
         self.l['rounds']={'2':1}
         self.assertEqual(tutor.current_task(self.l),self.l['tasks'][2]['followup'])
         self.assertIn(self.l['tasks'][2]['followup']['ask'],tutor.prompt('grade',self.c,self.l,{}))
-        self.l['tasks'][2].pop('followup')
-        with self.assertRaises(providers.Problem):
-            tutor.validate('plan',json.dumps(dict(lessons=[self.l])),params,{})
+
+    def test_language_policy(self):
+        policies=academy.route('state',{})['languagePolicies']
+        self.assertEqual(list(policies),['A1-zero','A1','A2','B1','B2','C1','C2'])
+        levels=tutor.level_rules()
+        for level,text in policies.items():
+            self.assertTrue(text.startswith(levels[level]['tutor']))
+            self.assertIn('{base}',text)
+            self.assertIn('exact spelling',text)
+        self.assertIn('No personal small talk',policies['A1'])
+        self.assertNotIn('No personal small talk',policies['A2'])
+        self.c.update(language='French',baseLanguage='Russian',level='A1')
+        self.assertEqual(tutor.lesson_level(self.c,{'zeroStart':True}),'A1-zero')
+        self.assertEqual(tutor.lesson_level(self.c,{'level':'B2'}),'B2')
+        self.l.pop('level',None)
+        policy=tutor.language_policy(self.c,self.l)
+        self.assertIn('in Russian',policy)
+        self.assertNotIn('{',policy)
+        session=live.config(self.c,self.l)
+        for text in (tutor.prompt('live',self.c,self.l,{}),tutor.prompt('grade',self.c,self.l,{}),session['instructions']):
+            self.assertIn(policy,text)
+            self.assertNotIn('Short Russian translation only on request',text)
+            self.assertNotIn('Teach in the target language',text)
+        self.assertIn(lesson_start.BEGINNER_OPENING,session['instructions'])
+        self.assertIn('No personal check-in',str(session['input']))
+        self.assertNotIn('check-in about their day',str(session['input']))
+        self.assertNotIn('Speak first in the target',str(live.config(self.c,{**self.l,'plan':None})['input']))
+        with patch.object(tutor.content_engine,'DIRECTORY',academy.ROOT/'missing'):
+            self.assertIn('in Russian',tutor.language_policy(self.c,self.l))
+            self.assertEqual(len(tutor.language_policies()),7)
+
+    def test_grade_translation(self):
+        reply=dict(success=True,complete=False,summary='OK',feedback='Good',next='What is it?',nextRu='Что это?')
+        self.assertEqual(tutor.validate('grade',json.dumps(reply),{},self.l)['nextRu'],'Что это?')
+        with self.assertRaises(providers.Problem): tutor.validate('grade',json.dumps({**reply,'nextRu':5}),{},self.l)
+        for level,asked in (('A1',True),('A2',True),('B1',False)):
+            self.l['level']=level
+            self.assertEqual('"nextRu"' in tutor.prompt('grade',self.c,self.l,{}),asked)
+
+    def test_practice_check(self):
+        self.l['index']=1
+        self.l['exercises'][0]['why']='After when, use the past simple.'
+        self.c['baseLanguage']='French'
+        text=tutor.prompt('practice',self.c,self.l,dict(index=0,answer='We were waiting when the rain started'))
+        for part in ('keeps the meaning','word order','missing accents','decisive error','in the base language',
+                     'After when, use',json.dumps(self.l['plan']['grammar'],ensure_ascii=False)[1:-1],'the rain started'):
+            self.assertIn(part,text)
+        self.assertNotIn('in Russian',text)
+
+    def generated(self,level='B1'):
+        q=lambda i,**more:dict(id=i,kind='fact',prompt='Question '+i,options=['yes','no','maybe'],answers=['SECRETKEY'+i],
+                               evidence=dict(turn=0,paragraph=0,quote='SECRETQUOTE'),**more)
+        def round_(stage,n):
+            task=dict(ask=f'Do task {stage} {n}',ru='Задание',hint='Cue',audio='')
+            if stage==2:
+                task['listening']=dict(speakers=[],turns=[dict(speaker='Ann',text=f'Script {n}')],questions=[q(f'a{n}')],recordingId='x')
+                task['audio']=f'Ann: Script {n}'
+            if stage in (3,5): task['steps']=['Say why','Agree a time','Confirm']
+            if stage==4:
+                task['reading']=dict(title='Note',paragraphs=[f'Text {n}'],questions=[q(f'r{n}')],writing=dict(
+                    prompt='Reply',purpose='Arrange',audience='A friend',criteria=['Gives a time'],useful=['See you'],words=[80,120]))
+            return task
+        tasks=[{**round_(i,1),**({'followup':round_(i,2)} if i>=2 else {})} for i in range(6)]
+        tasks[0]['lexical']=[dict(id='x1',kind='lex',prompt='A ___ train',answers=['SECRETLEX'],termId='w1',cue='прямой')]
+        exercises=[dict(id=f'c{i}',kind='choice' if i<10 else 'gap',prompt=f'Item {i} ___',answers=['alpha' if i<10 else 'SECRETITEM'],
+                        why='WHY'+str(i),**({'options':['alpha','other']} if i<10 else {})) for i in range(20)]
+        return dict(id=str(uuid4()),kind='course',title='Trains',goal='Цель',goalEN='Goal',level=level,zeroStart=False,homework='Write',
+            contentVersion=2,contentRevision='r',contentLanguages=dict(language='English',baseLanguage='Russian',locale='en-US'),
+            curriculum=dict(id='t',ordinal=1,reviewOf=[],buildsOn=[],targets=['t'],scenario='s',link='Связь с уроком',linkEN='Link'),
+            corePerSet=5,stageMinutes=[11,14,7,8,14,6],writingWords=[80,120],
+            plan=dict(grammar='Past',grammarEN='Past',lexis='Поезда',lexisEN='Trains',rule='Правило\nещё',ruleEN='Rule',example='Ex'),
+            words=[dict(id='w1',term='direct train',meaning='прямой поезд',example='A direct train.',translation='Поезд',status='new',variants=[],practiceRefs=['x1'])],
+            exercises=exercises,practiceTransfer=dict(prompt='Tell a story',criteria=['Uses past']),tasks=tasks,
+            index=0,seconds=0,done=False,chat=[],question='Do task 0 1',draft='',hint=False,started=True)
+
+    def test_tutor_material(self):
+        l=self.generated()
+        seen=[]
+        for stage in range(6):
+            l['index']=stage
+            text=tutor.prompt('grade',self.c,l,{})+live.teaching(self.c,l)+str(live.config(self.c,l))
+            self.assertNotIn('SECRET',text)
+            self.assertNotIn('WHY',text)
+            self.assertIn('Never read a listening script aloud',text)
+            seen.append(tutor.study_task(l))
+        self.assertEqual(seen[3]['steps'][0],'Say why')
+        self.assertEqual([x.get('roleplayFacts') for x in seen],[None,None,None,'s',None,None])
+        self.assertEqual(seen[4]['reading']['writing']['words'],[80,120])
+        self.assertEqual(seen[4]['reading']['writing']['useful'],['See you'])
+        self.assertEqual(seen[2]['listeningQuestions'][0]['options'],['yes','no','maybe'])
+        self.assertEqual(seen[1]['independentTask']['prompt'],'Tell a story')
+        l.update(index=1,practice=dict(index=0,items={'0':dict(text='a',ok=True)}))
+        self.assertEqual(tutor.exercise_context(l)['why'],'WHY0')
+        l.update(index=2,practice={})
+        self.assertIn('Never read or reveal',str(live.config(self.c,l)['input']))
+        self.assertEqual(tutor.context(self.c,l)['minutesForEachStage'],[11,14,7,8,14,6])
+        self.assertIn('11, 14, 7, 8, 14, 6 minutes',live.teaching(self.c,l))
+        self.assertIn('60-minute route',live.teaching(self.c,l))
+        l.pop('stageMinutes')
+        self.assertEqual(tutor.stage_minutes(l),[6,10,10,18,10,6])
+        self.assertEqual(tutor.stage_minutes({'kind':'demo'}),[1]*6)
+        legacy={**self.l,'index':2}
+        self.assertIn('Never read or reveal',str(live.config(self.c,legacy)['input']))
+        l['index']=4
+        self.assertIn('criterion by criterion',tutor.prompt('grade',self.c,l,dict(written=True)))
+
+    def test_listening_script_held_back(self):
+        l=self.generated()
+        l.update(index=2,question='Do task 2 1')
+        def texts():
+            return [live.teaching(self.c,l),tutor.prompt('live',self.c,l,{}),tutor.prompt('live_help',self.c,l,{}),
+                    str(live.config(self.c,dict(kind='intro',chat=[],target=l,guide=academy.welcome.guide(self.c,'en'))))]
+        def hidden(script):
+            for text in texts():
+                self.assertNotIn(script,text)
+                self.assertNotIn('profile field passage is',text)
+        def sent(script):
+            self.assertEqual(live.teaching(self.c,l).count(script),1)
+            self.assertIn('profile field passage is',live.teaching(self.c,l))
+            for text in texts(): self.assertIn(script,text)
+        hidden('Script')
+        self.assertIn('Script 1',tutor.prompt('grade',self.c,l,{}))
+        l['script']=True
+        sent('Script 1')
+        l.update(script=False,activityWork={'2':dict(listening={'a1':dict(text='yes',feedback='Correct')})})
+        sent('Script 1')
+        l['rounds']={'2':1}
+        hidden('Script')
+        l['activityWork']['2b']=dict(listening={'a2':dict(text='no',feedback='Again')})
+        sent('Script 2')
+        legacy={**self.l,'index':2}
+        script=legacy['tasks'][2]['audio']
+        self.assertNotIn(script,live.teaching(self.c,legacy))
+        self.assertNotIn(script,tutor.prompt('live',self.c,legacy,{}))
+        self.assertIn(script,live.teaching(self.c,{**legacy,'kind':'demo'}))
+
+    def test_live_busy_retry(self):
+        academy.route('save',dict(state=self.state,rev=0))
+        academy.put('live_options',dict(enabled=True,key='sealed',budget=100))
+        now=[1000.0]
+        with patch('providers.protect',return_value='test'),patch('live.create',return_value='v=0') as create, \
+             patch('live.time.monotonic',lambda:now[0]),patch.object(academy.live,'active',None):
+            academy.route('ask',{**self.live_request(),'client':'tab-a'})
+            other={**self.live_request(),'client':'tab-b'}
+            with self.assertRaisesRegex(providers.Problem,'LIVE_BUSY'): academy.route('ask',other)
+            create.assert_called_once()
+            now[0]+=26
+            self.assertEqual(academy.route('ask',other)['sdp'],'v=0')
+            with self.assertRaisesRegex(providers.Problem,'REPEAT'): academy.route('ask',other)
+            academy.route('live/meter',dict(request=other['request'],seconds=16,finish=True,confirmed=True))
+
+    def test_content_check(self):
+        l=self.generated('A2')
+        l.update(index=2)
+        ask=lambda **d:tutor.prompt('content_check',self.c,l,dict(answer='yes',**d))
+        self.assertIn('expected language is the target',ask(section='listening',item='a1'))
+        l['level']='A1'
+        self.assertIn('equally valid',ask(section='listening',item='a1'))
+        l['index']=1
+        self.assertIn('one criterion at a time',ask(section='transfer'))
+
+    def test_adapt_and_drills(self):
+        l=self.generated()
+        l.update(index=2,rounds={'2':1},zeroStart=True,level='A1')
+        engine=tutor.content_engine
+        with patch.object(engine,'adapt_prompt',return_value='adapt',create=True) as ap, \
+             patch.object(engine,'accept_adaptation',return_value=dict(ask='new'),create=True) as aa:
+            self.assertEqual(tutor.prompt('adapt',self.c,l,dict(level='A1')),'adapt')
+            first={k:v for k,v in l['tasks'][2].items() if k!='followup'}
+            ap.assert_called_once_with(self.c,l,l['tasks'][2]['followup'],first,'A1-zero')
+            self.assertEqual(tutor.validate('adapt','raw',dict(level='B1'),l,self.c),dict(ask='new'))
+            aa.assert_called_once_with('raw',self.c,l,l['tasks'][2]['followup'],first,'B1')
+            with self.assertRaisesRegex(providers.Problem,'CONFIG'): tutor.prompt('adapt',self.c,l,dict(level='Z9'))
+        with patch.object(engine,'drill_prompt',return_value='drill',create=True) as dp, \
+             patch.object(engine,'accept_drill',return_value=[1],create=True) as ad:
+            self.assertEqual(tutor.prompt('drills',self.c,self.l,dict(focus='grammar')),'drill')
+            kinds=list(tutor.DRILL_KINDS['grammar'])
+            known=[x['prompt'] for x in self.l['exercises']]
+            dp.assert_called_once_with(self.c,self.l,'grammar',kinds,known)
+            self.assertEqual(tutor.validate('drills','raw',dict(focus='grammar'),self.l),[1])
+            ad.assert_called_once_with('raw',self.l,kinds,known)
+            with self.assertRaisesRegex(providers.Problem,'CONFIG'): tutor.prompt('drills',self.c,self.l,dict(focus='x'))
+
+    def test_generated_lesson_storage(self):
+        l=self.generated()
+        l.update(index=4,practice=dict(index=0,items={'0':dict(text='x',ok=False)}),
+                 activityWork={'2':dict(listening={'a1':dict(text='yes',feedback='ok')})})
+        self.c['lessons'].append(l)
+        academy.route('save',dict(state=self.state,rev=0))
+        office.export(academy.ROOT,self.c,[],{})
+        p=office.output(academy.ROOT,self.c)
+        self.assertEqual(office.restore(p/'Профиль ученика.docx'),self.c)
+        text='\n'.join(x.text for x in office.Document(next((p/'Уроки').glob('Trains*'))).paragraphs)
+        for part in ('Связь с уроком','Say why','yes / no / maybe','Полезные фразы: See you','Объём: 80–120','Почему: WHY0'):
+            self.assertIn(part,text)
+        self.assertNotIn('WHY1',text)
+        import copy
+        for broken in (dict(exercises=[]),dict(tasks=l['tasks'][:5]),dict(plan=None),dict(stageMinutes=[1]),
+                       dict(words=[dict(term='x')]),dict(exercises=[{**l['exercises'][0],'answers':[]}]*20)):
+            with self.assertRaisesRegex(providers.Problem,'FORMAT'):
+                academy.validate_course({**self.c,'lessons':[{**copy.deepcopy(l),**broken}]})
+
+    def test_limits_and_timeouts(self):
+        for name,data in [('OpenAI',dict(status='incomplete',output=[])),('Claude',dict(stop_reason='max_tokens',content=[])),
+                          ('Gemini',dict(status='incomplete',steps=[]))]:
+            with patch('providers.post',return_value=json.dumps(data)) as send:
+                with self.assertRaisesRegex(providers.Problem,'FORMAT'):
+                    providers.completion(name,providers.MODELS[name],'dummy','test',timeout=240)
+                self.assertEqual(send.call_args.kwargs['timeout'],240)
+        with patch.object(academy.plan,'ready',return_value=dict(model='m',access_token='t')), \
+             patch('plan.request',return_value=('ok',{})) as req:
+            self.assertEqual(academy.plan.complete('Hi',timeout=240)[0],'ok')
+            self.assertEqual(req.call_args.kwargs['timeout'],240)
+        with self.assertRaisesRegex(providers.Problem,'FORMAT'):
+            plan.consume([b'data: {"type":"response.incomplete","response":{}}\n'])
+        with self.assertRaisesRegex(providers.Problem,'NETWORK'):
+            plan.consume([b'data: {}\n'],deadline=1e-9)
+
+    def test_live_takeover(self):
+        academy.route('save',dict(state=self.state,rev=0))
+        academy.put('live_options',dict(enabled=True,key='sealed',budget=100))
+        now=[1000.0]
+        def start(client):
+            d={**self.live_request(),'client':client}
+            academy.route('ask',d)
+            return d['request']
+        def seconds():
+            return sorted(x['seconds'] for x in academy.charges(self.c['id']))
+        with patch('providers.protect',return_value='test'),patch('live.create',return_value='v=0'), \
+             patch('live.time.monotonic',lambda:now[0]),patch.object(academy.live,'active',None):
+            first=start('tab-a')
+            now[0]+=20
+            with self.assertRaisesRegex(providers.Problem,'LIVE_BUSY'): start('tab-b')
+            with self.assertRaisesRegex(providers.Problem,'LIVE_BUSY'):
+                academy.route('live/settings',dict(budget=100,enabled=True))
+            second=start('tab-a')
+            self.assertEqual(seconds(),[15,20])
+            self.assertTrue(academy.route('live/meter',dict(request=first,seconds=25))['stop'])
+            self.assertEqual(academy.live.active['uid'],second)
+            academy.route('live/meter',dict(request=first,seconds=18,finish=True,confirmed=True))
+            self.assertEqual(seconds(),[15,18])
+            now[0]+=26
+            third=start('tab-b')
+            # A silent call keeps what its last heartbeat reserved; a late unconfirmed report cannot lower it.
+            self.assertEqual(seconds(),[15,15,18])
+            academy.route('live/meter',dict(request=second,seconds=40,finish=True))
+            self.assertEqual(seconds(),[15,18,40])
+            academy.route('live/meter',dict(request=third,seconds=16,finish=True,confirmed=True))
+            self.assertIsNone(academy.live.active)
+
+    def test_server_files(self):
+        import http.client
+        from threading import Thread
+        base=academy.ROOT/'app'
+        (base/'web'/'lessons').mkdir(parents=True)
+        (base/'content').mkdir()
+        (base/'web'/'lessons'/'en-a1-01.json').write_text('{"title":"x"}',encoding='utf-8')
+        (base/'web'/'secret.json').write_text('{}')
+        with patch.object(academy,'BASE',base):
+            build=academy.build_id()
+            (base/'content'/'levels.json').write_text('{}')
+            self.assertEqual(academy.build_id(),build)
+        academy.route('save',dict(state=self.state,rev=0))
+        usage=dict(provider='OpenAI',model='gpt-audio-1.5',inp=5,out=9,usd=.01)
+        academy.put('rates',dict(OpenAI=dict(inp=1000,out=1000)))
+        with academy.LocalServer(('127.0.0.1',0),academy.Handler) as server:
+            host=f'127.0.0.1:{server.server_port}'
+            thread=Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            def call(method,path,body=None):
+                con=http.client.HTTPConnection(host,timeout=5)
+                con.request(method,path,body and json.dumps(body),
+                            {'Origin':'http://'+host,'X-Academy':academy.TOKEN})
+                res=con.getresponse()
+                result=(res.status,res.headers,res.read())
+                con.close()
+                return result
+            try:
+                with patch.multiple(academy,HOST=host,ORIGIN='http://'+host):
+                    with patch.object(academy,'BASE',base):
+                        self.assertEqual(call('GET','/lessons/en-a1-01.json')[2],b'{"title":"x"}')
+                        for path in ('/lessons/missing.json','/lessons/../secret.json','/lessons/%2e%2e.json','/secret.json'):
+                            self.assertEqual(call('GET',path)[0],404)
+                    body=dict(cid=self.c['id'],lid=self.l['id'],round=0)
+                    with patch('recordings.get_recording',return_value=(b'RIFFdata','windows',dict(fallback=True,usage=usage))) as make, \
+                         patch('speech.client',return_value=None):
+                        status,headers,raw=call('POST','/api/recording',body)
+                    self.assertEqual((status,raw,headers['X-Recording'],headers['X-Recording-Note']),(200,b'RIFFdata','windows','fallback'))
+                    self.assertEqual(make.call_args.args[2:],(self.l['id'],0,None))
+                    self.assertEqual(academy.charges(self.c['id'])[0]['usd'],.01)
+                    with patch('recordings.get_recording',side_effect=providers.Problem('TTS')),patch('speech.client',return_value=None):
+                        self.assertEqual(json.loads(call('POST','/api/recording',body)[2]),{'error':'TTS'})
+                    with patch('providers.key',return_value=''):
+                        reply=json.loads(call('POST','/api/speech/settings',dict(enabled=True))[2])
+                        self.assertEqual(set(reply),{'available','enabled','model','rate'})
+                        self.assertTrue(reply['enabled'])
+                        self.assertTrue(academy.route('status',{})['speech']['enabled'])
+            finally:
+                server.shutdown()
+                thread.join(2)
+
     def test_strictness(self):
         self.assertEqual(tutor.strictness(self.c),3)
         for level in range(1,6):
@@ -428,7 +708,7 @@ class AcademyTest(unittest.TestCase):
             self.assertLessEqual(data['limit'],120000)
             self.assertEqual(data['sdp'],'v=0')
             try:
-                with self.assertRaisesRegex(providers.Problem,'BUSY'):academy.route('ask',self.live_request())
+                with self.assertRaisesRegex(providers.Problem,'LIVE_BUSY'):academy.route('ask',self.live_request())
                 self.assertTrue(academy.route('live/meter',dict(request='another',finish=True))['stop'])
                 academy.route('live/meter',dict(request=req['request'],seconds=55))
             finally:

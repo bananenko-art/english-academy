@@ -4,17 +4,31 @@ A local Windows language-learning application with courses, voice lessons, a con
 
 ## Getting started
 
-Launch `Запустить English Academy.cmd` and open [English Academy](http://127.0.0.1:18743). English is the default interface language. Use RU to switch to Russian. Choose the base and target languages from the lists. The default course teaches B1 English from Russian.
+Launch `Launch English Academy.cmd` and open [English Academy](http://127.0.0.1:18743). English is the default interface language. Use RU to switch to Russian. Choose the base and target languages from the lists. The default course teaches B1 English from Russian.
 
-Open your profile and select **Add language**. Choose **Language for explanations** and **Language to study**, select your level and save. Each language has its own course and progress. Use **Edit** to change the explanation language for future materials in the current course.
+Open your profile and select **Add language**. Choose **Language for explanations** and **Language to study**, select your level and save. Each language has its own course and progress. Use **Edit** to change the explanation language for future materials in the current course, or the bin to delete a course.
 
-A full lesson targets 60 minutes across six stages. After the warm-up, complete ten grammar and vocabulary exercises. Listening, role-play, reading and writing, and the final check each include two tasks. Each stage offers extra grammar or vocabulary exercises in batches of ten. The short demo uses five exercises.
+The power button in the top bar saves everything and closes the application.
+
+## What a lesson contains
+
+A full lesson has six stages: words and warm-up, grammar, listening, role play, reading and writing, and a final task. It starts with the list of words, marked new or review. Grammar has ten items to choose from, ten to form, and an independent task. Listening, role play, reading and writing, and the final task have two rounds with different texts or situations.
+
+The first round of each stage and the first part of the grammar take about 60 minutes. The second round and the remaining items extend the lesson to about 90 minutes. The starter lessons for complete beginners are shorter and take about 60 minutes with both rounds. Each stage also offers ten extra grammar or vocabulary exercises on request. The short demo uses five exercises.
+
+The app includes 32 English lessons at B1 and four starter lessons each for English and French from zero. English lessons 1 to 4 and the starter lessons have the full format. Lessons 5 to 32 still have the earlier, shorter format. Open one and choose **Update lesson materials** to have your AI write it in the full format. In a course at another level, lessons 1 to 4 offer to write the same topic for that level. **Build a course** asks your AI for more lessons, one section at a time, and checks every reply before it is saved.
 
 Live writing supports written practice, and the questions journal keeps questions for review. The conversation trainer offers short dialogues and a review after three answers.
+
+## Changing the lesson rules
+
+The prompts, level requirements and lengths are plain text files in `app/content`. See `app/content/README.md` for which file to edit. New drafts use the saved rules without a restart. An app update replaces these files and keeps your previous versions in the backup folder it names.
 
 ## Voice and sign-in
 
 Sign in to ChatGPT in the app. Configure paid Live voice separately with an API key and check the spending limit on each PC. Allow microphone access for voice practice. Pause Live to stop the paid connection.
+
+Listening tasks have a player with pause, rewind, speed and transcript. By default they use the free natural voices of Microsoft Edge, which need an internet connection. Windows voices are the fallback. OpenAI voices are optional, paid and off by default. They are recorded once and AI-generated.
 
 ## Portable setup
 
@@ -27,7 +41,7 @@ Install Python 3.12 x64, then run these commands from the project root in PowerS
 ```powershell
 py -3.12 -m venv .runtime
 .\.runtime\Scripts\python.exe -m pip install -r app\requirements.txt
-& '.\Запустить English Academy.cmd'
+& '.\Launch English Academy.cmd'
 ```
 
 ## Verification
@@ -36,6 +50,9 @@ Tests require Node.js. Browser checks also use Playwright and Microsoft Edge. Ex
 
 ```powershell
 .\.runtime\Scripts\python.exe -B app\tests.py
+.\.runtime\Scripts\python.exe -B app\tests-content\test_content.py
+.\.runtime\Scripts\python.exe -B app\tests-content\test_audio.py
+node app/tests-answers.js
 node app/tests-web.js
 node app/tests-call.js
 node app/tests-live.js

@@ -1,0 +1,12 @@
+SECTION: THE SAME TASK AT ANOTHER LEVEL
+The learner has found one round of this lesson too hard or too easy. Rewrite the round in DATA.round for the requirements in DATA.level, which describe the new level.
+
+RULES
+1. Keep the situation, the people, the learning goal and the kind of task. Change text length, sentence length, vocabulary, the number and kind of questions and the amount of support.
+2. Write new wording throughout. Do not shorten the old text by cutting sentences out of it.
+3. Do not repeat the text or the questions in DATA.otherRound.
+4. Follow the section rules below for everything they cover. Where they speak of two rounds, return only one.
+
+Return the round under the key "round", in the same shape as DATA.round.
+
+SECTION RULES

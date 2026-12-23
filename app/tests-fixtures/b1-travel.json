@@ -1,0 +1,822 @@
+{
+  "outline": {
+    "lessons": [
+      {
+        "title": "A change of plans at the station",
+        "goal": "Объяснить, почему поездку пришлось изменить, и согласовать с попутчиком новый маршрут до вечера.",
+        "goalEN": "Explain what went wrong on a journey and agree on a new route before the booking deadline.",
+        "grammar": "Past simple in travel updates. Use the past form in affirmative statements and the base form after did or didn't.",
+        "lexis": "Отмена поезда, пересадка, автобус взамен поезда, доплата и возврат денег.",
+        "lexisEN": "A cancelled train, changes of route, costs, refunds and a booking deadline.",
+        "scenario": "A friend needs your help choosing a new way to reach a family event after a cancellation.",
+        "targets": [
+          {
+            "id": "travel.past",
+            "label": "Report an event and ask a past simple question about it."
+          },
+          {
+            "id": "travel.route",
+            "label": "Compare two routes and confirm a workable choice in time."
+          }
+        ],
+        "reviewOf": []
+      }
+    ]
+  },
+  "lesson": {
+    "plan": {
+      "grammar": "Past simple in travel updates. Use the past form in affirmative statements and the base form after did or didn't.",
+      "lexis": "Отмена поезда, пересадка, автобус взамен поезда, доплата и возврат денег.",
+      "lexisEN": "A cancelled train, changes of route, costs, refunds and a booking deadline.",
+      "rule": "Расскажите о закончившемся событии с помощью Past Simple. В утверждении используйте форму прошедшего времени, например booked или went. В вопросе и отрицании прошедшее время уже выражено словом did или didn't. После него ставьте начальную форму без to. Вставляйте в пропуск только недостающие слова. Подсказка not в скобках означает отрицание.",
+      "ruleEN": "Use the past form for a completed event. A regular verb often ends in -ed. Some verbs change more, as in go → went. After did or didn't, use the base form. Fill only the missing words. A cue with not needs a negative form.",
+      "example": "We booked the early train. Did you book it online? We didn't book it online."
+    },
+    "words": [
+      {
+        "id": "trip-word1",
+        "term": "direct train",
+        "meaning": "прямой поезд",
+        "example": "The direct train stops twice, but we stay on board.",
+        "translation": "Прямой поезд делает две остановки, но нам не нужно выходить.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex1"
+        ]
+      },
+      {
+        "id": "trip-word2",
+        "term": "alternative route",
+        "meaning": "другой маршрут",
+        "example": "The map shows an alternative route through Ashford.",
+        "translation": "На карте показан другой маршрут через Эшфорд.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex2"
+        ]
+      },
+      {
+        "id": "trip-word3",
+        "term": "connection",
+        "meaning": "пересадка, стыковка",
+        "example": "Our first train was late and we missed our connection.",
+        "translation": "Первый поезд опоздал, и мы не успели на пересадку.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex3"
+        ]
+      },
+      {
+        "id": "trip-word4",
+        "term": "platform",
+        "meaning": "платформа",
+        "example": "The lift takes you straight to platform six.",
+        "translation": "Лифт доставит вас прямо на шестую платформу.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex4"
+        ]
+      },
+      {
+        "id": "trip-word5",
+        "term": "replacement bus",
+        "meaning": "автобус взамен поезда",
+        "example": "A replacement bus runs between the two stations while the bridge is closed.",
+        "translation": "Пока мост закрыт, между станциями вместо поезда ходит автобус.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex5"
+        ]
+      },
+      {
+        "id": "trip-word6",
+        "term": "fare difference",
+        "meaning": "разница в стоимости билетов",
+        "example": "The fare difference is only five pounds.",
+        "translation": "Разница в стоимости билетов всего пять фунтов.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex6"
+        ]
+      },
+      {
+        "id": "trip-word7",
+        "term": "refund",
+        "meaning": "возврат денег",
+        "example": "We asked for a refund because we could not travel.",
+        "translation": "Мы попросили вернуть деньги, потому что не смогли поехать.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex7"
+        ]
+      },
+      {
+        "id": "trip-word8",
+        "term": "deadline",
+        "meaning": "крайний срок",
+        "example": "The deadline for changing our tickets is six this evening.",
+        "translation": "Изменить билеты можно не позднее шести вечера.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex8"
+        ]
+      },
+      {
+        "id": "trip-word9",
+        "term": "confirm",
+        "meaning": "подтвердить",
+        "example": "Please confirm your choice before the office closes.",
+        "translation": "Подтвердите свой выбор до закрытия кассы.",
+        "status": "new",
+        "variants": [],
+        "practiceRefs": [
+          "trip-lex9"
+        ]
+      }
+    ],
+    "exercises": [
+      {
+        "id": "trip-choose1",
+        "kind": "choice",
+        "prompt": "Yesterday the station manager ___ the last train to Foxhill.",
+        "answers": [
+          "cancelled"
+        ],
+        "options": [
+          "cancel",
+          "cancelled",
+          "did cancelled"
+        ]
+      },
+      {
+        "id": "trip-choose2",
+        "kind": "choice",
+        "prompt": "Which platform did the 9:15 train ___ from this morning?",
+        "answers": [
+          "leave"
+        ],
+        "options": [
+          "leave",
+          "left",
+          "leaves"
+        ]
+      },
+      {
+        "id": "trip-choose3",
+        "kind": "choice",
+        "prompt": "We didn't ___ our connection last night because our first train was late.",
+        "answers": [
+          "make"
+        ],
+        "options": [
+          "made",
+          "making",
+          "make"
+        ]
+      },
+      {
+        "id": "trip-choose4",
+        "kind": "choice",
+        "prompt": "At the ticket office yesterday, I ___ about an alternative route.",
+        "answers": [
+          "asked"
+        ],
+        "options": [
+          "asked",
+          "ask",
+          "did asked"
+        ]
+      },
+      {
+        "id": "trip-choose5",
+        "kind": "choice",
+        "prompt": "Did the replacement bus ___ outside the main entrance yesterday?",
+        "answers": [
+          "stop"
+        ],
+        "options": [
+          "stopped",
+          "stop",
+          "stops"
+        ]
+      },
+      {
+        "id": "trip-choose6",
+        "kind": "choice",
+        "prompt": "My sister ___ me the new timetable ten minutes ago.",
+        "answers": [
+          "sent"
+        ],
+        "options": [
+          "send",
+          "did sent",
+          "sent"
+        ]
+      },
+      {
+        "id": "trip-choose7",
+        "kind": "choice",
+        "prompt": "Why didn't the guard ___ us about the platform change?",
+        "answers": [
+          "tell"
+        ],
+        "options": [
+          "told",
+          "tells",
+          "tell"
+        ]
+      },
+      {
+        "id": "trip-choose8",
+        "kind": "choice",
+        "prompt": "The passengers ___ a full refund after the office closed yesterday.",
+        "answers": [
+          "got"
+        ],
+        "options": [
+          "get",
+          "got",
+          "did got"
+        ]
+      },
+      {
+        "id": "trip-choose9",
+        "kind": "choice",
+        "prompt": "How much did you ___ for the new tickets last Friday?",
+        "answers": [
+          "pay"
+        ],
+        "options": [
+          "pay",
+          "paid",
+          "paying"
+        ]
+      },
+      {
+        "id": "trip-choose10",
+        "kind": "choice",
+        "prompt": "We ___ the direct train yesterday because the line was closed.",
+        "answers": [
+          "didn't take"
+        ],
+        "options": [
+          "didn't took",
+          "didn't take",
+          "not took"
+        ]
+      },
+      {
+        "id": "trip-form1",
+        "kind": "gap",
+        "prompt": "Yesterday morning we ___ (find) two seats on the direct train.",
+        "answers": [
+          "found"
+        ]
+      },
+      {
+        "id": "trip-form2",
+        "kind": "gap",
+        "prompt": "What time did you ___ (reach) the station last night?",
+        "answers": [
+          "reach"
+        ]
+      },
+      {
+        "id": "trip-form3",
+        "kind": "gap",
+        "prompt": "I ___ (not hear) the announcement yesterday. I was outside.",
+        "answers": [
+          "didn't hear",
+          "did not hear",
+          "didn’t hear"
+        ]
+      },
+      {
+        "id": "trip-form4",
+        "kind": "gap",
+        "prompt": "The replacement bus ___ (take) forty minutes yesterday.",
+        "answers": [
+          "took"
+        ]
+      },
+      {
+        "id": "trip-form5",
+        "kind": "gap",
+        "prompt": "Did the ticket office ___ (offer) you a refund after the cancellation?",
+        "answers": [
+          "offer"
+        ]
+      },
+      {
+        "id": "trip-form6",
+        "kind": "gap",
+        "prompt": "Last Saturday my parents ___ (choose) the cheaper route.",
+        "answers": [
+          "chose"
+        ]
+      },
+      {
+        "id": "trip-form7",
+        "kind": "gap",
+        "prompt": "We ___ (not miss) the last connection on Sunday. We arrived just in time.",
+        "answers": [
+          "didn't miss",
+          "did not miss",
+          "didn’t miss"
+        ]
+      },
+      {
+        "id": "trip-form8",
+        "kind": "gap",
+        "prompt": "Where did your friend ___ (wait) when the station closed yesterday?",
+        "answers": [
+          "wait"
+        ]
+      },
+      {
+        "id": "trip-form9",
+        "kind": "gap",
+        "prompt": "The driver ___ (show) us a quicker way to the station last night.",
+        "answers": [
+          "showed"
+        ]
+      },
+      {
+        "id": "trip-form10",
+        "kind": "gap",
+        "prompt": "The agent ___ (not charge) us the fare difference yesterday. We paid nothing extra.",
+        "answers": [
+          "didn't charge",
+          "did not charge",
+          "didn’t charge"
+        ]
+      }
+    ],
+    "practiceTransfer": {
+      "prompt": "Your friend missed your call yesterday. Leave a three-sentence voice message about a difficult journey. Report one thing that happened, say what you did not do and ask what happened on your friend's journey.",
+      "criteria": [
+        "Report one completed event in the past.",
+        "Give one negative past statement about the trip.",
+        "Ask your friend a question about a completed action."
+      ]
+    },
+    "tasks": [
+      {
+        "ask": "You and a friend have tickets for tomorrow. Your train has just been cancelled. Which two details would you check before choosing another route, and why?",
+        "ru": "Вы едете вместе с другом. Поезд на завтра отменили. Какие две детали вы проверите, прежде чем выбрать другой маршрут, и почему?",
+        "hint": "Think about the time you need to arrive and what you can spend.",
+        "lexical": [
+          {
+            "id": "trip-lex1",
+            "kind": "lex",
+            "prompt": "We can stay in the same seat all the way if we take a ___.",
+            "answers": [
+              "direct train"
+            ],
+            "termId": "trip-word1",
+            "cue": "Как называется поезд, на котором едут без пересадок?"
+          },
+          {
+            "id": "trip-lex2",
+            "kind": "lex",
+            "prompt": "The usual line is closed, so the planner suggests an ___ via Hill Park.",
+            "answers": [
+              "alternative route"
+            ],
+            "termId": "trip-word2",
+            "cue": "Как назвать другой путь до того же места?"
+          },
+          {
+            "id": "trip-lex3",
+            "kind": "lex",
+            "prompt": "We have just four minutes to catch our ___ at Westport.",
+            "answers": [
+              "connection"
+            ],
+            "termId": "trip-word3",
+            "cue": "Как называется следующий рейс, на который нужно успеть при пересадке?"
+          },
+          {
+            "id": "trip-lex4",
+            "kind": "lex",
+            "prompt": "Follow the signs to ___ seven and wait beside the tracks.",
+            "answers": [
+              "platform"
+            ],
+            "termId": "trip-word4",
+            "cue": "Где пассажиры ждут поезд у путей?"
+          },
+          {
+            "id": "trip-lex5",
+            "kind": "lex",
+            "prompt": "The railway sent a ___ to carry passengers along the closed part of the line.",
+            "answers": [
+              "replacement bus"
+            ],
+            "termId": "trip-word5",
+            "cue": "Как называется автобус, который временно ходит вместо поезда?"
+          },
+          {
+            "id": "trip-lex6",
+            "kind": "lex",
+            "prompt": "My old ticket cost £18 and the new one costs £25, so I must pay the £7 ___.",
+            "answers": [
+              "fare difference"
+            ],
+            "termId": "trip-word6",
+            "cue": "Как называется сумма, которую нужно доплатить за более дорогой билет?"
+          },
+          {
+            "id": "trip-lex7",
+            "kind": "lex",
+            "prompt": "I returned my ticket yesterday, and the ___ is already in my bank account.",
+            "answers": [
+              "refund"
+            ],
+            "termId": "trip-word7",
+            "cue": "Как назвать деньги, которые вернули за билет?"
+          },
+          {
+            "id": "trip-lex8",
+            "kind": "lex",
+            "prompt": "The office accepts changes until noon. After that ___ we must keep our original booking.",
+            "answers": [
+              "deadline"
+            ],
+            "termId": "trip-word8",
+            "cue": "Как называется последний срок для принятия решения?"
+          },
+          {
+            "id": "trip-lex9",
+            "kind": "lex",
+            "prompt": "The agent has saved two seats. Please ___ that we still want them.",
+            "answers": [
+              "confirm"
+            ],
+            "termId": "trip-word9",
+            "cue": "Как попросить кого-то окончательно удостоверить, что договорённость в силе?"
+          }
+        ]
+      },
+      {
+        "ask": "Yesterday the station closed early. Tell a friend what you did, say what you didn't do and ask about their journey.",
+        "ru": "Вчера вокзал рано закрылся. Расскажите о своём действии, скажите, чего вы не сделали, и спросите о поездке друга.",
+        "hint": "Look at the verb after did or didn't. Does it still show past time?"
+      },
+      {
+        "ask": "Listen to Mia and Dan at the station. What changed, and what will they do next?",
+        "ru": "Послушайте разговор Мии и Дэна на вокзале. Что изменилось и как они решили действовать?",
+        "hint": "Listen for the original plan, the problem and the final meeting place.",
+        "listening": {
+          "turns": [
+            {
+              "speaker": "Mia",
+              "text": "Dan, did you see the board? Our direct train to East Bay disappeared from the list."
+            },
+            {
+              "speaker": "Dan",
+              "text": "I checked at the ticket office, Mia. They cancelled it because a tree fell across the tracks near the coast."
+            },
+            {
+              "speaker": "Mia",
+              "text": "Did they offer us a refund? I need to be at the hotel by two."
+            },
+            {
+              "speaker": "Dan",
+              "text": "Yes, but there's a replacement bus. It leaves at eleven and reaches East Bay at one. Our tickets are valid on it."
+            },
+            {
+              "speaker": "Mia",
+              "text": "That gives us an hour. Let's take the bus. Is it outside the main entrance?"
+            },
+            {
+              "speaker": "Dan",
+              "text": "No. We'll meet the driver by the clock at the side entrance."
+            }
+          ],
+          "questions": [
+            {
+              "id": "trip-turn1q1",
+              "kind": "gist",
+              "prompt": "What problem are Mia and Dan trying to solve?",
+              "answers": [
+                "Their direct train was cancelled.",
+                "They need another way to get to East Bay."
+              ],
+              "evidence": {
+                "turn": 1,
+                "quote": "They cancelled it because a tree fell across the tracks near the coast."
+              }
+            },
+            {
+              "id": "trip-turn1q2",
+              "kind": "fact",
+              "prompt": "When is the bus due in East Bay?",
+              "answers": [
+                "At one.",
+                "One o'clock.",
+                "1 pm"
+              ],
+              "evidence": {
+                "turn": 3,
+                "quote": "It leaves at eleven and reaches East Bay at one."
+              }
+            },
+            {
+              "id": "trip-turn1q3",
+              "kind": "reason",
+              "prompt": "Why is the bus early enough for Mia?",
+              "answers": [
+                "She has an hour before she needs to be at the hotel.",
+                "It leaves her an hour."
+              ],
+              "evidence": {
+                "turn": 4,
+                "quote": "That gives us an hour."
+              }
+            },
+            {
+              "id": "trip-turn1q4",
+              "kind": "decision",
+              "prompt": "Where will they meet the driver?",
+              "answers": [
+                "By the clock at the side entrance.",
+                "At the side entrance by the clock."
+              ],
+              "evidence": {
+                "turn": 5,
+                "quote": "We'll meet the driver by the clock at the side entrance."
+              }
+            }
+          ]
+        },
+        "followup": {
+          "ask": "Listen to a phone call. Explain the passenger's request and what she must do before the booking closes.",
+          "ru": "Послушайте телефонный разговор. Объясните, о чём просит пассажирка и что ей нужно сделать до окончания бронирования.",
+          "hint": "Separate the price of a ticket from the extra cost.",
+          "listening": {
+            "turns": [
+              {
+                "speaker": "Leo",
+                "text": "Good afternoon. North Street ticket office, Leo speaking. How can I help?"
+              },
+              {
+                "speaker": "Sara",
+                "text": "Hello, I'm Sara Reed. I booked the late train for Friday, but my interview moved to lunchtime. Can I travel earlier?"
+              },
+              {
+                "speaker": "Leo",
+                "text": "Yes. The morning train leaves at eight and arrives at ten. Did you pay twenty pounds for your original ticket?"
+              },
+              {
+                "speaker": "Sara",
+                "text": "Yes, I did. Do I have to buy another one?"
+              },
+              {
+                "speaker": "Leo",
+                "text": "No. Just pay the fare difference of six pounds. I'll email you a payment link now."
+              },
+              {
+                "speaker": "Sara",
+                "text": "How long can you hold the seat?"
+              },
+              {
+                "speaker": "Leo",
+                "text": "Until five this afternoon. If you pay before then, we'll send your new ticket straight away."
+              }
+            ],
+            "questions": [
+              {
+                "id": "trip-turn2q1",
+                "kind": "reason",
+                "prompt": "Why does Sara need an earlier train?",
+                "answers": [
+                  "Her interview moved to lunchtime.",
+                  "The time of her interview changed."
+                ],
+                "evidence": {
+                  "turn": 1,
+                  "quote": "my interview moved to lunchtime."
+                }
+              },
+              {
+                "id": "trip-turn2q2",
+                "kind": "fact",
+                "prompt": "How much extra must Sara pay?",
+                "answers": [
+                  "Six pounds.",
+                  "£6",
+                  "6 pounds"
+                ],
+                "evidence": {
+                  "turn": 4,
+                  "quote": "Just pay the fare difference of six pounds."
+                }
+              },
+              {
+                "id": "trip-turn2q3",
+                "kind": "decision",
+                "prompt": "How can Sara keep the seat before the hold ends?",
+                "answers": [
+                  "Pay before five this afternoon.",
+                  "She must pay by 5 pm."
+                ],
+                "evidence": {
+                  "turn": 6,
+                  "quote": "Until five this afternoon. If you pay before then, we'll send your new ticket straight away."
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "ask": "You are a passenger. I work at the ticket office. Your 9:00 train was cancelled and you need to reach Elmford by noon. Ask about the first alternative route, its cost and its arrival time. Decide whether to take it. I start. “Good morning. Which train did you book?”",
+        "ru": "Вы пассажир, я сотрудник кассы. Ваш поезд на 9:00 отменили. Вам нужно быть в Элмфорде к полудню. Узнайте о ближайшем варианте, цене и времени прибытия. Решите, подходит ли он. Я начинаю и спрашиваю, на какой поезд вы купили билет.",
+        "hint": "Mention what happened. Check the arrival time before you decide.",
+        "followup": {
+          "ask": "You work at the station. I missed my connection. You can offer a train arriving at 4:40 for £8 extra or a replacement bus arriving at 5:20 at no extra cost. Find out what matters to me and agree on a plan. I start. “My train arrived late. How can I get to Hill Park now?”",
+          "ru": "Вы сотрудник вокзала, я опоздал на пересадку. Поезд прибывает в 16:40 с доплатой 8 фунтов, автобус — в 17:20 без доплаты. Выясните, что для меня важнее, и согласуйте вариант. Я спрашиваю, как теперь добраться до Хилл-Парка.",
+          "hint": "Check my priorities."
+        }
+      },
+      {
+        "ask": "Read Jo's letter. Answer the questions, then write the reply Jo needs today.",
+        "ru": "Прочитайте письмо Джо. Ответьте на вопросы, затем напишите ответ, который поможет Джо принять решение сегодня.",
+        "hint": "Compare arrival times with the start of the family event.",
+        "reading": {
+          "title": "A decision before dinner",
+          "paragraphs": [
+            "Hi Alex,\n\nI went to the station this morning to collect our tickets for Saturday. The clerk told me that the railway cancelled our direct train to Seaford. They need to repair a bridge. We promised to help Dad set up the tables before his birthday lunch, so we need to be there by eleven.",
+            "The clerk suggested a train through Weston. I ruled it out because it arrives at eleven thirty, after we need to start setting up. The alternative route through Oakley gets us there at ten fifteen. We have twelve minutes to change trains, and the fare difference is £6 each.",
+            "There's also a replacement bus. It arrives at ten fifty and costs nothing extra. Our aunt can meet us at the station whichever way we travel.",
+            "Could you tell me by six this evening whether you prefer the Oakley train or the bus? The office will hold the seats until then.\n\nLove,\nJo"
+          ],
+          "questions": [
+            {
+              "id": "trip-paragraph1q1",
+              "kind": "gist",
+              "prompt": "What changed about the original journey?",
+              "answers": [
+                "The direct train to Seaford was cancelled.",
+                "The railway cancelled their direct train."
+              ],
+              "evidence": {
+                "paragraph": 0,
+                "quote": "The clerk told me that the railway cancelled our direct train to Seaford."
+              }
+            },
+            {
+              "id": "trip-paragraph1q2",
+              "kind": "fact",
+              "prompt": "How much extra would the train through Oakley cost per person?",
+              "answers": [
+                "£6",
+                "Six pounds.",
+                "£6 each."
+              ],
+              "evidence": {
+                "paragraph": 1,
+                "quote": "the fare difference is £6 each."
+              }
+            },
+            {
+              "id": "trip-paragraph1q3",
+              "kind": "reason",
+              "prompt": "Why did Jo reject the route through Weston?",
+              "answers": [
+                "It arrives too late to help set up.",
+                "It gets in at 11:30, after they need to start setting up."
+              ],
+              "evidence": {
+                "paragraph": 1,
+                "quote": "I ruled it out because it arrives at eleven thirty, after we need to start setting up."
+              }
+            },
+            {
+              "id": "trip-paragraph1q4",
+              "kind": "decision",
+              "prompt": "Which two options must Alex choose between, and by when?",
+              "answers": [
+                "The Oakley train or the bus, by six this evening.",
+                "The train via Oakley or the replacement bus by 6 pm today."
+              ],
+              "evidence": {
+                "paragraph": 3,
+                "quote": "Could you tell me by six this evening whether you prefer the Oakley train or the bus?"
+              }
+            }
+          ],
+          "writing": {
+            "prompt": "Write a 45–65 word reply to Jo as Alex. Choose a route, explain how it fits the family plan and compare it with one other option. Ask Jo to take the next step.",
+            "purpose": "Agree on a journey before the seats are released.",
+            "audience": "Jo, your sibling",
+            "criteria": [
+              "Choose a route that meets the family commitment.",
+              "Use two accurate details to justify the choice.",
+              "Make a clear request to complete the booking."
+            ]
+          }
+        },
+        "followup": {
+          "ask": "Read the message from your cycling club. Work out which arrangements are still possible and send the organiser your proposal.",
+          "ru": "Прочитайте сообщение велоклуба. Уточните, какие варианты ещё доступны, и предложите организатору свой план.",
+          "hint": "Check group size and the last possible arrival time.",
+          "reading": {
+            "title": "A different start for the club ride",
+            "paragraphs": [
+              "Hello riders,\n\nYesterday the ferry company moved Sunday's first boat to the island from nine to eleven. Our guide can wait only until ten, so we need another way to get the six of us and our bikes to the visitor centre.",
+              "I called the local bus company. The driver could take all six passengers but had space for only two bikes. I decided against that option because we need a bike for everyone on the island.",
+              "A smaller boat leaves from the east harbour at eight and arrives at nine. It has room for all six bikes and costs £12 per rider. We can also move the ride to next Sunday and use our original tickets at no extra cost.",
+              "Please tell me by Friday morning whether to book the smaller boat or change the date. I'll confirm the plan with the guide at noon.\n\nSam"
+            ],
+            "questions": [
+              {
+                "id": "trip-paragraph2q1",
+                "kind": "gist",
+                "prompt": "What has put the club's original plan at risk?",
+                "answers": [
+                  "The ferry company moved the first boat from nine to eleven.",
+                  "The first ferry now leaves two hours later."
+                ],
+                "evidence": {
+                  "paragraph": 0,
+                  "quote": "Yesterday the ferry company moved Sunday's first boat to the island from nine to eleven."
+                }
+              },
+              {
+                "id": "trip-paragraph2q2",
+                "kind": "fact",
+                "prompt": "How many bikes can the bus carry?",
+                "answers": [
+                  "Two.",
+                  "2",
+                  "Two bikes."
+                ],
+                "evidence": {
+                  "paragraph": 1,
+                  "quote": "had space for only two bikes."
+                }
+              },
+              {
+                "id": "trip-paragraph2q3",
+                "kind": "reason",
+                "prompt": "Why would the new ferry time make the group miss the guide?",
+                "answers": [
+                  "The first ferry leaves at eleven, but the guide can only wait until ten.",
+                  "The guide cannot wait beyond ten."
+                ],
+                "evidence": {
+                  "paragraph": 0,
+                  "quote": "from nine to eleven. Our guide can wait only until ten"
+                }
+              },
+              {
+                "id": "trip-paragraph2q4",
+                "kind": "decision",
+                "prompt": "What should club members tell Sam by Friday morning?",
+                "answers": [
+                  "Whether to book the smaller boat or change the date.",
+                  "Choose between taking the smaller boat and moving the ride."
+                ],
+                "evidence": {
+                  "paragraph": 3,
+                  "quote": "Please tell me by Friday morning whether to book the smaller boat or change the date."
+                }
+              }
+            ],
+            "writing": {
+              "prompt": "You cannot ride next Sunday. Write 45–65 words to Sam. Explain why the first plan no longer works, recommend a way to keep this Sunday's ride and check one detail that the message leaves open.",
+              "purpose": "Help the organiser keep the group together and make the booking.",
+              "audience": "Sam, the cycling club organiser",
+              "criteria": [
+                "State your availability.",
+                "Support a feasible plan with a time and one other detail.",
+                "Ask about something Sam has not specified."
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ask": "You missed a coach because your first bus broke down. Send a voice message to the friend waiting for you. A later coach arrives at 7:10 for £9 extra. A local bus arrives at 7:45 at no extra cost. Your friend leaves at 7:30. Explain what happened, decide how to travel and agree where to meet.",
+        "ru": "Ваш первый автобус сломался, и вы опоздали на междугородний рейс. Друг ждёт вас до 19:30. Следующий междугородний автобус прибудет в 19:10 с доплатой 9 фунтов, местный — в 19:45 без доплаты. Оставьте другу голосовое сообщение. Объясните ситуацию, выберите вариант и договоритесь о месте встречи.",
+        "hint": "",
+        "followup": {
+          "ask": "Your team booked a morning flight for a workshop, but the airline moved it to the evening. A train arrives at 1:20 and costs £15 extra. A shared car arrives at 2:30 at no extra cost. You must be ready to speak at 2:00. Tell the team what changed, recommend a plan and ask one question before booking.",
+          "ru": "Команда летела на семинар утром, но рейс перенесли на вечер. Поезд прибывает в 13:20 с доплатой 15 фунтов. На общей машине вы доберётесь к 14:30 без доплаты. В 14:00 у вас выступление. Сообщите команде об изменении, предложите план и задайте один вопрос до бронирования.",
+          "hint": ""
+        }
+      }
+    ],
+    "homework": "A friend is visiting you next week. Invent one change to their journey and two possible ways to reach you. Write a 70–90 word message. Explain what happened, compare time and cost, and ask your friend to confirm a choice by a clear deadline."
+  }
+}

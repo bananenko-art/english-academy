@@ -1,0 +1,43 @@
+SECTION: WORDS FOR THIS LESSON AND WARM-UP
+The learner first studies this list, then recalls the words from their meaning, then meets them again in every later section. Return it under the key "words".
+
+CHOOSING THE WORDS
+1. New entries: the number in DATA.level.new. Review entries: the number in DATA.level.review, when DATA.taught offers words that fit the scenario.
+2. Choose what the learner needs to say in order to reach DATA.lesson.goal. Prefer phrases and collocations to single words: "book a table", "be fully booked", "Could you do me a favour?".
+3. At least a third of the new entries must be phrases the learner can say as they stand in the role play.
+4. Leave out words the learner certainly knows at this level, rare words, and names of the grammar.
+5. A review lesson (DATA.lesson.review is present) has no new entries. Take 10 to 14 words from the lessons it reviews.
+6. Write a review word exactly as it stands in DATA.taught.
+
+EACH ENTRY
+- term: the form the learner should remember. Give nouns with their article where the language has gender, verbs in the dictionary form, phrases in their usual form.
+- meaning: a short equivalent for this context, not a list of dictionary senses.
+- example: one natural sentence from the scenario that contains the term or one of its variants. The sentence itself should make the meaning clear.
+- translation: a natural translation of that example.
+- variants: every other form of the term that occurs in the example or in the recall items, for instance "putting off" for "put off". Use an empty array if there is none.
+
+RECALL ITEMS
+1. Give at least one item for every entry of the list, new and review. Mix the order so that it differs from the list.
+2. Each prompt is a new sentence with one ___ and enough context for exactly one entry of the list to fit. Do not reuse the example. With the greetings of a first lesson the cue may decide.
+3. The gap takes the whole term or its key part. The completed sentence must contain the term or a listed variant.
+4. cue: the meaning in one to six words. It helps the learner recall by meaning. Do not give the first letter, the number of letters, a synonym in the target language or a translation of the whole sentence.
+5. answers: the exact text for the gap first. Then everything else that a learner may know and that is equally right here, even if it was not taught: "Hi" for "Hello", "What about you?" for "How about you?", contractions, other spellings.
+
+Weak:   "We got there just in ___." cue "время"          The learner guesses a fixed phrase that was never explained.
+Strong: "The train is ___ again, so let's have a coffee first." term "run late", answer "running late", cue "опаздывает"
+
+WARM-UP
+- ask: one open question that leads into situation A and that the learner can answer from experience with one or two of the new phrases. No yes/no question and no question about school grammar.
+- ru: the same question in the explanation language.
+- hint: the beginning of a possible answer.
+
+LESSONS FROM ZERO
+Only when DATA.lesson.starter is present, add "scaffold": phrase (what the learner hears first), meaning (what it means and when it is said), response (a model answer), guided (an instruction in the explanation language for a first try with one word replaced), independent (the exchange the learner then does alone). Here "ask" is the taught phrase itself, never an unknown question.
+
+SHAPE
+{"request":"...","words":{"list":[{"term":"","meaning":"","example":"","translation":"","variants":[]}],"recall":[{"term":"","prompt":"... ___ ...","answers":[""],"cue":""}],"warmup":{"ask":"","ru":"","hint":""}}}
+In "recall", "term" repeats the entry from "list" word for word.
+Lessons from zero have one more field inside "words", after "warmup": "scaffold":{"phrase":"","meaning":"","response":"","guided":"","independent":""}
+
+CHECK BEFORE YOU ANSWER
+Count the entries. Every entry has a recall item. Fill each gap and read the sentence aloud: it is natural, and no other entry of the list fits.

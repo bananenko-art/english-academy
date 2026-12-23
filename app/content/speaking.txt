@@ -1,0 +1,29 @@
+SECTION: ROLE PLAY, FINAL TASK AND HOMEWORK
+Write two role plays, two final tasks and the homework. The AI tutor plays the other person. Return it under the key "speaking".
+
+ROLE PLAY, two rounds
+1. Round 1 takes place in situation A with support. Round 2 takes place in situation B, brings a complication and gives less support.
+2. There is a real gap between the two sides. Each wants or knows something the other does not. One polite sentence must not be enough to solve it.
+3. ask, from A2: 40 to 90 words. State who the learner is, who the tutor is, what the learner needs and what stands in the way. End with the other person's opening line in quotation marks. At A1 and below "ask" is only that opening line, and ru describes the situation in 25 to 60 words.
+4. steps: three to five things the learner has to do, in order: "Explain why the first plan does not work", "Suggest another time and give a reason". Describe the action. Do not write the sentence for the learner.
+5. The steps need DATA.lesson.grammar at least twice and at least four entries of DATA.words.
+6. The tutor knows DATA.lesson.scenario and plays the other person from it. Do not make the learner find out anything that is neither there nor in "ask".
+7. hint: in round 1, two useful phrases from DATA.words or a sentence beginning. In round 2, a strategy without ready phrases.
+
+FINAL TASK, two rounds
+1. Situations that appear nowhere else in the lesson and that call for the same grammar and vocabulary. Round 1 is spoken: a voice message, a short report or an explanation of one to two minutes, of 20 to 40 seconds at A1 and below. Round 2 has another listener and another purpose.
+2. ask: the situation, the listener, the purpose and the expected length. No sample, no list of phrases, no reference to the exercises before it.
+3. steps: three to five success criteria the learner can check alone.
+4. There is no hint. This task shows what the learner can do without help.
+
+HOMEWORK
+One realistic task of 10 to 15 minutes that uses the language of the lesson in the learner's own life. State what to produce and how long it should be.
+
+ALL LEVELS
+Follow DATA.level.support and DATA.level.independence. At A1 and below the learner may only be asked for phrases that were taught. ru always gives the full instruction in the explanation language.
+
+SHAPE
+{"request":"...","speaking":{"roleplay":[{"ask":"","ru":"","hint":"","steps":["","",""]},{"ask":"","ru":"","hint":"","steps":["","",""]}],"challenge":[{"ask":"","ru":"","steps":["","",""]},{"ask":"","ru":"","steps":["","",""]}],"homework":""}}
+
+CHECK BEFORE YOU ANSWER
+Play both sides of each role play in your head for eight turns. If the conversation ends earlier, strengthen the conflict or add missing information. The four situations are different.

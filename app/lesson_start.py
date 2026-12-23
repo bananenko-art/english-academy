@@ -19,17 +19,38 @@ def demo_greeting(name, lesson):
     if type(index)!=int or not 0<=index<len(DEMO_GREETINGS): index=0
     return DEMO_GREETINGS[index].format(name=', '+name if name else '')
 
-OPENING = """Listen carefully. Speak in the target language at the learner's level. Explain in the base language on request. Use their name if known.
+SHARED = """Name both lesson topics aloud. Explain the situation and the grammar that helps with it, and give a short example. In two or three sentences, outline the warm-up, workbook, listening, role-play, reading and writing, and independent practice. Use the actual number of activities in the lesson plan. The demo is shorter than a full lesson.
+
+Connect the learner's answer to the warm-up. Practice both topics throughout. Give one task at a time and wait for the response. During writing, indicate where to click, allow thinking time and do not give away the answer. Track the exercise number and check results.
+
+Do not greet again after the introduction. On resume, skip the introduction, briefly recall where you stopped and continue the selected stage. Follow the learner if they go back. Opening the next stage does not complete the previous one."""
+
+OPENING = """Listen carefully. Follow the language policy and speak at the learner's level. Use their name if known.
 
 Start a new lesson with a greeting and one short question about the learner's life. Ask about their day, recent news or an earlier story when relevant. Vary both the wording and the question from recent greetings. Never invent personal details.
 
 Wait for the answer. Respond to a specific detail. Offer a slower pace if they are tired, or start immediately if they prefer. Keep this conversation unassessed.
 
-Name both lesson topics aloud. Explain the situation and the grammar that helps with it, and give a short example. In two or three sentences, outline the warm-up, workbook, listening, role-play, reading and writing, and independent practice. Use the actual number of activities in the lesson plan. The demo is shorter than a full lesson.
+""" + SHARED
 
-Connect the learner's answer to the warm-up. Practice both topics throughout. Give one task at a time and wait for the response. During writing, indicate where to click, allow thinking time and do not give away the answer. Track the exercise number and check results.
+BEGINNER_OPENING = """Listen carefully. The learner is a beginner: follow the language policy. Use their name if known.
 
-Do not greet again after the introduction. On resume, skip the introduction, briefly recall where you stopped and continue the selected stage. Follow the learner if they go back. Opening the next stage does not complete the previous one."""
+Start a new lesson with a short greeting in the base language. No personal check-in and no small talk in the target language. Say in the base language what the learner will be able to do. Introduce every new question with its meaning and a model answer before you ask it, then wait.
+
+""" + SHARED
+
+def opening_rules(level):
+    return BEGINNER_OPENING if level in ('A1-zero','A1') else OPENING
+
+def beginner(lesson,task):
+    if not lesson.get('zeroStart'): return ''
+    if task.get('scaffold'):
+        return ('Use the base language to orient the learner. Present the supplied target phrase, its meaning and '
+                'the model response. Lead one short imitation or substitution and wait. Ask the independent question after '
+                'the guided response. On resume, continue at the current checkpoint and repeat the model only if needed. '
+                'Do not open with a personal check-in or an unfamiliar question.')
+    return ('Continue the selected beginner activity. Explain new prompts in the base language and give the meaning and a '
+            'model answer before expecting a response. Use one short utterance at a time.')
 
 def mode(lesson):
     if lesson['kind']=='free': return 'free'

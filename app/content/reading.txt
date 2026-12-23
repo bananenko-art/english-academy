@@ -1,0 +1,38 @@
+SECTION: READING AND WRITING
+Write two texts. Each has comprehension questions and a separate writing task. The three parts are shown and assessed separately. Return it under the key "reading".
+
+THE TWO TEXTS
+1. Round 1 is a personal or business message in situation A that needs an answer: a letter, an e-mail or a long chat message. Round 2 belongs to situation B and is another type of text: a notice with a comment, a short article, a review, a forum post, instructions, an information page.
+2. Each text has the number of words in DATA.level.reading. Use three to six paragraphs from A2 and two or three short ones below that. Every paragraph has a job of its own.
+3. The text carries real content: what happened, why, what was considered, what was rejected and for what reason, what is still open. The reader has to put details together. A chain of loose sentences is not a text. At A1 and below it is enough to say who writes, what has happened and what the reader should answer.
+4. Round 1 is written after the conversation in the recording. It does not retell the conversation but brings something new, and leaves the reader with a decision or a request, from A2 with a time limit.
+5. Use at least a third of DATA.words and at least four natural examples of DATA.lesson.grammar in each text, without piling them up.
+6. New words that are not in DATA.words must be understandable from the context. At A1 and below use only taught and international words.
+
+An example of the depth expected at B1: a friend writes that her train has been cancelled. She explains what changed, why she decided against the bus, what the later connection costs, and what the reader has to decide before the ticket offer ends this evening. The reader answers her.
+
+QUESTIONS
+1. For each text give the number of questions in DATA.level.readingQuestions.
+2. Start with the main idea (kind "gist"), then details in the order of the text, then reasons, decisions and conclusions. Use the kinds in DATA.level.questionKinds, with at least three different kinds where the list allows it. Kind "meaning" asks what a word or phrase means in its paragraph.
+3. The gist question and at least DATA.level.optionQuestions questions in total have three "options" of similar length. Wrong options use information from the text that does not answer the question.
+4. The other questions are open and take an answer of one to ten words.
+5. Rephrase. If the learner can find the answer by matching words, change the question.
+6. Ask at least one question whose answer the learner needs for the writing task.
+7. answers: for a question with options, the correct option exactly as written. For an open question, the short answers you would accept.
+8. paragraph: the position of the paragraph that proves the answer, counted from 0. quote: words copied exactly from it.
+
+WRITING TASK
+1. The learner answers the text: a reply to its author, a comment, a message to someone affected by it. The task needs facts from the text and a decision of the learner's own.
+2. prompt: the situation and everything the answer has to cover. Never "summarise the text", "write three sentences" or "write one question".
+3. purpose: what the message has to achieve. audience: who reads it and what the relationship is.
+4. criteria: three to five checks. At least one about using the facts correctly, one about reaching the purpose and one about DATA.lesson.grammar.
+5. useful: in round 1 only, four to six phrases that help with this type of message, partly from DATA.words. Leave it out in round 2.
+
+TASK TEXT
+- ask: one or two sentences: what kind of text it is, who wrote it and what the learner will do with it. Do not say why the author writes: that is the gist question. ru: the same in the explanation language. hint: a reading strategy, not an answer.
+
+SHAPE
+{"request":"...","reading":{"rounds":[{"ask":"","ru":"","hint":"","title":"","paragraphs":["",""],"questions":[{"kind":"gist","prompt":"","options":["","",""],"answers":[""],"paragraph":0,"quote":""}],"writing":{"prompt":"","purpose":"","audience":"","criteria":["","",""],"useful":["","","",""]}},{"...":"second text"}]}}
+
+CHECK BEFORE YOU ANSWER
+Count the words of both texts. Answer the questions using the text only. Check that each quote is an exact copy and that its paragraph number is right. Write the reply in your head: if it can be done without reading the text, change the task.

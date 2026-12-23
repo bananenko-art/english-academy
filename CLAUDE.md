@@ -1,0 +1,31 @@
+# English Academy
+
+Local Windows language tutor for one user. Python 3.12 `http.server` on 127.0.0.1:18743, vanilla JS, SQLite in `%LOCALAPPDATA%\English Academy`. No build step, no framework.
+
+## Run and test
+
+`python` and `node` may be missing from PATH. Use `.runtime\Scripts\python.exe` or `app\runtime\python.exe`, always with `-B`.
+
+- Python: `app\tests.py`, `app\tests-content\test_content.py`, `app\tests-content\test_audio.py`
+- Node: `app/tests-answers.js`, `app/tests-web.js`, `app/tests-call.js`, `app/tests-live.js` (the last two use Playwright and Edge)
+- Package: `build_portable.py`, then `test_portable.py`
+
+Tests are offline. Do not call a model, use real keys or touch the user's running app on port 18743. For a second copy set `ACADEMY_HOME` and `ACADEMY_PORT`. Python changes need a restart of the app, web files and lesson rules do not.
+
+## Map
+
+- `app/academy.py`: server and routes. `tutor.py`: tutor prompts and reply checks. `live.py`: paid voice. `plan.py`: ChatGPT sign-in. `providers.py`: APIs. `office.py`: Word and Excel export.
+- `app/content/`: lesson prompts and level requirements, see its `README.md`. `content_engine.py` builds requests and checks replies. `content_jobs.py` keeps drafts and publishes them.
+- `recordings.py`, `speech.py`, `recording.ps1`: saved listening tracks.
+- `app/web/`: `main.js` screens and answer checking, `content.js` lesson materials and generation, `live.js` and `voice.js` speech, `seed.js` old sample lessons and migration of saved data, `lessons/*.json` built-in lessons.
+
+## Rules
+
+- Keep the design. Reuse existing classes and components, and keep new interface elements to a minimum.
+- Interface text is bilingual: `t('Русский','English')`. Escape all content with `h()`.
+- To improve lessons, change the rule files, not single lessons. An edited built-in lesson must pass `content_engine.check_lesson`.
+- Saved courses contain old lessons without `contentVersion`. They must keep working.
+- Never replace a finished lesson. Ask before clearing answers. Keep the conversation history.
+- The field `ru` holds the learner's explanation language, whatever it is.
+- Typed answers ignore case, punctuation, accents and apostrophes. A free sentence is never marked wrong by comparison alone.
+- Paid services stay off until the user switches them on.

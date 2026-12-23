@@ -3,7 +3,7 @@ from pathlib import Path
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
 from docx.oxml.ns import qn
-from lesson_start import OPENING
+from lesson_start import OPENING, BEGINNER_OPENING, SHARED
 
 FILE=Path(__file__).resolve().parent.parent/'Getting started.docx'
 
@@ -29,23 +29,41 @@ def build():
     d.core_properties.title='Getting started with English Academy'
     d.core_properties.author='English Academy'
     d.add_heading('Getting started with English Academy',0)
-    d.add_paragraph('English is the default interface language. Select RU to switch to Russian or EN to switch back. The starter course teaches B1 English with explanations in Russian.')
+    d.add_paragraph('Run Launch English Academy.cmd. English is the default interface language. Select RU to switch to Russian or EN to switch back. The default course teaches B1 English with explanations in Russian.')
     d.add_heading('Choose your languages',1)
     d.add_paragraph('Open your profile and select Add language. Under Language for explanations, choose the language you want the tutor to use for help and translations. Under Language to study, choose the language you want to practise. Select your level and save. Each course keeps its own lessons and progress.')
     d.add_paragraph('To change the explanation language for the current course, select Edit. Existing materials and saved answers stay in their original language.')
+    d.add_paragraph('If you are starting from nothing, choose A1. New English and French courses with Russian explanations open with four ready-made starter lessons. For other languages, select Start from zero when you build a course. You always see a phrase, its meaning and a model answer before the tutor asks you to use it.')
     d.add_heading('Start a lesson',1)
-    d.add_paragraph('Open a lesson and answer the tutor’s greeting. A full lesson targets 60 minutes. After the warm-up, work through ten grammar and vocabulary exercises. Listening, role-play, reading and writing, and the final check each have two tasks. Use Task 1 and Task 2 to move between them.')
+    d.add_paragraph('Each lesson begins with Words for this lesson. New and review words are marked. Read them, then recall each word from its meaning. Grammar has ten items to choose from, ten to form, and an independent task. Listening, role play, reading and writing, and the final task have two rounds. Use Task 1 and Task 2 to switch between them.')
+    d.add_paragraph('The first round of each stage and the first part of the grammar take about 60 minutes. The second round and the remaining items extend the lesson to about 90 minutes. The starter lessons for complete beginners are shorter and take about 60 minutes with both rounds. You can pause at any point and continue later.')
+    d.add_paragraph('Lessons 1 to 4 of the built-in English course have new, longer versions. The app replaces a lesson you have not started when you open it. If you have started it, the app asks first. If you decline, Update lesson materials brings the new version later. Finished lessons stay as they are. Lessons 5 to 32 and other older lessons still have the earlier, shorter format. Open one and select Update lesson materials, and your AI tutor writes the full version.')
+    d.add_paragraph('The built-in English lessons are at B1. If your course is at another level, open one of lessons 1 to 4 and select Create this lesson at your level, under Lesson goal. Your AI tutor then writes the same topic for that level.')
     d.add_paragraph('For a short preview, select Demo lesson. The demo has five workbook exercises and leaves course progress unchanged. The Live badge indicates a paid voice session. Allow microphone access to speak. Select Pause to disconnect and stop the lesson timer.')
     d.add_heading('Practice and review',1)
+    d.add_paragraph('Type your answers freely. Capital letters, punctuation, accents and apostrophes do not count as mistakes, and the app shows the correct spelling. Your AI tutor judges whole sentences and accepts other correct wording. Without a connection, compare your sentence with the model answer.')
     d.add_paragraph('Select Generate extra exercises at any stage of a full lesson. Choose grammar or vocabulary for ten more exercises based on the current lesson. Connect an AI tutor in Settings to use generation.')
     d.add_paragraph('During reading and writing, type your reply in the answer box even while Live is connected. Each task keeps its own draft. Select Ask the teacher to discuss the current task, then return to the exercise. Choose a progress folder to keep a Word record of your questions and answers.')
     d.add_paragraph('For a shorter speaking session, open the conversation trainer on the home page. After three answers, open the review, or finish the dialogue early.')
+    d.add_heading('Generate new lessons',1)
+    d.add_paragraph('Build a course adds four lessons. Describe your goals and select Prepare. You can read the exact request before anything is sent. Select Generate to create the lessons section by section. The app checks each section and repeats only the parts that are incomplete. If you leave the second pass on, the AI also looks for mistakes in the finished lessons. You can stop at any time and continue from the draft. When everything is ready, select Add to course.')
+    d.add_paragraph('If you work through a browser chat, copy each request into the chat and paste the whole reply back.')
+    d.add_paragraph('To change how lessons are written, select Open rules folder below the request. The README.md file there says which file controls topics, levels, text length and exercise types. New drafts use your changes.')
+    d.add_paragraph('You can include matching open activities when preparing a draft. They are links to free outside materials with the author and terms of use.')
     d.add_heading('Voice settings',1)
     d.add_paragraph('Choose the speech speed, character and accent in the top bar. Speed changes on the next turn. If Apply appears, select it after choosing your settings. Live reconnects with a minimum charge of 15 seconds and resumes the current task.')
+    d.add_paragraph('The round button in a listening task plays and pauses the track. Select the waveform to move to another place, go back 10 seconds, or change the speed. The transcript stays closed until you open it. After you answer a question, Hear this part plays the place with the answer. The app uses the natural voices of Microsoft Edge, which need an internet connection. A mechanical Windows voice is used only if there is no better one.')
+    d.add_paragraph('For the most expressive voices, saved as a recording, open the Live settings and select Record listening tracks with OpenAI voices. This is a paid service, about $0.08 for each minute of audio, charged once per recording. These voices are generated by AI.')
+    d.add_heading('Finish, close and delete',1)
+    d.add_paragraph('Finish in a lesson saves your work and leaves it, or marks the lesson as completed. The power button in the top bar saves everything and closes the app. To delete a learner, open the profile menu and select the bin next to the course. Files in your Word and Excel folder stay.')
+    d.add_paragraph('A course restored from its Word profile keeps the scripts and makes the recordings again on the new PC. The history of generation requests stays on the old PC.')
     d.add_page_break()
     d.add_heading('How the tutor starts a lesson',0)
     d.add_paragraph('The following instructions guide the tutor at the start of a Live lesson. The tutor adapts the greeting to the learner and the lesson plan.')
     for p in OPENING.split('\n\n'):d.add_paragraph(p)
+    d.add_heading('For beginners',1)
+    d.add_paragraph('At A1 the lesson opens differently.')
+    for p in BEGINNER_OPENING.replace(SHARED,'').strip().split('\n\n'):d.add_paragraph(p)
     d.add_heading('Ordering at a café',1)
     for who,txt in [('Mia','Hi! Good to see you. What has been the best part of your day so far?'), ('Learner','I had coffee with a friend.'), ('Mia','Let us go back to that cafe! We will order using some and any. Do you have any tea? Could I have some tea?')]:
         p=d.add_paragraph()

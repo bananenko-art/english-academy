@@ -37,7 +37,14 @@ with academy.LocalServer(('127.0.0.1',0),academy.Handler) as server:
         with local.open(origin+'/health',timeout=5) as res: academy.check_server(json.load(res))
         with local.open(origin+'/live.js',timeout=5) as res: assert b'nextGreeting' in res.read()
         with local.open(origin+'/trainer.js',timeout=5) as res: assert b'newTrainer' in res.read()
-        print('Clean profile and loopback OK')
+        import content_engine
+        sets=json.loads((academy.BASE/'web/lessons/index.json').read_text(encoding='utf-8'))['sets']
+        for key,count in sets.items():
+            for n in range(1,count+1):
+                with local.open(f'{origin}/lessons/{key}-{n:02}.json',timeout=5) as res: lesson=json.load(res)
+                assert not content_engine.check_lesson(lesson),(key,n)
+        content_engine.load_rules()
+        print('Clean profile, loopback, rules and',sum(sets.values()),'built-in lessons OK')
     finally:
         server.shutdown()
         thread.join()

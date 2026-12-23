@@ -57,8 +57,12 @@ function starterLessons(){
   tasks:[3,6,9,11,13,15].map((n,i)=>({ask:a[n],ru:a[n+1],hint:[a[5],a[18][0][2],'Listen for places, times and changes.',a[18][1][2],'Start with a friendly greeting.','Try it on your own.'][i],audio:i===2?a[8]:''}))}))
 }
 const defaultGoals='Everyday communication, grammar, listening comprehension, confident speaking and expressing ideas'
+// Built-in B1 lessons have Russian explanations and are meant for English at B1 and B2.
+function offersB1(c){
+ return c.language==='English'&&(c.baseLanguage||'Russian')==='Russian'&&['B1','B2'].includes(c.level)
+}
 function course(name='Ученик',language='English',locale='en-US',level='B1',prompt='',baseLanguage='Russian'){
- return {id:id(),learnerId:id(),syllabusVersion:1,schema:1,name,language,locale,level,baseLanguage,prompt:prompt||'Teach me '+language+'. Prioritise natural conversation, listening and confident speech. Explain grammar through examples.',goals:defaultGoals,lessons:language==='English'&&baseLanguage==='Russian'?samples():[],words:[],errors:[],scores:[],activity:{}}
+ return {id:id(),learnerId:id(),syllabusVersion:1,schema:1,name,language,locale,level,baseLanguage,prompt:prompt||'Teach me '+language+'. Prioritise natural conversation, listening and confident speech. Explain grammar through examples.',goals:defaultGoals,lessons:offersB1({language,baseLanguage,level})?samples():[],words:[],errors:[],scores:[],activity:{}}
 }
 function fresh(){
  const c=course()
@@ -532,7 +536,7 @@ function prepareB1(l){
 }
 function samples(){
  return [...starterLessons(),...practiceB1.map(x=>lesson(structuredClone(x)))].map((l,i)=>{
-  l.unit=i+1;prepareB1(l);expandPractice(l,i+1);return l
+  l.unit=i+1;prepareB1(l);expandPractice(l,i+1);moveLexical(l);return l
  })
 }
 function demoLesson(){
@@ -545,19 +549,41 @@ function demoLesson(){
   ['I’m your waiter. We don’t have any tea today. What else would you like?','Я официант. Чай закончился. Закажите что-нибудь другое.','Could I have some juice instead?'],
   ['“We have some cake but no coffee.” Write a reply asking for a slice and checking if there is any tea.','Закажите кусочек торта и спросите, есть ли чай.','Could I have some cake?'],
   ['In a new café, check what is available and place your order. Use some and any.','В новом кафе узнайте, что есть в наличии, и сделайте заказ с some и any.','Try it yourself.']]
- return lesson({...plan,title:'At the café',level:'B1',goal:'Закажите еду и уточните, что есть в наличии.',goalEN:'Order food and check availability.',homework:'',
+ const demo=lesson({...plan,title:'At the café',level:'B1',goal:'Закажите еду и уточните, что есть в наличии.',goalEN:'Order food and check availability.',homework:'',
   tasks:steps.map(([ask,ru,hint,audio=''])=>({ask,ru,hint,audio})),
   words:[{term:'a slice of',meaning:'кусочек',example:'Could I have a slice of cake?'},{term:'instead',meaning:'вместо этого',example:'Could I have some juice instead?'}]},'demo')
+ moveLexical(demo)
+ return demo
 }
 function extendB1(c){
+ if(!offersB1(c))return
  for(const l of c.lessons){
   const index=seed.findIndex(s=>s[0]===l.title)
   if(l.sample&&index>=0)l.unit=index+1
  }
  const present=new Set(c.lessons.filter(l=>l.kind==='course').map(l=>l.title))
- const missing=samples().filter(l=>!present.has(l.title))
+ const units=new Set(c.lessons.filter(l=>l.sample).map(l=>l.unit))
+ const missing=samples().filter(l=>!present.has(l.title)&&!units.has(l.unit))
  c.lessons.push(...missing)
  c.syllabusVersion=1
+}
+// The first version gave every course the English samples and the American locale, whatever the language.
+function repairLanguage(c){
+ const known=languageChoices.find(([name,,ru])=>[name,ru].some(x=>x.toLowerCase()===c.language.toLowerCase()))
+ let changed=false
+ if(known&&c.language!==known[0]){c.language=known[0];changed=true}
+ if(c.language==='English')return changed
+ const locale=known?.[1]||languageLocale(c.language)
+ if(locale&&c.locale==='en-US'){c.locale=locale;changed=true}
+ const used=l=>l.done||l.draft||l.hw||l.writing||l.drills?.length||l.chat.some(m=>m.role==='me')||
+  [l.practice?.items,l.activityWork].some(x=>Object.keys(x||{}).length)||Object.values(l.stageWork||{}).some(x=>x?.draft)
+ const wrong=c.lessons.filter(l=>l.sample&&!used(l))
+ if(!wrong.length)return changed
+ const terms=new Set(wrong.flatMap(l=>l.words.map(w=>w.term)))
+ c.lessons=c.lessons.filter(l=>!wrong.includes(l))
+ c.words=c.words.filter(w=>w.hits||!terms.has(w.term))
+ if(!c.lessons.some(l=>l.id===c.current))delete c.current
+ return true
 }
 function migrateProfiles(s){
  let changed=false
@@ -568,7 +594,9 @@ function migrateProfiles(s){
    changed=true
   }
   ids.set(c.name,c.learnerId)
+  if(repairLanguage(c))changed=true
   for(const l of c.lessons){
+   if(l.contentVersion===2)continue
    if(l.sample&&!l.unit){
     const n=[...seed.map(a=>a[0]),...practiceB1.map(a=>a.title)].indexOf(l.title)
     if(n>=0){l.unit=n+1;changed=true}
@@ -578,6 +606,7 @@ function migrateProfiles(s){
     if(l.sample && l.unit && extraPractice[l.unit-1]){
      if(expandPractice(l,l.unit))changed=true
     }else if(expandSavedLesson(l,c))changed=true
+    if(moveLexical(l,s.ui))changed=true
    }
    if(l.title!==seed[0][0]||!l.sample)continue
    // Update only the original role-play lines, leaving drafts and transcripts intact.
@@ -598,7 +627,7 @@ function migrateProfiles(s){
   if(intact){
    existing.forEach((l,i)=>l.unit=i+1)
    extendB1(c)
-   c.lessons.forEach(l=>{prepareB1(l);expandPractice(l,l.unit)})
+   c.lessons.forEach(l=>{if(l.contentVersion===2)return;prepareB1(l);expandPractice(l,l.unit);moveLexical(l,s.ui)})
   }
   c.syllabusVersion=1
   changed=true
@@ -674,15 +703,15 @@ If I lived closer, I would walk.
 This is the place where I rehearse.
 If I have time, I’ll help.`.split('\n')
 function expandPractice(l,unit){
- if(l.practiceVersion===2)return false
+ if(l.practiceVersion===2||l.contentVersion===2)return false
  const row=extraPractice[unit-1]
  if(!row)return false
- const [choice,gap,lex,order,ru,audio]=row
+ const [choice,gap,,order,ru,audio]=row
  const [q,wrong]=choice.split('~'), right=q.match(/\[(.*?)\]/)[1]
  const fill=(kind,t)=>({kind,prompt:t.replace(/\[.*?\]/,'___'),answers:[t.match(/\[(.*?)\]/)[1]]})
  const additions=[
   {kind:'choice',prompt:q.replace(/\[.*?\]/,'___'),options:unit%2?[right,wrong]:[wrong,right],answers:[right]},
-  fill('gap',gap),fill('lex',lex),
+  fill('gap',gap),
   {kind:'order',prompt:order.replace(/[.!?]$/,'').split(' ').reverse().join(' / '),answers:[order]},
   {kind:'translate',prompt:ru,answers:[extraTranslations[unit-1]]}
  ]
@@ -707,7 +736,7 @@ function expandPractice(l,unit){
 
 
 function expandSavedLesson(l,c){
- if(l.practiceVersion===2)return false
+ if(l.practiceVersion===2||l.contentVersion===2)return false
  if(!Array.isArray(l.tasks)||l.tasks.length<6)return false
  if(l.plan&&l.exercises?.length>=10&&l.tasks.slice(2,6).every(t=>t.followup))return false
  const words=(l.words||[]).filter(w=>w.term&&w.example)
@@ -726,25 +755,11 @@ function expandSavedLesson(l,c){
   const additions=[]
   if(first&&other)additions.push({kind:'choice',prompt:first,options:[term,other],answers:[term]})
   if(second)additions.push({kind:'gap',prompt:second,answers:[words[1].term]})
-  if(first)additions.push({kind:'lex',prompt:`Complete the example using the expression meaning “${words[0].meaning||term}”: ${first}`,answers:[term]})
   const ordered=words[1]?.example||example
   additions.push({kind:'order',prompt:ordered.replace(/[.!?]$/,'').split(' ').reverse().join(' / '),answers:[ordered]})
   additions.push({kind:'translate',prompt:words[0]?.meaning||l.goal||l.title,answers:[term]})
-  const add=item=>{
+  for(const item of additions){
    if(ex.length<10&&!ex.some(e=>e.prompt===item.prompt))ex.push(item)
-  }
-  for(const item of additions)add(item)
-  // Build distinct recall prompts from the learner's own material when the glossary is short.
-  for(const text of [l.plan.example,...words.map(w=>w.example),l.tasks[2].audio,...l.tasks.map(t=>t.ask)]){
-   if(!text||ex.length>=10)continue
-   const tokens=text.trim().split(/\s+/)
-   if(tokens.length>1&&tokens.length<=28)add({kind:'order',prompt:tokens.slice().reverse().join(' / '),answers:[text]})
-   for(const m of text.matchAll(/[\p{L}\p{M}]+/gu)){
-    if(ex.length>=10)break
-    const answer=m[0]
-    const cue=answer.length>2?` (${answer[0]}…)`:''
-    add({kind:'gap',prompt:text.slice(0,m.index)+'___'+text.slice(m.index+answer.length)+cue,answers:[answer]})
-   }
   }
  }
  const term=words[0]?.term||l.title
@@ -760,4 +775,87 @@ function expandSavedLesson(l,c){
  prompts.forEach(([ask,ru,hint,audio],j)=>{if(!l.tasks[j+2].followup)l.tasks[j+2].followup={ask,ru,hint,audio}})
  l.practiceVersion=2
  return true
+}
+
+// Word recall belongs to the warm-up, not to the grammar workbook of older lessons.
+function moveLexical(l,ui='en'){
+ const items=l.exercises||[]
+ if(l.contentVersion||l.done||!l.tasks?.[0]||l.tasks[0].lexical||!items.some(x=>x.kind==='lex')||items.every(x=>x.kind==='lex'))return false
+ const old=l.practice?.items||{},saved={},kept={},lexical=[],workbook=[],at=l.practice?.index||0
+ let index
+ items.forEach((x,n)=>{
+  if(x.kind!=='lex'){
+   if(n>=at)index??=workbook.length
+   if(old[n])kept[workbook.length]=old[n]
+   workbook.push(x);return
+  }
+  const key='x'+(lexical.length+1),answer=x.answers[0].toLowerCase()
+  const word=(l.words||[]).find(w=>(' '+w.term.toLowerCase()+' ').includes(' '+answer+' '))
+  lexical.push({id:key,kind:'lex',prompt:x.prompt,answers:x.answers,termId:word?.id||'',cue:word?.meaning||''})
+  const {text,ok}=old[n]||{}
+  if(text)saved[key]=typeof ok==='boolean'?
+   {text,ok,feedback:ok?(ui==='ru'?'Верно':'Correct'):(ui==='ru'?'Попробуйте ещё раз.':'Try again.')}:{text}
+ })
+ l.tasks[0].lexical=lexical
+ l.exercises=workbook
+ if(l.practice)l.practice={...l.practice,index:index??workbook.length-1,items:kept}
+ if(Object.keys(saved).length)((l.activityWork??={})['0']??={}).lexical=saved
+ return true
+}
+
+// Ready-made lessons are plain files. A missing file leaves everything as it was.
+async function builtinFile(name){
+ try{
+  const response=await fetch('/lessons/'+name+'.json')
+  return response.ok?await response.json():null
+ }catch{return null}
+}
+async function builtinLessons(set,numbers){
+ const count=(await builtinFile('index'))?.sets?.[set]||0
+ const list=await Promise.all(numbers(count).map(n=>n<=count?builtinFile(set+'-'+String(n).padStart(2,'0')):null))
+ return list.length&&list.every(l=>l?.contentVersion===2&&l.tasks?.length===6)?list:null
+}
+const blankLesson=next=>({index:0,done:false,chat:[],question:next.tasks[0].ask,draft:'',hint:false})
+// Raise REWRITTEN together with "en-b1" in lessons/index.json. The AI can write the other lessons anew.
+const REWRITTEN=4
+const builtinReplacement=l=>!!l.sample&&l.unit>0&&l.unit<=REWRITTEN&&C.language==='English'&&(C.baseLanguage||'Russian')==='Russian'
+
+// The built-in lessons are B1. In a course at another level the AI can write them anew.
+const otherLevel=l=>!!l.sample&&/^builtin/.test(l.contentRevision||'')&&C.level!=='B1'
+function legacyLesson(l){
+ return !!l&&!l.done&&['course','extra'].includes(l.kind)&&!!l.plan&&(l.contentVersion?otherLevel(l):!builtinReplacement(l)||!!l.keepOld)
+}
+
+async function refreshLesson(l){
+ if(!l||l.done||l.contentVersion||l.keepOld||l.kind!=='course'||!builtinReplacement(l))return false
+ const next=(await builtinLessons('en-b1',()=>[l.unit]))?.[0]
+ if(!next)return false
+ const touched=l.started||l.index||l.seconds||l.chat.length||l.draft||l.writing||l.hw||
+  [l.practice?.items,l.activityWork,l.stageWork].some(x=>Object.keys(x||{}).length)
+ if(touched&&!confirm(t('Есть новая, более полная версия этого урока: новые тексты и упражнения. Разговор, домашнее задание и дополнительные упражнения сохранятся. Ответы и черновики в старых заданиях будут очищены. Обновить сейчас?',
+  'A fuller version of this lesson is available, with new texts and exercises. Your conversation, homework answer and extra exercises are kept. Answers and drafts in the old tasks are cleared. Update now?'))){
+  l.keepOld=true
+  return false
+ }
+ const kept={}
+ for(const key of ['id','unit','sample','kind','chat','seconds','started','hw','drills'])if(key in l)kept[key]=l[key]
+ for(const key of Object.keys(l))delete l[key]
+ Object.assign(l,next,blankLesson(next),kept)
+ l.chat.forEach(m=>delete m.showOn)
+ clearDraft(l)
+ if(C.exchange?.lesson===l.id)delete C.exchange
+ if(l.started)l.words.forEach(wordsAdd)
+ return true
+}
+
+async function addStarterLessons(c){
+ const set={English:'en-a1',French:'fr-a1'}[c.language]
+ if(!set||c.level!=='A1'||(c.baseLanguage||'Russian')!=='Russian'||c.lessons.some(l=>l.kind==='course'&&l.zeroStart))return 0
+ const list=await builtinLessons(set,count=>Array.from({length:count},(_,n)=>n+1))
+ if(!list||c.lessons.some(l=>l.kind==='course'&&l.zeroStart))return 0
+ const added=list.map(next=>({...next,id:id(),kind:'course',seconds:0,...blankLesson(next)}))
+ const at=c.lessons.findIndex(l=>l.kind==='course'&&!l.done&&!l.started)
+ c.lessons.splice(at<0?c.lessons.length:at,0,...added)
+ c.current=added[0].id
+ return added.length
 }

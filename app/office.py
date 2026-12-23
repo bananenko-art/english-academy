@@ -20,13 +20,21 @@ def safe(x):
 def label(x):
     return re.sub(r'[<>:"/\\|?*]','_',safe(x)).strip(' .')[:42] or 'Курс'
 
+def native_path(path):
+    path=Path(path).absolute()
+    value=str(path)
+    if os.name!='nt' or value.startswith('\\\\?\\'):return path
+    if value.startswith('\\\\'):return Path('\\\\?\\UNC\\'+value[2:])
+    return Path('\\\\?\\'+value)
+
 def output(root,c):
     base=Path(root).resolve()
     folder=base/'English Academy'/('Ученик '+label(c['name']))/(label(c['language'])+' · '+c['id'][:8])
-    if not folder.resolve().is_relative_to(base): raise Problem('FOLDER')
+    if not native_path(folder).resolve().is_relative_to(native_path(base).resolve()): raise Problem('FOLDER')
     return folder
 
 def write(path,doc):
+    path=native_path(path)
     path.parent.mkdir(parents=True,exist_ok=True)
     stream=io.BytesIO()
     doc.save(stream)
@@ -131,9 +139,9 @@ def export(root,c,usage,cache):
     errs=[]
     def save(name,values,builder):
         path=folder/name
-        if not path.resolve().is_relative_to(Path(root).resolve()): raise Problem('FOLDER')
+        if not native_path(path).resolve().is_relative_to(native_path(root).resolve()): raise Problem('FOLDER')
         digest=hashlib.sha256(repr(values).encode()).digest()
-        if cache.get(path)==digest and path.exists(): return
+        if cache.get(path)==digest and native_path(path).exists(): return
         try:
             write(path,builder())
             cache[path]=digest
@@ -193,33 +201,82 @@ def export(root,c,usage,cache):
         if not l.get('started'): continue
         def journal():
             doc=document(l['title'],c)
+            def options(item):
+                return '   ('+' / '.join(item['options'])+')' if item.get('options') else ''
+            def explain(item):
+                if item.get('why'):doc.add_paragraph('Почему: '+safe(item['why']))
             doc.add_paragraph(safe(l['goal']))
+            link=l.get('curriculum',{}).get('link')
+            if link: doc.add_paragraph(safe(link))
             plan=l.get('plan')
             if plan:
                 doc.add_paragraph('Грамматика — '+safe(plan['grammar'])+'\nЛексика — '+safe(plan['lexis']))
             doc.add_paragraph(f"{course_status(l)}. Этап {l['index']+1}. Активное время {l['seconds']//60} мин.")
             doc.add_heading('Материалы',1)
+            if l.get('contentVersion')==2:
+                for word in l['words']:
+                    doc.add_paragraph(safe(word['term']+' — '+word['meaning']+'\n'+word['example']+'\n'+word.get('translation','')))
+                for source in l.get('sources',[]):
+                    doc.add_paragraph(safe('Источник · '+source['title']+'\n'+source['attribution']+'\n'+source['source_url']))
+            def structured(task,key):
+                if task.get('scaffold'):
+                    model=task['scaffold']
+                    doc.add_paragraph(safe('\n'.join(model[k] for k in ('phrase','meaning','response','guided'))))
+                saved=l.get('activityWork',{}).get(key,{})
+                for step in task.get('steps',[]):doc.add_paragraph(safe(step),'List Bullet')
+                for kind in ('reading','listening','lexical'):
+                    block=task.get(kind)
+                    if not block: continue
+                    if kind=='reading':
+                        doc.add_heading(safe(block['title']),3)
+                        for paragraph in block['paragraphs']:doc.add_paragraph(safe(paragraph))
+                    for question in block if kind=='lexical' else block['questions']:
+                        doc.add_paragraph(safe(question['prompt']+options(question)))
+                        answer=saved.get(kind,{}).get(question['id'],{})
+                        if answer.get('text'):
+                            doc.add_paragraph(safe(answer['text']+'\n'+answer.get('feedback','')))
+                            explain(question)
+                    if kind=='reading':
+                        writing=block['writing']
+                        doc.add_paragraph(safe(writing['prompt']+'\n'+writing['audience']+' · '+writing['purpose']))
+                        size=writing.get('words') or l.get('writingWords')
+                        if size:doc.add_paragraph(f'Объём: {size[0]}–{size[1]} слов')
+                        for criterion in writing['criteria']:doc.add_paragraph(safe(criterion),'List Bullet')
+                        if writing.get('useful'):doc.add_paragraph(safe('Полезные фразы: '+' · '.join(writing['useful'])))
+                        active=str(l['index'])+('b' if l.get('rounds',{}).get(str(l['index']))==1 else '')
+                        attempt=(l if key==active else l.get('stageWork',{}).get(key,{})).get('writing',{})
+                        if attempt.get('text'):doc.add_paragraph(safe(attempt['text']+'\n'+attempt.get('feedback','')))
             for idx,t in enumerate(l['tasks'],1):
                 name=['Разминка','Грамматика и лексика','Аудирование','Ролевая игра','Чтение и письмо','Контроль'][idx-1]
                 doc.add_heading(str(idx)+'. '+name if l['kind']!='free' else 'Разговор',2)
                 if idx==2 and plan:
                     doc.add_paragraph(safe(plan['rule'])+'\n'+safe(plan['example']))
                     for j,x in enumerate(l['exercises']):
+                        if l.get('contentVersion')==2 and j in (0,10):
+                            doc.add_heading('Выбор формы' if j==0 else 'Образование формы',3)
                         a=l.get('practice',{}).get('items',{}).get(str(j),{})
-                        desc=x['prompt']+('   ('+' / '.join(x['options'])+')' if x.get('options') else '')
-                        doc.add_paragraph(str(j+1)+'. '+safe(desc))
+                        doc.add_paragraph(str(j+1)+'. '+safe(x['prompt']+options(x)))
                         if a.get('text'):
                             result='Верно' if a.get('ok') else 'Повторить' if 'ok' in a else 'Черновик'
                             doc.add_paragraph(result+' — '+safe(a['text']))
+                        if 'ok' in a:explain(x)
+                    if l.get('practiceTransfer'):
+                        doc.add_heading('Самостоятельная практика',3)
+                        doc.add_paragraph(safe(l['practiceTransfer']['prompt']))
+                        work=l.get('transferWork',{})
+                        if work.get('answer') or work.get('draft'):doc.add_paragraph(safe(work.get('draft') or work['answer']))
+                        if work.get('feedback'):doc.add_paragraph(safe(work['feedback']))
                 doc.add_paragraph(safe(t['ask']))
                 draft=l.get('stageWork',{}).get(str(idx-1),{}).get('draft')
                 if draft:doc.add_paragraph('Черновик\n'+safe(draft))
                 if t['audio']: doc.add_paragraph(safe(t['audio']))
+                structured(t,str(idx-1))
                 if t.get('followup'):
                     second=t['followup']
                     doc.add_heading('Task 2',2)
                     doc.add_paragraph(safe(second['ask']))
                     if second.get('audio'):doc.add_paragraph(safe(second['audio']))
+                    structured(second,str(idx-1)+'b')
                     draft=l.get('stageWork',{}).get(str(idx-1)+'b',{}).get('draft')
                     if draft:doc.add_paragraph('Черновик\n'+safe(draft))
             if l.get('drills'):
@@ -228,13 +285,14 @@ def export(root,c,usage,cache):
                     focus='Грамматика' if book['focus']=='grammar' else 'Лексика'
                     doc.add_heading(f"{n}. {focus} · {book['when']}",2)
                     for j,q in enumerate(book['exercises']):
-                        text=q['prompt']+('   ('+' / '.join(q['options'])+')' if q.get('options') else '')
+                        text=q['prompt']+options(q)
                         p=doc.add_paragraph(str(j+1)+'. '+safe(text))
                         a=book.get('practice',{}).get('items',{}).get(str(j),{})
                         if a.get('text'):
                             p.paragraph_format.keep_with_next=True
                             status='Верно' if a.get('ok') else 'Повторить' if 'ok' in a else 'Черновик'
                             doc.add_paragraph(status+' — '+safe(a['text']))
+                        if 'ok' in a:explain(q)
             doc.add_heading('Диалог и разбор',1)
             for m in l['chat']:
                 p=doc.add_paragraph()
@@ -271,7 +329,7 @@ def export(root,c,usage,cache):
 
 def restore(path):
     try:
-        with zipfile.ZipFile(path) as doc:
+        with zipfile.ZipFile(native_path(path)) as doc:
             item=doc.getinfo('customXml/academy.xml')
             if item.file_size>15_000_000: raise Problem('FORMAT')
             data=doc.read(item)

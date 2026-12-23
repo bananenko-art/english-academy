@@ -9,23 +9,30 @@ async function run(){
   const p=await browser.newPage({viewport:{width:1366,height:840}})
   p.setDefaultTimeout(10000)
   const errors=[],requests=[],meter=[],tours=[],lessonIds=[]
-  let rev=0,state=null,enabled=false,quota=false,seconds=0
+  let rev=0,state=null,enabled=false,quota=false,seconds=0,busyCalls=0
+  const clients=[],tracks=[],speechPosts=[]
+  let speech={available:true,enabled:false,model:'test-tts',rate:.08}
+  const languagePolicies=Object.fromEntries(['A1-zero','A1','A2','B1','B2','C1','C2'].map((level,i)=>[level,'Speak mostly '+(i<3?'{base}':'{target}')+' at level '+level+'.']))
+  // Half a second of silence stands in for a recorded track.
+  const wav=Buffer.alloc(44+8000)
+  wav.write('RIFF',0);wav.writeUInt32LE(8036,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22)
+  wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(8000,40)
   p.on('pageerror',err=>{console.log(err);errors.push(err.message)})
   p.on('popup',()=>errors.push('popup'))
   const account=()=>({model:'gpt-live-1.2',configured:enabled,enabled,budget:100,month:'2026-12',seconds,minimum:15,left:120000-seconds-5})
-  const status=()=>({live:account(),folder:'',backup:{status:'off'},keys:{},plan:{connected:true,models:[]}})
+  const status=()=>({live:account(),speech,folder:'',backup:{status:'off'},keys:{},plan:{connected:true,models:[]}})
   await p.route('**/*',async route=>{
    const u=new URL(route.request().url())
    if(u.origin!==origin){errors.push(u.origin);return route.abort()}
    const name=u.pathname.slice(1)
    if(!name.startsWith('api/')){
-    if(!['','main.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js'].includes(name))return route.abort()
+    if(!['','main.js','content.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js'].includes(name))return route.abort()
     return route.fulfill({path:path.join(__dirname,'web',name||'index.html')})
    }
    const d=route.request().postDataJSON()
    const json=body=>route.fulfill({json:body})
    switch(name.slice(4)){
-    case 'state':return json({...status(),rev,state,voiceOptions,demoGreetings:['Hello{name}! How’s your day going?','Hey{name}! What’s new?','Hi{name}! How are things?'],correctionPolicies:[1,2,3,4,5].map(i=>'Correction strictness '+i+'/5. '+(i===5?'Check each sound. '.repeat(40)+'Listen to the retry.':''))})
+    case 'state':return json({...status(),rev,state,voiceOptions,languagePolicies,demoGreetings:['Hello{name}! How’s your day going?','Hey{name}! What’s new?','Hi{name}! How are things?'],correctionPolicies:[1,2,3,4,5].map(i=>'Correction strictness '+i+'/5. '+(i===5?'Check each sound. '.repeat(40)+'Listen to the retry.':''))})
     case 'status':return json(status())
     case 'usage':return json([])
     case 'welcome':{
@@ -40,12 +47,14 @@ async function run(){
      state=d.state
      return json({rev:++rev,status:'off'})
     case 'live/settings':
-     enabled=d.key==='sk-only-for-testing'&&d.enabled&&d.budget===100
+     enabled=(d.key==='sk-only-for-testing'||!d.key&&enabled)&&d.enabled&&d.budget===100
      return json(account())
     case 'live/meter':
      meter.push(d)
      if(d.finish&&d.confirmed)seconds+=d.seconds
      return json({stop:false})
+    case 'recording':tracks.push(d);return route.fulfill({body:wav,contentType:'audio/wav'})
+    case 'speech/settings':speechPosts.push(d);speech={...speech,enabled:d.enabled};return json(speech)
     case 'ask':
      requests.push(d.action)
      if(d.action==='trainer_topic')return json(await p.evaluate(()=>localTrainer()))
@@ -53,7 +62,8 @@ async function run(){
      if(d.action==='trainer_review')return json({summary:'Вы предложили решение. Повторите форму прошедшего времени.',errors:[{original:'I go yesterday',better:'I went yesterday',why:'Здесь нужно прошедшее время.',critical:false}]})
      if(d.action==='duplex'){
       if(d.lid===state.courses[0].demo?.id)assert.ok(d.demo&&!d.intro&&!d.welcomeTurns.length)
-      tours.push(d.welcomeTurns);lessonIds.push(d.lid)
+      tours.push(d.welcomeTurns);lessonIds.push(d.lid);clients.push(d.client)
+      if(busyCalls){busyCalls--;return route.fulfill({status:400,json:{error:'LIVE_BUSY'}})}
      }
      if(d.action==='demo_reply')return json({text:'Glad you had a nice day. Let’s order coffee using some and any.'})
      if(d.action==='live_review')return json({summary:'Reviewed the conversation',success:true,word:{term:'catch up',meaning:'пообщаться',example:'Let us catch up.'}})
@@ -106,8 +116,8 @@ async function run(){
   await p.waitForSelector('.hero')
   assert.equal(await p.evaluate(()=>S.ui),'en')
   await p.locator('[data-do=lang]').click()
-  await p.waitForFunction(()=>S.ui==='ru')
-  await p.waitForSelector('.hero')
+  // The language is saved before the page is drawn again, so wait for the text itself.
+  await p.waitForFunction(()=>document.querySelector('.programmeRow .openLesson')?.innerText==='Начать урок')
   assert.equal(await p.locator('.programmeRow .openLesson').first().innerText(),'Начать урок')
   await pic('liveHome')
   await click('demo')
@@ -161,21 +171,23 @@ async function run(){
   await p.waitForFunction(()=>L.chat.some(m=>m.text.includes('some and any')))
   await click('stage:1')
   await p.waitForSelector('.quickCheck')
-  await click('choose:1')
-  await p.waitForSelector('.quickCheck .right')
-  for(const [index,word] of [[1,'some'],[2,'slice'],[3,'Do you have any apple juice?'],[4,"We don't have any milk."]]){
+  // Answer every workbook item from its own key; the demo's set of items may change.
+  const workbook=await p.evaluate(()=>L.exercises)
+  for(const [index,item] of workbook.entries()){
    await click('practice:'+index)
-   if(index===3){
-    for(const k of [5,4,3,2,1,0])await click('token:'+k)
-    assert.equal(await p.locator('#practiceInput').inputValue(),word.slice(0,-1))
-   }else await p.fill('#practiceInput',word)
-   await click('check-practice')
+   if(item.kind==='choice')await click('choose:'+item.options.indexOf(item.answers[0]))
+   else{
+    if(item.kind==='order'){
+     for(let k=item.prompt.split(' / ').length-1;k>=0;k--)await click('token:'+k)
+    }else await p.fill('#practiceInput',item.answers[0])
+    await click('check-practice')
+   }
    await p.waitForFunction(n=>practiceCount(L)===n,index+1)
   }
   await pic('demoFive')
   await click('stage:2')
   await click('previous')
-  assert.equal(await p.evaluate(()=>practiceCount(L)),5)
+  assert.equal(await p.evaluate(()=>practiceCount(L)),workbook.length)
   assert.equal(await p.evaluate(()=>!!window.browserRead),false)
   assert.deepEqual(requests,['duplex'])
   assert.ok(await p.evaluate(()=>voice.ready&&L.index===1))
@@ -186,7 +198,7 @@ async function run(){
   assert.equal(meter.filter(m=>m.finish).length,1)
   assert.equal(seconds,62)
   await click('resume')
-  await p.waitForFunction(()=>voice?.ready&&L.index===1&&practiceCount(L)===5)
+  await p.waitForFunction(n=>voice?.ready&&L.index===1&&practiceCount(L)===n,workbook.length)
   assert.equal(await p.locator('.lessonClock .lessonState').innerText(),'Урок начат')
   await p.evaluate(()=>emitTeacher({type:'error',error:{code:'insufficient_quota'}}))
   await p.waitForSelector('[data-do=demo-backup]')
@@ -364,7 +376,15 @@ async function run(){
   await choose('persona','mia')
   await choose('accent','uk')
   assert.equal(lessonIds.length,calls)
-  assert.ok(await p.evaluate(()=>document.querySelector('.liveMenus').getBoundingClientRect().top<=1))
+  // The voice menus never cover the lesson plan, wherever the page is scrolled.
+  assert.ok(await p.evaluate(()=>{
+   const plan=document.querySelector('.lessonPlan')
+   return [...plan.querySelectorAll('button,summary')].filter(x=>x.offsetWidth).every(x=>{
+    x.scrollIntoView({block:'start'})
+    const r=x.getBoundingClientRect()
+    return x.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+   })
+  }))
   await p.evaluate(()=>scrollTo(0,0))
   await pic('switchMobile')
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
@@ -459,6 +479,155 @@ async function run(){
   }
   await p.waitForFunction(()=>L.done&&L.summary)
   assert.ok(await p.evaluate(()=>trainers().length===2&&trainers()[0].title!==L.title))
+  // Listening, timing, languages, a busy service, zero start and recording voices.
+  enabled=true
+  await p.reload()
+  await p.waitForSelector('.hero')
+  const sent=text=>p.evaluate(text=>commands.filter(x=>x.content?.includes(text)).length,text)
+  const waitSent=text=>p.waitForFunction(text=>commands.some(x=>x.content?.includes(text)),text)
+  const quiet=()=>p.evaluate(()=>{teacherPC.getSenders().forEach(x=>{if(x.track)x.track.enabled=false});voice.phase='listen';voice.lastSpeech=performance.now()-5000})
+  const overdue=()=>p.evaluate(()=>{L.liveStageStart=L.seconds-3000;voice.phase='listen';voice.lastSpeech=performance.now()-5000})
+  const hangUp=async()=>{await p.evaluate(()=>{stopVoice();return closingLive});await p.evaluate(()=>queue)}
+  const talk=async()=>{await p.evaluate(()=>{commands.length=0;return startVoice()});await p.waitForFunction(()=>voice?.kind==='duplex'&&voice.ready)}
+  const script='We usually meet at the old library on Friday evenings.'
+  await p.evaluate(async script=>{
+   liveUnavailable=''
+   const copy=JSON.parse(JSON.stringify(C.lessons.find(l=>l.kind==='course'&&!l.started)))
+   const questions=[{id:'a1',kind:'fact',prompt:'Where do they meet?',options:['At the library','At home','At work'],answers:['At the library']},
+    {id:'a2',kind:'fact',prompt:'When do they meet?',options:['On Friday','On Monday','On Sunday'],answers:['On Friday']}]
+   const tasks=copy.tasks.map(x=>({...x,followup:undefined}))
+   tasks[2]={ask:'Listen and choose.',ru:'Прослушайте и выберите.',hint:'',audio:'Anna: '+script,
+    listening:{speakers:[{name:'Anna',voice:'female'}],turns:[{speaker:'Anna',text:script}],questions}}
+   const lesson={...copy,id:'v2-listening',contentVersion:2,curriculum:{scenario:'A: The repair costs ninety pounds.'},level:'A2',index:2,tasks,question:tasks[2].ask,chat:[],draft:'',rounds:{}}
+   C.lessons.push(lesson)
+   await start(lesson)
+  },script)
+  const tracksBefore=tracks.length
+  await talk()
+  await p.waitForFunction(()=>L.heard)
+  await waitSent('The recording has finished')
+  assert.equal(tracks.length,tracksBefore+1)
+  assert.equal(tracks.at(-1).lid,'v2-listening')
+  assert.equal(await sent('old library'),0)
+  assert.ok(await sent('Where do they meet?')>0)
+  assert.ok(await sent('stay silent while it plays')>0)
+  assert.equal(clients.at(-1),await p.evaluate(()=>sessionStorage.getItem('academy-tab')))
+  // Four words of the script may show, five may not.
+  const say=(delta,start)=>p.evaluate(x=>emitTeacher({type:'session.output_transcript.delta',delta:x.delta,start_ms:x.start,end_ms:x.start+500}),{delta,start})
+  await say('Listen for the old library on Friday',9000)
+  await p.waitForFunction(()=>$('#callStage h2').textContent.startsWith('Текст записи скрыт'))
+  await say('Who meets at the old library?',20000)
+  await p.waitForFunction(()=>$('#callStage h2').textContent==='Who meets at the old library?')
+  assert.equal(await sent('Listening script'),0)
+  // The board sends the item on screen, then the script once something is answered.
+  await p.evaluate(()=>{setActivity(L,'listening','a1','At the library').feedback='Correct';commands.length=0;syncBoard(voice,'Check.')})
+  await waitSent('When do they meet? (On Friday / On Monday / On Sunday)')
+  await waitSent('Listening script')
+  await p.evaluate(()=>{L.script=true;draw()})
+  await say(script,30000)
+  await p.waitForFunction(script=>$('#callStage h2').textContent===script,script)
+  await p.evaluate(()=>{L.script=false})
+  // Time is up with a question left: ask once and stay.
+  await quiet();await overdue()
+  await waitSent('planned time')
+  await p.waitForTimeout(1300);await overdue();await p.waitForTimeout(1300)
+  assert.equal(await sent('planned time'),1)
+  assert.equal(await p.evaluate(()=>L.index),2)
+  assert.ok(await sent('Speak mostly Russian at level A2.')>0)
+  await hangUp()
+  // Everything answered: the app moves on by itself, but not past a draft.
+  await p.evaluate(()=>{setActivity(L,'listening','a2','On Friday').feedback='Correct';liveUnavailable=''})
+  await talk()
+  assert.equal(await sent('ninety pounds'),0)
+  await quiet();await overdue()
+  await p.waitForFunction(()=>L.index===3)
+  await waitSent('ninety pounds')
+  await p.evaluate(()=>{L.draft='I would like';commands.length=0;voice.lines={me:{role:'me',text:'x',start:0,end:0}}})
+  await overdue()
+  await waitSent('planned time')
+  assert.equal(await p.evaluate(()=>L.index),3)
+  assert.equal(await sent('Switch to the target language'),0)
+  await p.evaluate(()=>{L.draft=''})
+  // Another window holds the call: one retry after our own call, then a message.
+  await hangUp()
+  let attempts=clients.length
+  busyCalls=1
+  await talk()
+  assert.equal(clients.length,attempts+2)
+  await hangUp()
+  attempts=clients.length;busyCalls=2
+  await p.evaluate(()=>startVoice())
+  await p.waitForFunction(()=>!voice&&$('#notice').className==='show')
+  assert.equal(clients.length,attempts+2)
+  assert.ok(await p.evaluate(()=>L.id==='v2-listening'&&L.index===3&&!paused&&screen==='lesson'))
+  attempts=clients.length;busyCalls=1
+  await p.evaluate(()=>{sessionStorage.setItem('academy-call-end',Date.now()-120000);return startVoice()})
+  await p.waitForFunction(()=>!voice)
+  assert.equal(clients.length,attempts+1)
+  assert.equal(new Set(clients).size,1)
+  // Closing the page reports the call, also while the previous one is still closing.
+  await talk()
+  let finished=meter.filter(x=>x.finish).length
+  await p.evaluate(()=>{stopVoice();window.dispatchEvent(new Event('pagehide'))})
+  await p.evaluate(()=>closingLive)
+  assert.equal(meter.filter(x=>x.finish).length,finished+1)
+  // An old lesson: the app plays its passage too, also after a change of step.
+  await p.evaluate(async()=>{
+   const copy=JSON.parse(JSON.stringify(C.lessons.find(l=>l.kind==='course'&&!l.started&&!l.contentVersion)))
+   C.lessons.push({...copy,id:'legacy-listening',level:'B1',index:1,question:copy.tasks[1].ask,chat:[],draft:''})
+   await start(C.lessons.at(-1))
+  })
+  await talk()
+  const played=tracks.length
+  await p.evaluate(()=>{commands.length=0;advanceLive(voice,true,2,0)})
+  await p.waitForFunction(()=>L.index===2&&L.heard)
+  assert.equal(tracks.length,played+1)
+  assert.ok(await p.evaluate(()=>!commands.some(x=>x.content?.includes(activeTask(L).audio.slice(0,40)))))
+  await p.evaluate(()=>{L.script=true})
+  await waitSent('Listening script')
+  await hangUp()
+  // Zero start, joined in the warm-up: phrase first, the question last.
+  await p.evaluate(async()=>{
+   const copy=JSON.parse(JSON.stringify(C.lessons.find(l=>l.id==='v2-listening')))
+   copy.tasks[0]={ask:'What is your name?',ru:'Как вас зовут?',hint:'',audio:'',scaffold:{phrase:'My name is Anna.',meaning:'Меня зовут Анна.',response:'My name is Ben.',guided:'My name is …',independent:'What is your name?'}}
+   C.lessons.push({...copy,id:'zero-start',level:'A1',zeroStart:true,index:0,question:'What is your name?',chat:[],stageWork:{},script:false,heard:false})
+   await start(C.lessons.at(-1))
+  })
+  await talk()
+  await waitSent('Order: phrase, meaning, model answer, learner repeats, guided try, and only then the question')
+  assert.equal(await sent('how their day'),0)
+  await hangUp()
+  // Turn by turn at A1: explanation first in its own voice, then the sentence.
+  await p.evaluate(()=>{
+   window.spoken=[]
+   window.SpeechSynthesisUtterance=function(text){this.text=text}
+   window.speechSynthesis.speak=u=>spoken.push(u)
+   L.chat.push({role:'me',text:'Ben',stage:0})
+  })
+  await p.evaluate(()=>{
+   const list=[{lang:'ru-RU'},{lang:C.locale}]
+   window.speechSynthesis.getVoices=()=>list
+   Object.defineProperty(window.SpeechSynthesisUtterance.prototype,'voice',{set(){},configurable:true})
+   voice={kind:'turn',cid:C.id,status:''};draw();readTurn(voice)
+  })
+  assert.deepEqual(await p.evaluate(()=>[spoken.at(-1).text,spoken.at(-1).lang]),['Как вас зовут?','ru-RU'])
+  await p.evaluate(()=>spoken.at(-1).onend())
+  assert.equal(await p.evaluate(()=>spoken.at(-1).text),'What is your name?')
+  await p.evaluate(()=>missedTurn(voice))
+  assert.deepEqual(await p.evaluate(()=>[spoken.at(-1).text,spoken.at(-1).lang]),['Извините, повторите, пожалуйста.','ru-RU'])
+  await p.evaluate(()=>stopVoice())
+  // Recording voices: offered once a key exists or is being typed.
+  await p.reload()
+  await p.waitForSelector('.hero')
+  await p.evaluate(()=>{info.live.configured=false;liveSettings()})
+  assert.equal(await p.locator('dialog [name=speech]').isVisible(),false)
+  await p.fill('dialog [name=liveKey]','sk-only-for-testing')
+  assert.equal(await p.locator('dialog [name=speech]').isVisible(),true)
+  await p.evaluate(()=>{close();info.live.configured=true;liveSettings()})
+  await p.locator('dialog [name=speech]').check()
+  await p.click('dialog button[type=submit]')
+  await p.waitForFunction(()=>!dialog.open&&info.speech.enabled)
+  assert.deepEqual(speechPosts,[{enabled:true}])
   assert.deepEqual(errors,[])
   console.log('Local WebRTC OK. Welcome, single-session lesson start, separate progress, speech, delegation, review, pause, resume and fallback.')
  }finally{await browser.close()}

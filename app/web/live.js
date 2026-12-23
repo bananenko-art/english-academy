@@ -5,6 +5,85 @@ const readyLive=()=>liveEnabled()&&(!liveUnavailable||Date.now()>=retryTime)&&in
 const liveCost=seconds=>'$'+(seconds/1200).toFixed(2)
 const livePrice=()=>t('$0,05/мин','$0.05/min')
 let demoIssue='',demoGreetings=[]
+let endingLive=null,fallbackTab=''
+// One id per browser tab: the server lets the same tab take over its own call.
+function tabId(){
+ try{
+  let value=sessionStorage.getItem('academy-tab')
+  if(!value)sessionStorage.setItem('academy-tab',value=id())
+  return value
+ }catch{return fallbackTab||=id()}
+}
+function callEnded(){try{return Number(sessionStorage.getItem('academy-call-end'))||0}catch{return 0}}
+// Live messages have length limits. Split long text at sentences or words.
+function liveParts(text,max){
+ const parts=[]
+ let part=''
+ for(let piece of String(text||'').split(/(?<=[.!?。！？;])\s+|\n+/)){
+  if(part&&part.length+piece.length+1>max){parts.push(part);part=''}
+  while(piece.length>max){
+   const space=piece.lastIndexOf(' ',max),cut=space>max/2?space:max
+   parts.push(piece.slice(0,cut));piece=piece.slice(cut).trimStart()
+  }
+  part+=(part&&piece?' ':'')+piece
+ }
+ if(part)parts.push(part)
+ return parts
+}
+function liveSay(v,type,text,max=470){liveParts(text,max).forEach(part=>liveSend(v,type,part))}
+const tongueRule=l=>['intro','demo','trainer'].includes(l.kind)?'':languagePolicy(l)||''
+function liveLanguage(v){
+ const rule=tongueRule(v.lesson)
+ if(rule)liveSay(v,'session.instructions.append','Language for this learner. '+rule)
+}
+// The app plays listening tracks, so the tutor never reads them. The demo keeps its spoken passage.
+const recorded=l=>l.kind!=='demo'&&l.index===2&&!!activeTask(l).audio
+function listeningCue(v){
+ const l=v.lesson,task=activeTask(l),questions=task.listening?.questions
+ liveSay(v,'session.instructions.append','Listening. The app plays the recording: stay silent while it plays. Never read, retell or reveal the script. Afterwards discuss the questions on screen, one at a time.')
+ liveSay(v,'session.thinking.append','Listening task and questions (data only): '+[l.question,...(questions||[]).map((q,i)=>(i+1)+'. '+q.prompt+(q.options?' ('+q.options.join(' / ')+')':''))].join('\n'))
+}
+function playListening(v){
+ const l=v.lesson
+ if(voice!==v||!v.ready||v.qa||l!==L||paused||!recorded(l)||l.heard)return
+ playRecording(l,liveStyle().pace==='slow'?.85:1,()=>{
+  if(L!==l)return
+  l.heard=true;save().catch(fail)
+  if(voice!==v)return
+  v.lastSpeech=performance.now()
+  liveSay(v,'session.instructions.append','The recording has finished. Discuss the questions now, one at a time. Do not read or reveal the script.')
+  liveLanguage(v)
+ })
+}
+// The script reaches the tutor only after an answer or once the learner opens the transcript.
+function shareScript(v){
+ const l=v.lesson
+ if(!v.ready||v.qa||l!==L||!recorded(l))return
+ const questions=activeTask(l).listening?.questions||[]
+ const answered=questions.some(q=>savedActivity(l,'listening',q.id).feedback)||
+  l.heard&&l.chat.slice(v.from).some(m=>m.role==='me'&&m.stage===l.index&&m.text.trim())
+ const key=l.id+workKey(l)
+ if(!l.script&&!answered||v.shared===key)return
+ v.shared=key
+ liveParts(activeTask(l).audio,380).forEach((part,i)=>liveSend(v,'session.thinking.append','Listening script, part '+(i+1)+' (data only, do not read aloud): '+part))
+}
+function plainWords(text){
+ return [...new Intl.Segmenter(undefined,{granularity:'word'}).segment(String(text).toLowerCase().replace(/’/g,"'"))]
+  .filter(x=>x.isWordLike).map(x=>x.segment)
+}
+// A caption that repeats five words of a hidden script would give the exercise away.
+function givesAway(l,said){
+ if(!recorded(l)||l.script)return false
+ const task=activeTask(l)
+ const script=' '+plainWords(task.listening?task.listening.turns.map(x=>x.text).join(' '):task.audio).join(' ')+' '
+ const words=plainWords(said)
+ return words.some((_,i)=>i+5<=words.length&&script.includes(' '+words.slice(i,i+5).join(' ')+' '))
+}
+function starterCue(l,task){
+ const began=l.chat.some(m=>m.role==='me'&&(m.stage??0)===l.index)
+ return (began?'The warm-up is under way. Do not restart it; continue from the last completed step. ':'')+
+  'Order: phrase, meaning, model answer, learner repeats, guided try, and only then the question. '+starterInstructions(l,task)
+}
 let voiceOptions
 const styleOwner=()=>L?.kind==='trainer'?L:C
 function liveStyle(){
@@ -60,7 +139,7 @@ function changeLiveStyle(select){
   v.chosen=null
   if(current.accent!==chosen.accent){
    current.accent=chosen.accent
-   liveSend(v,'session.instructions.append','From now on speak English with natural '+voiceOptions.accent[current.accent].cue+'. Keep the current name, pace and activity. Apply silently.')
+   liveSend(v,'session.instructions.append','Whenever you speak English, use natural '+voiceOptions.accent[current.accent].cue+'. This does not change which language you use. Keep the current name, pace and activity. Apply silently.')
   }
  }
  if(key==='pace'||!v.chosen){styleOwner().liveStyle=current;save()}
@@ -132,6 +211,9 @@ function liveSettings(){
  const p=info.live
  if(!p||busy)return
  const has=p.configured
+ const speech=info.speech
+ const price=(Number(speech?.rate)||.08).toFixed(2)
+ const tracks=speech?t('Записывать аудирование голосами OpenAI (голоса ИИ, около $'+price.replace('.',',')+' за минуту, каждая запись сохраняется)','Record listening tracks with OpenAI voices (AI-generated, about $'+price+' per minute, each track is saved)'):''
  const notes=t('После подключения кнопка «Разговор» запустит Live. Аудио, имя и материалы урока получит OpenAI. Приложение сохраняет текст диалога.','Once enabled, Talk starts Live. OpenAI receives audio, the name and lesson context. The app saves the transcript.')
  modal('GPT-Live 1.2',`<div class="livePrice"><div class="spread"><b>${livePrice()} · $3/${t('час','hour')}</b><span>${t('Оценка','Estimate')} ≈ ${liveCost(p.seconds)}</span></div>
  <p>${t('Отдельный счёт OpenAI API. Пауза закрывает соединение. Минимум 15 секунд при каждом подключении.','Separate OpenAI API billing. Pause disconnects the call. Each connection has a 15-second minimum.')}</p></div>
@@ -142,6 +224,7 @@ function liveSettings(){
  ${input('budget',t('Месячный лимит на голос для всех учеников, $','Monthly voice budget for all learners, $'),p.budget,'type="number" min="1" max="100" step="1"')}
  <small>${t('Приложение оценивает расход за календарный месяц. При достижении лимита оно переключится на голос браузера, если подключён ChatGPT.','Estimated for this calendar month. At the limit the app switches to browser voice if ChatGPT is connected.')}</small>
  ${has?check('enabled',t('Использовать платный голос Live','Use paid Live voice'),p.enabled)+check('remove',t('Удалить ключ Live с компьютера','Remove the Live key from this PC'),false):''}
+ ${speech?`<div class="speechChoice" ${has?'':'hidden'}>${check('speech',tracks,speech.enabled)}</div>`:''}
  <small>${notes}</small>`,has?saveLabel():t('Подключить Live','Enable Live'),async data=>{
    const btn=dialog.querySelector('[type=submit]')
    btn.disabled=true
@@ -151,11 +234,14 @@ function liveSettings(){
     liveUnavailable=''
     demoIssue=''
     info.live=settings
+    if(speech&&!data.remove&&!!data.speech!==!!speech.enabled)info.speech=await api('speech/settings',{enabled:!!data.speech})
     dialog.querySelector('[name=liveKey]').value=''
     close();draw()
     notice(settings.enabled?t('Live включён. Оплата начнётся при запуске разговора.','Live enabled. Billing starts when you start talking.'):t('Live выключен.','Live disabled.'))
    }finally{btn.disabled=false}
  })
+ const choice=dialog.querySelector('.speechChoice'),keyField=dialog.querySelector('[name=liveKey]')
+ if(choice&&!has)keyField.addEventListener('input',()=>{choice.hidden=!keyField.value.trim()})
  dialog.addEventListener('close',()=>{const key=dialog.querySelector('[name=liveKey]');if(key)key.value=''},{once:true})
 }
 
@@ -228,6 +314,8 @@ async function startAfterWelcome(){
   await start(lesson,planMode(),L.chat)
   return
  }
+ await refreshLesson(lesson)
+ if(voice!==v||L?.kind!=='intro')return
  // Reuse the paid stream. The new stage gets a fresh transcript and timer.
  clearTimeout(v.command);clearTimeout(v.greeting)
  enterLesson(lesson)
@@ -237,12 +325,20 @@ async function startAfterWelcome(){
  }
  const previous=L.chat.filter(m=>m.role==='teacher'||m.role==='me').slice(-3)
  if(previous.length)liveSend(v,'session.thinking.append','Previous practice (context only): '+previous.map(m=>m.role+' '+m.text.slice(-120)).join(' / '))
- liveSend(v,'session.instructions.append','BEGIN_LESSON. The learner clicked the lesson button. Switch to the target language now. Keep their name and interests. No more tour or second greeting. Speak now. If new, ask a personal check-in, wait for an answer, then explain the topics and plan aloud. If returning, resume the selected question.')
+ const model=L.zeroStart&&activeTask(L).scaffold?starterCue(L,activeTask(L)):''
+ const listen=recorded(L)&&!L.heard
+ liveSay(v,'session.instructions.append',model?
+  'BEGIN_LESSON. No second welcome or personal check-in. '+model:
+  'BEGIN_LESSON. The learner clicked the lesson button. Keep their name and interests. No more tour or second greeting. '+
+  (listen?'':'Speak now. If new, ask a personal check-in, wait for an answer, then explain the topics and plan aloud. If returning, resume the selected question.'),950)
+ if(!writingStep(L))liveLanguage(v)
  if(writingStep(L))guideWriting(v)
+ else if(listen)listeningCue(v)
  else v.greeting=setTimeout(()=>{
   if(voice===v&&!v.lines.teacher&&!v.lines.me)liveSend(v,'session.instructions.append','Begin speaking now according to openingMode. Then listen.')
  },4800)
  draw();scrollTo(0,0)
+ if(listen)playListening(v)
  await save()
 }
 function welcomeTick(v){
@@ -271,6 +367,7 @@ function guideWriting(v){
   if(voice===v&&actions&&actions.getBoundingClientRect().bottom>innerHeight)actions.scrollIntoView({block:'end'})
  })
  liveSend(v,'session.instructions.append','Reading and writing. The learner has a text box labelled '+t('«Ваш письменный ответ»','“Your written reply”')+' and a '+t('«Проверить ответ»','“Check writing”')+' button. Ask them to compose their own reply there. Give time to type. Never dictate an answer or treat the grammar example as their work. Wait for a written submission or question.')
+ liveLanguage(v)
 }
 function boardData(l){
  const drill=currentDrill(l),book=drill||l
@@ -278,14 +375,35 @@ function boardData(l){
  const item=(drill||l.index===1)&&book.exercises?.[i]
  const answer=book.practice?.items?.[i]
  const topic=drill?drill.focus==='grammar'?'Грамматика':'Лексика':''
- return {stage:skillLabels[l.index],focus:item?[topic,'Задание '+(i+1)].filter(Boolean).join(' · '):'',
-  prompt:item?item.prompt+(item.options?' ('+item.options.join(' / ')+')':''):l.question,
-  input:item?answer?.text||'':l.draft||'',checked:item?answer?.ok:undefined}
+ const task=activeTask(l),choices=x=>x.options?' ('+x.options.join(' / ')+')':''
+ const data={stage:skillLabels[l.index],focus:item?[topic,'Задание '+(i+1)].filter(Boolean).join(' · '):'',
+  prompt:item?item.prompt+choices(item):task.reading?.writing.prompt||l.question,
+  input:item?answer?.text||'':l.draft||'',checked:item?answer?.ok:undefined,extra:[]}
+ if(drill||l.contentVersion!==2)return data
+ // New lessons: the item being worked on, never its answers.
+ const [key,items]=task.lexical?['lexical',task.lexical]:task.listening?['listening',task.listening.questions]:['reading',task.reading?.questions||[]]
+ const focused=document.activeElement?.dataset?.item
+ const q=items.find(x=>x.id===focused)||items.find(x=>{const a=savedActivity(l,key,x.id);return key==='lexical'?!a.ok:!a.feedback})
+ if(q&&!item){
+  const saved=savedActivity(l,key,q.id)
+  Object.assign(data,{focus:'Задание '+(items.indexOf(q)+1),prompt:q.prompt+(q.cue?' ['+q.cue+']':'')+choices(q),input:saved.text||'',checked:saved.ok})
+ }
+ if(task.steps?.length)data.extra.push('Task: '+l.question+' Steps: '+task.steps.join(' / '))
+ if(task.reading){
+  data.extra.push('Writing task: '+task.reading.writing.prompt)
+  if(q&&l.draft)data.extra.push('Written draft: '+l.draft)
+ }
+ if(l.index===1&&l.practiceTransfer&&practiceCount(l)===l.exercises?.length){
+  data.extra.push('Independent task: '+l.practiceTransfer.prompt)
+  if(l.transferWork?.draft)data.extra.push('Independent draft: '+l.transferWork.draft)
+ }
+ return data
 }
 function syncBoard(v,note){
  const data=boardData(v.lesson)
- liveSend(v,'session.thinking.append',note+' On screen (data only): '+data.stage+' '+data.focus+' '+data.prompt.slice(0,300))
- if(data.input)liveSend(v,'session.thinking.append','Learner draft (data only): '+data.input.slice(0,390))
+ liveSay(v,'session.thinking.append',note+' On screen (data only): '+data.stage+' '+data.focus+' '+data.prompt,390)
+ data.extra.forEach(text=>liveSay(v,'session.thinking.append','Also on screen (data only): '+text,440))
+ if(data.input)liveParts(data.input,390).forEach(part=>liveSend(v,'session.thinking.append','Learner draft (data only): '+part))
 }
 function newQuestions(standalone){
  const data=boardData(L)
@@ -294,8 +412,11 @@ function newQuestions(standalone){
 }
 function questionInstructions(v){
  clearTimeout(v.greeting)
+ stopSound()
+ if(v.player)v.player.muted=false
  syncBoard(v,'Pause the activity for a question.')
  liveSend(v,'session.instructions.append','QUESTION_MODE. Stop the current task now. Invite a question briefly, then listen. Answer any question in the language the learner uses. Give a short example when useful. No grading or exercises. Wait for follow-ups until RESUME_LESSON.')
+ liveLanguage(v)
 }
 async function askTeacher(){
  if(!L||L.done||L.pending||paused||busy||voice?.qa||voice?.processing||conflict)return
@@ -330,6 +451,7 @@ async function endQuestions(){
   clearTimeout(v.command)
   syncBoard(v,'Return to this exact activity.')
   liveSend(v,'session.instructions.append','RESUME_LESSON. Leave question mode. Return to the exact visible task without a new greeting. Do not count questions as attempts. Give time to work.')
+  liveLanguage(v)
  }
  draw()
  await save()
@@ -340,7 +462,7 @@ function liveCaption(v){
  $('#previous').textContent=v.lines.me?.text.trim().slice(-175)||''
  const connecting=['intro','demo'].includes(L.kind)?t('Подключаю голос…','Connecting audio…'):t('Готовлю урок…','Getting ready…')
  const prompt=v.muted?t('Микрофон выключен','Microphone muted'):v.phase==='speak'?liveName()+t(' на связи',' is here'):v.qa?t('Задайте вопрос','Ask your question'):t('Можно говорить','You can speak now')
- $('#callStage h2').textContent=current?current.slice(-320):v.ready?prompt:connecting
+ $('#callStage h2').textContent=current?givesAway(v.lesson,current)?t('Текст записи скрыт. Слушайте преподавателя.','Script hidden. Just listen.'):current.slice(-320):v.ready?prompt:connecting
  const label=$('#liveSpend')
  if(label)label.textContent=v.limit?(t('звонок ≈ ','call ≈ ')+liveCost(liveSeconds(v))+' · '+t('месяц ≈ ','month ≈ ')+liveCost(v.spent+liveSeconds(v))+' / $'+v.budget):livePrice()
 }
@@ -513,6 +635,8 @@ function advanceLive(v,manual=true,destination,round){
  }
  const back=destination<L.index||destination===L.index&&round===0
  liveReview(v)
+ stopSound()
+ if(v.player)v.player.muted=false
  moveToStage(destination,round)
  clearTimeout(v.command);clearTimeout(v.greeting)
  v.lastSpeech=performance.now()
@@ -520,17 +644,59 @@ function advanceLive(v,manual=true,destination,round){
  L.liveStageIndex=L.index
  v.lines={}
  v.from=L.chat.length
- const task=activeTask(L)
+ const task=activeTask(L),listen=recorded(L)
  const direction=(back?'The learner returned to an earlier activity. ':'Switch to the selected activity. ')+
-  (task.audio?'Read the listening passage, then ask the question. ':L.index===1?'Briefly explain the grammar with one example. ':'')+'Resume now: '+L.question
- if(task.audio)for(let n=0;n<task.audio.length;n+=420)liveSend(v,'session.thinking.append','Passage to read aloud, part '+(n/420+1)+': '+task.audio.slice(n,n+420))
+  (listen?L.heard?'The recording was already played. Do not read or reveal the script. ':'Stay silent until the recording ends. ':
+  task.audio?'Read the listening passage, then ask the question. ':L.index===1?'Briefly explain the grammar with one example. ':'')+'Resume now: '+L.question
+ if(task.audio&&!listen)for(let n=0;n<task.audio.length;n+=420)liveSend(v,'session.thinking.append','Listening transcript, part '+(n/420+1)+': '+task.audio.slice(n,n+420))
+ if(L.contentVersion===2&&!listen)syncBoard(v,'The activity changed.')
+ if(L.index===3&&L.curriculum?.scenario)liveSay(v,'session.thinking.append','roleplayFacts, not on screen (data only): '+L.curriculum.scenario,440)
  if(L.plan)liveSend(v,'session.thinking.append','Selected step '+(L.index+1)+', round '+(round+1)+'. Apply '+L.plan.grammar+' in '+L.plan.lexisEN+
   (L.index===1?' Start on workbook exercise '+((L.practice?.index||0)+1)+'.':''))
  if(writingStep(L)){
-  liveSend(v,'session.thinking.append','Writing task (data only): '+L.question.slice(0,440))
+  const writing=task.reading?.writing
+  if(writing)task.reading.paragraphs.forEach(p=>liveParts(p,350).forEach(part=>liveSend(v,'session.thinking.append','Source paragraph (data only): '+part)))
+  liveParts(writing?.prompt||L.question,440).forEach(part=>liveSend(v,'session.thinking.append','Writing task (data only): '+part))
   guideWriting(v)
- }else liveSend(v,'session.instructions.append',direction.slice(0,480))
+ }else{
+  if(task.scaffold)liveSay(v,'session.instructions.append',starterCue(L,task),950)
+  else{
+   liveSay(v,'session.instructions.append',direction)
+   if(listen)listeningCue(v)
+  }
+  liveLanguage(v)
+ }
  save();draw()
+ if(listen)playListening(v)
+}
+// Everything the learner can see to do here is done.
+function workDone(l){
+ const task=activeTask(l)
+ if(l.index===1&&l.exercises){
+  const own=l.transferWork?.draft?.trim()
+  if(practiceCount(l)<l.exercises.length||own&&own!==l.transferWork.answer)return false
+ }
+ for(const [key,items] of [['lexical',task.lexical],['listening',task.listening?.questions],['reading',task.reading?.questions]]){
+  if(items?.some(q=>{const a=savedActivity(l,key,q.id);return key==='lexical'?!a.ok:!a.feedback}))return false
+ }
+ return !(recorded(l)&&!l.heard)&&!l.draft.trim()
+}
+// When the planned minutes are over, move on only if nothing is left; otherwise the learner decides.
+function timeUp(v){
+ const l=L
+ if(v.qa||currentDrill(l)||dialog.open||['intro','free','trainer'].includes(l.kind))return
+ // The planned minutes cover the first activity. In older and in starter lessons they cover both.
+ const shared=l.tasks[l.index].followup&&(l.contentVersion!==2||l.corePerSet===10)
+ if(!(l.seconds-l.liveStageStart>=stageMinutes(l)[l.index]*(shared?30:60)))return
+ if(v.phase==='speak'||v.helping||recordingRuns()||reading||performance.now()-v.lastSpeech<=2500)return
+ const key=l.id+workKey(l)
+ if(v.timeAsked===key)return
+ const task=activeTask(l)
+ const items=l.index===1&&l.exercises||task.lexical||task.listening||task.reading
+ if(!writingStep(l)&&(l.index<5||moreInStage(l))&&workDone(l)&&(items||transcriptFor(v).some(x=>x.role==='me')))return advanceLive(v,false)
+ v.timeAsked=key
+ liveSay(v,'session.instructions.append','The planned time for this activity is over. Let the learner finish any answer, then ask once whether they want to go on here or finish. They decide: to move on they press “'+advanceLabel(l)+'”. Do not change the activity yourself.')
+ liveLanguage(v)
 }
 function liveSeconds(v){
  return Math.max(15,Math.ceil(v.reported||0),v.began?Math.ceil((performance.now()-v.began)/1000):0)
@@ -544,6 +710,9 @@ function tickLive(v){
  liveCaption(v)
  if(liveSeconds(v)>=v.limit)return fallbackLive(v,'LIVE_LIMIT')
  if(!v.ready)return
+ // Listening to the track is not silence.
+ if(recordingRuns()||reading)v.lastSpeech=performance.now()
+ shareScript(v)
  if(performance.now()-v.lastSpeech>120000){
   handle('pause').catch(fail)
   notice(t('Две минуты тишины. Платная связь остановлена.','Two minutes of silence. Paid voice paused.'))
@@ -554,10 +723,8 @@ function tickLive(v){
   finishTrainer().catch(fail);return
  }
  if(voice!==v)return
- const minutes=L.kind==='demo'?1:[6,10,10,18,10,6][L.index]
- if(!v.qa&&!writingStep(L)&&!currentDrill(L)&&!dialog.open&&!['intro','free','trainer'].includes(L.kind)&&(L.index<5||moreInStage(L))&&L.seconds-L.liveStageStart>=minutes*(L.tasks[L.index].followup?30:60)&&
-    !(L.index===1&&L.exercises&&practiceCount(L)<L.exercises.length)&&
-    transcriptFor(v).some(x=>x.role==='me')&&performance.now()-v.lastSpeech>1200)advanceLive(v,false)
+ timeUp(v)
+ if(voice!==v)return
  if(!v.pinging&&performance.now()-v.lastPing>=10000){
   v.lastPing=performance.now();v.pinging=true
   meterLive(v).then(data=>{if(data.stop)fallbackLive(v,'LIVE_LIMIT')})
@@ -568,12 +735,15 @@ function stopDuplex(v){
  if(v.lesson.kind==='trainer'&&L===v.lesson&&!v.switching)paused=true
  closeQuestionClock(v)
  clearInterval(v.animate);clearInterval(v.clock)
+ stopSound()
+ if(v.sent)try{sessionStorage.setItem('academy-call-end',Date.now())}catch{}
  for(const key of ['command','saveTimer','silence','disconnect','timeout','greeting','deadline'])clearTimeout(v[key])
  v.stream?.getTracks().forEach(tr=>tr.stop())
  v.analyserContext?.close().catch(()=>{})
  if(v.player){v.player.pause();v.player.srcObject=null}
  let resolve
  closingLive=new Promise(r=>{resolve=r})
+ endingLive=v
  const finish=async(confirmed=false)=>{
   if(v.final)return
   v.final=true
@@ -584,7 +754,7 @@ function stopDuplex(v){
     await meterLive(v,true,confirmed)
     if(!v.exiting)info.live=(await api('status',{},{signal:AbortSignal.timeout(4000)})).live
    }
-  }catch{}finally{resolve()}
+  }catch{}finally{if(endingLive===v)endingLive=null;resolve()}
  }
  v.finish=finish
  if(v.channel?.readyState==='open'&&v.ready&&!v.closed){
@@ -597,6 +767,16 @@ function stopDuplex(v){
  if(!v.exiting&&!v.backup&&!v.switching)liveReview(v)
  if(L===v.lesson&&!conflict&&!v.exiting)save()
 }
+// A page closed while the last call is still closing must report it at once.
+window.addEventListener('pagehide',()=>{
+ if(!endingLive)return
+ endingLive.exiting=true
+ endingLive.finish?.(false)
+})
+// Typing on the board counts as activity, so nobody is cut off mid-answer.
+document.addEventListener('input',e=>{
+ if(voice?.kind==='duplex'&&e.target.closest?.('.liveBoard'))voice.lastSpeech=performance.now()
+})
 async function fallbackLive(v,reason){
  if(voice!==v)return
  const l=L
@@ -646,8 +826,8 @@ async function fallbackLive(v,reason){
    if(voice===b)readTurn(b,.93,(reply?.text||'')+' ',false)
   }catch{if(voice===b)readTurn(b,.93,'',false)}
  }else{
-  if(last?.role==='teacher'&&last.text.includes('?'))l.question=last.text.trim()
-  draw();readTurn(b,.93,'',!last)
+  if(last?.role==='teacher'&&last.text.includes('?')){l.question=last.text.trim();l.nextRu=''}
+  draw();readTurn(b,.93,'',!last||recorded(l)&&!l.heard)
  }
 }
 function liveMessage(v,event){
@@ -673,14 +853,25 @@ function liveMessage(v,event){
    if(v.lesson.kind==='intro')v.welcomeTime=v.lastSpeech
    livePhase(v,'listen')
    if(writingStep(L)){guideWriting(v);break}
-   if(v.qa||v.switched)break
+   if(v.qa)break
+   const listen=recorded(v.lesson)&&!v.lesson.heard
+   if(listen){listeningCue(v);playListening(v)}
+   if(v.switched){liveLanguage(v);break}
+   if(listen)break
    const demoOpening=freshDemo(v.lesson)?'English café demo. Say only this first line: '+JSON.stringify(demoGreeting(v.lesson))+' Wait for the reply. Respond to one detail, explain ordering at a café with some and any, preview the six steps, then start the warm-up.':''
    v.greeting=setTimeout(()=>{
     if(voice!==v||v.qa||v.lines.me||v.lines.teacher)return
+    const starter=v.lesson.zeroStart&&v.lesson.index===0&&activeTask(v.lesson).scaffold
+    if(starter){
+     liveSay(v,'session.instructions.append','Speak now. No small talk or check-in. '+starterCue(v.lesson,activeTask(v.lesson)),950)
+     return liveLanguage(v)
+    }
     const cue=v.lesson.kind==='trainer'?'Stay in the scene. Ask just the pending question and listen: '+v.lesson.question:
      v.lesson.kind==='intro'?'Open with: '+v.lesson.guide.greeting+' '+v.lesson.guide.question:
-     demoOpening&&freshDemo(v.lesson)?demoOpening:'Follow the supplied openingMode. When resuming, continue the current task without a greeting. For a new lesson, greet by name and ask how their day is going. Then listen.'
-    liveSend(v,'session.instructions.append','Speak now. '+cue)
+     demoOpening&&freshDemo(v.lesson)?demoOpening:'Follow the supplied openingMode. When resuming, continue the current task without a greeting. For a new lesson, greet by name and '+
+     ((v.lesson.level||C.level)==='A1'?'say what this lesson teaches. No personal check-in.':'ask how their day is going.')+' Then listen.'
+    liveSay(v,'session.instructions.append','Speak now. '+cue+(recorded(v.lesson)?' Do not read or reveal the listening script.':''),950)
+    liveLanguage(v)
    },4800)
    break
   case 'session.input_transcript.delta':case 'session.output_transcript.delta':
@@ -763,8 +954,18 @@ async function beginLive(welcomeTurns=[],questionMode=false,previous=null){
    L.guide=guide
   }
   v.sent=true;v.appliedStrictness=strictness()
-  const r=await api('ask',{request:v.uid,rev,cid:C.id,lid:L.id,action:'duplex',sdp:pc.localDescription.sdp,
+  const connect=()=>api('ask',{request:v.uid,client:tabId(),rev,cid:C.id,lid:L.id,action:'duplex',sdp:pc.localDescription.sdp,
     demo:L.kind==='demo',intro:L.kind==='intro',questionMode,switchVoice:!!previous,welcomeTurns:L.kind==='demo'?[]:welcomeTurns.slice(-6).map(m=>({role:m.role,text:m.text.slice(-320)}))})
+  const ended=callEnded()
+  let r
+  try{r=await connect()}catch(err){
+   // Right after our own call the server may still count it as running.
+   if(err.message!=='LIVE_BUSY'||voice!==v||Date.now()-ended>=60000)throw err
+   await new Promise(ok=>setTimeout(ok,3000))
+   await queue
+   if(voice!==v)return
+   r=await connect()
+  }
   if(voice!==v){meterLive(v,true).catch(()=>{});return}
   v.began=v.lastPing=performance.now()
   v.limit=r.limit;v.budget=r.budget;v.spent=r.spent
@@ -779,6 +980,12 @@ async function beginLive(welcomeTurns=[],questionMode=false,previous=null){
    stopVoice();notice(message('MIC'));return
   }
   if(['CONFLICT','SAVE','BUSY','REPEAT'].includes(err.message)){stopVoice();fail(err);return}
+  if(err.message==='LIVE_BUSY'){
+   // Another window is talking. Nothing was started here; keep the lesson as it is.
+   v.sent=false
+   if(L.kind==='demo')demoIssue=err.message
+   stopVoice();draw();notice(message(err.message));return
+  }
   await fallbackLive(v,err.message||'NETWORK')
  }
 }

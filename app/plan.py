@@ -13,7 +13,7 @@ guard=threading.RLock()
 pending={}
 metadata={}
 
-def request(url,form=None,token=None,body=None):
+def request(url,form=None,token=None,body=None,timeout=100):
     headers={'Accept':'application/json'}
     data=None
     if form is not None:
@@ -26,8 +26,9 @@ def request(url,form=None,token=None,body=None):
         headers.update({'Content-Type':'application/json','Accept':'text/event-stream'})
     try:
         req=urllib.request.Request(url,data,headers)
-        with urllib.request.build_opener(NoRedirect).open(req,timeout=100 if body else 18) as res:
-            if body is not None: return consume(res)
+        with urllib.request.build_opener(NoRedirect).open(req,timeout=timeout if body else 18) as res:
+            # The socket limit applies to each read. A stream that never ends is stopped separately.
+            if body is not None: return consume(res,time.monotonic()+2*timeout)
             raw=res.read(1000000)
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as e:
@@ -41,9 +42,10 @@ def request(url,form=None,token=None,body=None):
         raise Problem('CONFIG' if e.code in (400,404) else 'NETWORK')
     except (OSError,ValueError): raise Problem('NETWORK')
 
-def consume(stream):
+def consume(stream,deadline=None):
     chunks=[]
     for line in stream:
+        if deadline and time.monotonic()>deadline: raise Problem('NETWORK')
         if not line.startswith(b'data:'): continue
         data=line[5:].strip()
         if not data or data==b'[DONE]': continue
@@ -52,7 +54,7 @@ def consume(stream):
         response=event.get('response',{})
         if kind=='response.output_text.delta': chunks.append(event['delta'])
         if kind=='response.completed':
-            if response.get('status','completed')!='completed': raise Problem('NETWORK')
+            if response.get('status','completed')!='completed': raise Problem('FORMAT' if response.get('status')=='incomplete' else 'NETWORK')
             text=''.join(chunks) or ''.join(p['text'] for msg in response.get('output',[]) if msg.get('type')=='message'
                 for p in msg.get('content',[]) if p.get('type')=='output_text')
             if not text: raise Problem('FORMAT')
@@ -210,11 +212,11 @@ class Plan:
             self.write({k:s[k] for k in ('sub','client_id') if k in s})
             return {'revoked':revoked}
 
-    def complete(self,prompt):
+    def complete(self,prompt,timeout=100):
         with guard:
             s=self.ready()
             if not s.get('model'): self.catalogue(s)
         body=dict(model=s['model'],input=[dict(role='user',content=prompt)],stream=True,store=False)
-        text,usage=request(RESOURCE+'/responses',token=s['access_token'],body=body)
+        text,usage=request(RESOURCE+'/responses',token=s['access_token'],body=body,timeout=timeout)
         return text,dict(provider='ChatGPT',model=s['model'],inp=usage.get('input_tokens',0),out=usage.get('output_tokens',0))
 

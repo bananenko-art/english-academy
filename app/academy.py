@@ -1,5 +1,5 @@
 """Single Windows user, multiple learner profiles. Loopback only."""
-import os,sys,sqlite3,threading,time,secrets,json,webbrowser,urllib.request,collections,subprocess
+import os,re,sys,sqlite3,threading,time,secrets,json,webbrowser,urllib.request,collections,subprocess
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from datetime import date
@@ -11,12 +11,13 @@ from urllib.parse import parse_qsl
 from providers import Problem
 
 BASE=Path(__file__).resolve().parent
-VERSION='1.4'
+VERSION='1.5'
 def build_id():
     digest=hashlib.sha256()
-    for path in sorted([*BASE.glob('*.py'),BASE/'voices.json',*(BASE/'web').glob('*')]):
+    # content/ is left out: its rules are read afresh for every draft, so editing one is not another version.
+    for path in sorted([*BASE.glob('*.py'),*BASE.glob('*.ps1'),BASE/'voices.json',*(BASE/'web').glob('*')]):
         if path.is_file() and path.name!='tests.py':
-            digest.update(path.name.encode())
+            digest.update(path.relative_to(BASE).as_posix().encode())
             digest.update(path.read_bytes())
     return digest.hexdigest()[:12]
 
@@ -50,6 +51,7 @@ def init():
         db.execute('CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT)')
         db.execute('CREATE TABLE IF NOT EXISTS history(rev INTEGER PRIMARY KEY,state TEXT)')
         db.execute('CREATE TABLE IF NOT EXISTS usage(cid TEXT,record TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS content_jobs(cid TEXT,id TEXT PRIMARY KEY,state TEXT,touched REAL,payload TEXT)')
     if get('folder'): schedule()
 
 def get(k,default=None):
@@ -68,7 +70,8 @@ def charges(cid):
 def bill(cid,record):
     record.update(date=date.today().isoformat())
     rates=get('rates',{}).get(record['provider'],{})
-    if 'seconds' in record:
+    if 'usd' in record: pass  # priced by the caller, e.g. recorded voices
+    elif 'seconds' in record:
         price=rates.get('minute',0)
         if price: record['usd']=record['seconds']/60*price
     elif rates.get('inp') and rates.get('out'):
@@ -136,7 +139,26 @@ def choose(mode):
 def info():
     secret=get('keys',{})
     return dict(plan=plan.status(),live=live.status(),folder=get('folder',''),backup=stat,keys={k:bool(secret.get(k) or os.getenv(ai.ENV[k])) for k in ai.MODELS},
-                models=get('models',ai.MODELS),liveModel=get('liveModel',ai.VOICE),rates=get('rates',{}))
+                models=get('models',ai.MODELS),liveModel=get('liveModel',ai.VOICE),rates=get('rates',{}),speech=speech_status())
+
+def speech_status():
+    import speech
+    return speech.options(get,live.prefs,ai)
+
+def recording(d):
+    import speech
+    from recordings import get_recording
+    course=next((c for c in (current()[1] or {}).get('courses',[]) if c['id']==d['cid']),None)
+    if not course: raise Problem('CONTENT: unknown recording course')
+    try: wav,source,note=get_recording(ROOT,course,d['lid'],d['round'],speech.client(get,live.prefs,ai),windows=d.get('natural') is not True)
+    except Problem as e:
+        # A failed request may still have been paid for.
+        if getattr(e,'usage',None): bill(course['id'],dict(e.usage))
+        raise
+    if note.get('usage'): bill(course['id'],dict(note['usage']))
+    headers={'X-Recording':source}
+    if note.get('fallback'): headers['X-Recording-Note']='fallback'
+    return wav,headers
 
 speech_slots=threading.BoundedSemaphore(1)
 def recognize(pcm):
@@ -155,7 +177,6 @@ def recognize(pcm):
     finally: speech_slots.release()
 
 def validate_course(c):
-    import re
     def uid(x): return isinstance(x,str) and re.fullmatch('[a-f0-9-]{32,36}',x)
     if not uid(c['id']) or c['schema']!=1: raise Problem('FORMAT')
     for k in ('name','language','locale','level','goals','prompt'): tutor.clean(c[k],5000)
@@ -164,6 +185,7 @@ def validate_course(c):
         if not isinstance(c[k],list): raise Problem('FORMAT')
     if not isinstance(c['activity'],dict): raise Problem('FORMAT')
     for l in c['lessons']:
+        if l.get('contentVersion')==2: check_generated(l)
         if not uid(l['id']) or l['kind'] not in ('course','extra','free','trainer') or not 0<=l['index']<len(l['tasks'])<=6: raise Problem('FORMAT')
         if l['kind']=='trainer':
             tutor.trainer_topic(l)
@@ -180,12 +202,60 @@ def validate_course(c):
     import plistlib
     plistlib.dumps(c,fmt=plistlib.FMT_BINARY)
 
+def check_generated(l):
+    """Cheap shape check of a generated lesson. The engine validates the content itself when it is made."""
+    def need(ok):
+        if not ok: raise Problem('FORMAT')
+    def text(value): tutor.clean(value,9000)
+    def texts(value):
+        need(isinstance(value,list) and value)
+        for item in value: text(item)
+    def answered(items):
+        need(isinstance(items,list))
+        for q in items:
+            text(q['prompt'])
+            texts(q['answers'])
+            if 'options' in q: texts(q['options'])
+    try:
+        need(len(l['tasks'])==6 and len(l['exercises'])==20 and isinstance(l['words'],list))
+        for k in ('grammar','lexis'): text(l['plan'][k])
+        for w in l['words']: tutor.fields(w,'term meaning example')
+        answered(l['exercises'])
+        for x in l['exercises']: need(x['kind']=='gap' or x['kind']=='choice' and 'options' in x)
+        for t in l['tasks']:
+            for r in [t]+([t['followup']] if 'followup' in t else []):
+                text(r['ask'])
+                if 'steps' in r: texts(r['steps'])
+                if 'lexical' in r: answered(r['lexical'])
+                if 'listening' in r:
+                    for turn in r['listening']['turns']: tutor.fields(turn,'speaker text')
+                    answered(r['listening']['questions'])
+                if 'reading' in r:
+                    texts(r['reading']['paragraphs'])
+                    answered(r['reading']['questions'])
+                    text(r['reading']['writing']['prompt'])
+                    texts(r['reading']['writing']['criteria'])
+        if 'practiceTransfer' in l: text(l['practiceTransfer']['prompt'])
+        for k,n in (('stageMinutes',6),('writingWords',2)):
+            if k in l: need(len(l[k])==n and all(type(x) is int and x>=0 for x in l[k]))
+        if 'corePerSet' in l: need(type(l['corePerSet']) is int)
+    except (KeyError,TypeError,AttributeError): raise Problem('FORMAT')
+
 def route(path,d):
+    if path.startswith('content/'):
+        import content_jobs
+        return content_jobs.route(sys.modules[__name__],path[8:],d)
+    if path=='recording': return recording(d)
+    if path=='speech/settings':
+        import speech
+        speech.enable(put,d.get('enabled') is True)
+        return speech_status()
     if path=='state':
         rev,state=current()
         return {'rev':rev,'state':state,'version':VERSION,'build':BUILD,
                 'demoGreetings':lesson_start.DEMO_GREETINGS,'voiceOptions':welcome.VOICES,
-                'correctionPolicies':[tutor.correction_policy({'strictness':n},True) for n in range(1,6)],**info()}
+                'correctionPolicies':[tutor.correction_policy({'strictness':n},True) for n in range(1,6)],
+                'languagePolicies':tutor.language_policies(),**info()}
     if path=='status': return info()
     if path=='welcome':
         _,state=current()
@@ -281,13 +351,18 @@ def route(path,d):
                 if not isinstance(m,dict) or m.get('role') not in ('me','teacher'): raise Problem('FORMAT')
                 text=tutor.clean(m.get('text'),320,True)
                 if text: carry.append(dict(role=m['role'],text=text))
-            return live.start(c,{**l,'welcomeTurns':carry,'switchVoice':d.get('switchVoice') is True},d)
+            try: return live.start(c,{**l,'welcomeTurns':carry,'switchVoice':d.get('switchVoice') is True},d)
+            except Problem as e:
+                # Nothing was created or billed, so the browser may retry the same request.
+                if str(e)=='LIVE_BUSY':
+                    with lock: attempts.discard(d['request'])
+                raise
     prompt=tutor.prompt(action,c,l,d)
     if state.get('mode')=='plan':
         if action=='live': raise Problem('CONFIG')
         content,record=plan.complete(prompt)
         bill(c['id'],record)
-        return tutor.validate(action,content,d,l)
+        return tutor.validate(action,content,d,l,c)
     if state.get('mode')!='api': raise Problem('CONFIG')
     if action=='live':
         return {'sdp':ai.rtc(ai.key(get('keys',{}),'OpenAI'),get('liveModel',ai.VOICE),prompt,d['sdp']),'instructions':prompt}
@@ -295,18 +370,19 @@ def route(path,d):
     model=get('models',ai.MODELS)[p]
     content,record=ai.completion(p,model,ai.key(get('keys',{}),p),prompt)
     bill(c['id'],record)
-    return tutor.validate(action,content,d,l)
+    return tutor.validate(action,content,d,l,c)
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
-    def send(self,code,data,mime='application/json'):
+    def send(self,code,data,mime='application/json',headers={}):
         raw=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header('Content-Type',mime+'; charset=utf-8')
         self.send_header('Cache-Control','no-store')
+        for name,value in headers.items(): self.send_header(name,value)
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.send_header('Content-Length',str(len(raw)))
         self.end_headers()
         try: self.wfile.write(raw)
@@ -332,11 +408,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Location','/#plan-'+status)
             self.end_headers()
             return
+        lesson=re.fullmatch(r'/lessons/([a-z0-9-]+)\.json',self.path)
+        if lesson:
+            file=BASE/'web'/'lessons'/(lesson[1]+'.json')
+            if not file.is_file(): return self.send(404,{})
+            return self.send(200,file.read_bytes())
         name=self.path[1:] or 'index.html'
         types={'index.html':'text/html','style.css':'text/css','main.js':'text/javascript','seed.js':'text/javascript','voice.js':'text/javascript','icons.js':'text/javascript','fox.svg':'image/svg+xml'}
         types['mic.js']='text/javascript'
         types['live.js']='text/javascript'
         types['trainer.js']='text/javascript'
+        types['content.js']='text/javascript'
         if name not in types:return self.send(404,{})
         self.send(200,(BASE/'web'/name).read_bytes().replace(b'__TOKEN__',TOKEN.encode()),types[name])
     def do_POST(self):
@@ -349,6 +431,13 @@ class Handler(BaseHTTPRequestHandler):
                 if size>1_600_000: raise Problem('SIZE')
                 return self.send(200,recognize(self.rfile.read(size)))
             d=json.loads(self.rfile.read(size))
+            if self.path=='/api/recording':
+                wav,headers=route('recording',d)
+                return self.send(200,wav,'audio/wav',headers)
+            if self.path=='/api/quit':
+                self.send(200,{})
+                threading.Thread(target=self.server.shutdown,daemon=True).start()
+                return
             self.send(200,route(self.path[5:],d))
         except Problem as e: self.send(400,{'error':str(e)})
         except Exception as e:
@@ -374,7 +463,12 @@ def main():
         threading.Thread(target=worker,daemon=True).start()
         if '--open' in sys.argv: webbrowser.open(ORIGIN)
         # Windows can suspend background tabs for hours. Keep the local URL valid.
-        server.serve_forever(poll_interval=2)
+        server.serve_forever(poll_interval=.5)
+        # Closed from the interface: finish a pending Word and Excel copy first.
+        if stat.get('status')=='pending':
+            try:
+                with export_lock: export_courses(get('folder'))
+            except Exception: pass
 if __name__=='__main__':
     try: main()
     except DifferentVersion:

@@ -1,0 +1,32 @@
+SECTION: LISTENING
+Write two recordings with questions. The app turns the script into audio with one voice per speaker. The learner hears it before seeing any text. Return it under the key "listening".
+
+THE TWO RECORDINGS
+1. Round 1 is a conversation between two or three people in situation A. Round 2 is in situation B and has another form: a phone message, an announcement, an interview, a radio item or a short talk. From A2 it may also be a conversation with a different purpose.
+2. Each recording has the number of words in DATA.level.listening, counted without the speakers' names.
+3. Something develops: a problem, a misunderstanding, a change of plan or a decision. From A2 at least one detail is corrected or rejected on the way ("Six? No, sorry, half past"). From A2 the conversation in round 1 leaves one question open, because the first text of the reading section continues this situation.
+4. Write speech, not prose: short turns, contractions, reactions, questions back. Avoid lists of facts and more than two numbers in one turn.
+5. The listener must know who is speaking. Speakers use each other's names early. Give two speakers clearly different roles.
+6. Use at least a third of DATA.words and at least three natural examples of DATA.lesson.grammar in each recording.
+7. At level A1 and below, use only taught words, names, international words and numbers the learner knows. Repeat the key phrases.
+
+QUESTIONS
+1. For each recording give the number of questions in DATA.level.listeningQuestions.
+2. The first question checks the general idea (kind "gist"). The others follow the order of the recording. Use the kinds in DATA.level.questionKinds, with at least three different kinds where the list allows it.
+3. The gist question and at least DATA.level.optionQuestions questions in total have three "options". The others are open and take an answer of one to eight words.
+4. Wrong options must be tempting: use things that are mentioned but are wrong for this question. All options have a similar length.
+5. Do not repeat the wording of the recording in the question. The learner has to understand, not match words.
+6. No question can be answered from general knowledge or from another question.
+7. answers: for a question with options, the correct option exactly as written. For an open question, the short answers you would accept.
+8. turn: the position of the turn that proves the answer, counted from 0. quote: words copied exactly from that turn.
+
+TASK TEXT
+- ask: tell the learner who is talking and what to listen for the first time. One or two sentences. Give nothing away, least of all the answer to the gist question.
+- ru: the same in the explanation language. hint: a listening strategy for this recording, not an answer.
+
+SHAPE
+{"request":"...","listening":{"rounds":[{"ask":"","ru":"","hint":"","speakers":[{"name":"","voice":"female"}],"turns":[{"speaker":"","text":""}],"questions":[{"kind":"gist","prompt":"","options":["","",""],"answers":[""],"turn":0,"quote":""}]},{"...":"second recording"}]}}
+voice is "female" or "male". Every speaker in "turns" is listed in "speakers". A recording has at most 14 turns and four speakers.
+
+CHECK BEFORE YOU ANSWER
+Count the words of both recordings. Answer every question using the script only. Check that each quote is an exact copy and that its turn number is right.

@@ -1,0 +1,33 @@
+SECTION: PROGRAMME OUTLINE
+Plan the lessons in DATA.slots, one row per slot and in the same order.
+
+HOW TO CHOOSE THE TOPICS
+1. Start from a practical result. Ask what the learner will be able to do outside the lesson, given DATA.brief.goals and DATA.topic. Write it as one can-do sentence in "goal".
+2. Choose one grammar point that this result really needs. Keep it narrow: "Past simple questions with did", not "Past tenses". Take it from DATA.level.structures. Do not repeat a point from DATA.taught unless DATA.mistakes shows that it is still weak. In that case say so in "link".
+3. Choose one vocabulary field that belongs to the same situation, again narrow: "Cancelled trains, changes and refunds", not "Travel".
+4. Check that grammar and vocabulary meet in one natural conversation. If they do not, change one of them.
+5. Vary the areas of life across the batch: services, work or study, home, travel, social life, health and leisure, media.
+6. Order the lessons so that each one reuses something specific from the lessons before it. Say in "link" which earlier words or structures return and what the learner will now do with them. For the very first lesson say what it starts from.
+
+SCENARIO
+Write 100 to 160 words in English. The other sections are written separately from this text, so it must contain every fact they share.
+- Situation A: two or three people with names and relationships, a place, what has just happened, what has to be decided and by when. Then the next step: what one of them writes later and what is new in it. The recording covers the conversation, the text the later message.
+- Situation B: the same for different people in a different place who need the same grammar and vocabulary. It must not be a copy of A with new names.
+- In both: the prices, times, conditions and reasons a role play needs. The tutor plays the other person from these facts.
+
+REVIEW LESSONS
+A slot with "review": true tests the three lessons listed in it. Teach nothing new. Combine their grammar and words in a situation that none of them used. Name all three grammar points in "grammar" and start it with the word for "Review" in the explanation language.
+
+LESSONS FROM ZERO
+A slot with a "starter" text follows that objective exactly. The learner knows no words of the language. Use whole phrases, one simple pattern, and a scenario made of short exchanges between people who meet.
+
+KEEPING AN EXISTING LESSON
+When a slot contains "keep", copy its title, goal, grammar and lexis unless one of them is unsuitable for the level. Fill in the remaining fields.
+
+SHAPE
+{"request":"...","lessons":[{"title":"","goal":"","goalEN":"","grammar":"","grammarEN":"","lexis":"","lexisEN":"","link":"","linkEN":"","scenario":"","targets":["",""]}]}
+- title: 2 to 6 words. grammar and lexis: up to 12 words each, a label and not a lesson.
+- targets: two to four observable results, in the explanation language. Example: "Asks a question about a past event with did."
+
+CHECK BEFORE YOU ANSWER
+The number of rows equals the number of slots. No two lessons share a grammar point or a situation. Every "link" names something from DATA.taught or from an earlier row.

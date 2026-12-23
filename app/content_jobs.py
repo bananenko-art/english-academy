@@ -1,0 +1,236 @@
+"""Lesson drafts. They are stored locally, and several sections of one draft may be requested at the same time."""
+import json
+import os
+import time
+
+import content_engine as engine
+from providers import Problem
+
+OUTPUT_LIMIT = 24_000
+TIMEOUT = 240
+PARALLEL = 3
+RETENTION = 30 * 86400
+RUNNING = set()  # (job id, step) of the requests this process is waiting for
+
+
+def budget(job):
+    return 2*len(engine.steps(job))
+
+
+def rule_files(job, step):
+    return [*(name+'.txt' for name in engine.step_rules(job, step)), 'levels.json', 'languages.json']
+
+
+def view(job):
+    running = {step for ident, step in RUNNING if ident == job['id']}
+    states = engine.states(job, running)
+    done = sum(state == 'done' for state in states.values())
+    following = [step for step, state in states.items() if state in ('ready', 'failed') and job['state'] == 'draft']
+    if job['mode'] != 'web':  # every word list makes other sections possible
+        following.sort(key=lambda step: not step.endswith('-words'))
+    return {**engine.pick(job, 'id', 'cid', 'mode', 'provider', 'model', 'topic', 'custom', 'replace', 'state', 'revision', 'created',
+                          'sources', 'prompts'),
+            'titles': [row['title'] for row in job['rows']], 'count': len(job['slots']),
+            'steps': [dict(id=step, state=state) for step, state in states.items()], 'done': done, 'total': len(states), 'next': following,
+            'parallel': 1 if job['mode'] == 'web' else PARALLEL, 'used': len(job['attempts']), 'budget': budget(job),
+            'outputLimit': OUTPUT_LIMIT if job['mode'] == 'api' else 0, 'ready': job['state'] == 'draft' and done == len(states),
+            'failures': {step: text for step, text in job['failures'].items() if step not in running}, 'review': job['findings'],
+            'rules': dict(folder=str(engine.DIRECTORY), files=rule_files(job, following[0]) if following else [])}
+
+
+def read_jobs(app, where, *values):
+    with app.connect() as db:
+        rows = db.execute(f'SELECT payload FROM content_jobs WHERE {where} ORDER BY touched DESC', values).fetchall()
+    return [job for job in (json.loads(row[0]) for row in rows) if 'parts' in job]  # drafts of an earlier version are ignored
+
+
+def find_job(app, cid, ident):
+    job = next(iter(read_jobs(app, 'cid=? AND id=?', cid, ident)), None)
+    engine.require(job, 'unknown draft')
+    return job
+
+
+def store(db, job):
+    db.execute('REPLACE INTO content_jobs VALUES (?,?,?,?,?)',
+               (job['cid'], job['id'], job['state'], time.time(), json.dumps(job, ensure_ascii=False)))
+
+
+def save(app, job):
+    with app.connect() as db:
+        store(db, job)
+    return view(job)
+
+
+def connection(app, state):
+    """What the user has selected in the settings."""
+    mode, provider = state.get('mode'), state.get('provider')
+    engine.require(mode in ('web', 'api', 'plan'), 'choose a connection in Settings')
+    if mode == 'plan':
+        return dict(mode=mode, provider='ChatGPT', model=app.plan.status().get('model') or 'ChatGPT plan')
+    return dict(mode=mode, provider=provider, model=app.get('models', app.ai.MODELS)[provider] if mode == 'api' else 'Browser')
+
+
+def follow_settings(app, state, job):
+    """A draft may continue with another model, but it never changes from the plan or the browser to a paid service by itself."""
+    selected = connection(app, state)
+    if selected['mode'] == job['mode']:
+        job.update(selected)
+    return selected['mode'] == job['mode']
+
+
+def require_current(course, job):
+    engine.require(engine.signature(course, not job['custom'] and not job['replace']) == job['signature'],
+                   'the course settings or lessons have changed since this draft was started. Start a new draft')
+
+
+def prompt_record(job, step):
+    """The request as it is sent. A version that was never sent is replaced."""
+    text = engine.compile_step(job, step)
+    earlier = [record for record in job['prompts'] if record['step'] == step]
+    if earlier and earlier[-1]['prompt'] == text:
+        return earlier[-1]
+    if earlier and not earlier[-1]['sent']:
+        job['prompts'].remove(earlier.pop())
+    record = dict(step=step, attempt=len(earlier)+1, prompt=text, **engine.pick(job, 'provider', 'model', 'revision'), created=engine.timestamp(), sent=[])
+    job['prompts'].append(record)
+    return record
+
+
+def begin(app, state, course, job, step):
+    """Check and note a request before it is sent. Returns the prompt and the API key."""
+    engine.require(job['mode'] != 'web', 'this draft is made in the browser')
+    engine.require(follow_settings(app, state, job), 'this draft was started with another connection. Select it in Settings or start a new draft')
+    require_current(course, job)
+    if job['mode'] == 'plan' and not app.plan.status().get('connected'):
+        raise Problem('SIGNIN')
+    key = app.ai.key(app.get('keys', {}), job['provider']) if job['mode'] == 'api' else ''
+    if job['mode'] == 'api' and not key:
+        raise Problem('KEY')
+    engine.require(len(job['attempts']) < budget(job), f'all {budget(job)} requests of this draft are used. Start a new draft')
+    if (job['id'], step) in RUNNING or sum(ident == job['id'] for ident, _ in RUNNING) >= PARALLEL:
+        raise Problem('BUSY')
+    record, now = prompt_record(job, step), engine.timestamp()
+    record.update(engine.pick(job, 'provider', 'model'))
+    record['sent'].append(now)
+    job['attempts'].append(dict(step=step, time=now, status='unconfirmed'))
+    save(app, job)
+    RUNNING.add((job['id'], step))
+    return record['prompt'], key
+
+
+def finish(app, cid, ident, step, raw, error):
+    """Store the result of a request in the present state of the draft, which other requests may have changed meanwhile."""
+    RUNNING.discard((ident, step))
+    job = find_job(app, cid, ident)
+    attempt = next(item for item in reversed(job['attempts']) if item['step'] == step)
+    try:
+        if error:
+            job['failures'][step] = str(error)
+            attempt['status'] = 'unconfirmed' if str(error) == 'NETWORK' else 'failed'
+            raise error
+        attempt['status'] = 'late' if job['state'] != 'draft' else 'rejected'
+        if job['state'] == 'draft':
+            engine.accept(job, step, raw)
+            attempt['status'] = 'accepted'
+    finally:
+        if len(job['attempts']) >= budget(job):
+            engine.end_review(job)
+        save(app, job)
+    return view(job)
+
+
+def run(app, cid, job, step, prompt, key):
+    """Wait for the reply without holding the lock. There is no second try and no change of provider here."""
+    raw = error = None
+    try:
+        if job['mode'] == 'plan':
+            raw, usage = app.plan.complete(prompt, timeout=TIMEOUT)
+        else:
+            raw, usage = app.ai.completion(job['provider'], job['model'], key, prompt, max_output=OUTPUT_LIMIT, timeout=TIMEOUT)
+        app.bill(cid, {**usage, 'purpose': 'lesson generation', 'job': job['id'], 'section': step})
+    except Problem as exc:
+        error = exc
+    except Exception as exc:
+        error = Problem('NETWORK')
+        error.__cause__ = exc
+    with app.lock:
+        return finish(app, cid, job['id'], step, raw, error)
+
+
+def publish(app, rev, state, course, job, known):
+    """All lessons enter the course in one transaction. A repeated call changes nothing."""
+    if job['state'] != 'published':
+        engine.require(view(job)['ready'], 'the draft is not complete')
+        require_current(course, job)
+        if known != rev:
+            raise Problem('CONFLICT')
+        engine.insert(course, job)
+        app.validate_course(course)
+        job['state'] = 'published'
+        with app.connect() as db:
+            db.execute('INSERT INTO history VALUES (?,?)', (rev+1, json.dumps(state, ensure_ascii=False)))
+            db.execute('DELETE FROM history WHERE rev<?', (rev-12,))
+            store(db, job)
+        rev += 1
+        app.schedule()
+    return dict(rev=rev, state=state, lessonIds=[slot['id'] for slot in job['slots']])
+
+
+def show_rules():
+    try:
+        os.startfile(engine.DIRECTORY)
+    except OSError:
+        pass  # the path is shown in any case
+    return dict(folder=str(engine.DIRECTORY), files=list(engine.FILES))
+
+
+def route(app, action, data):
+    if action == 'rules':
+        return show_rules()
+    cid, step = data['cid'], data.get('step')
+    with app.lock:
+        rev, state = app.current()
+        course = next((item for item in (state or {}).get('courses', []) if item['id'] == cid), None)
+        engine.require(course, 'unknown course')
+        if action == 'start':
+            job = engine.new_job(course, data, connection(app, state))
+            with app.connect() as db:
+                db.execute("DELETE FROM content_jobs WHERE state<>'published' AND touched<?", (time.time()-RETENTION,))
+            return save(app, job)
+        if action == 'list':
+            return [engine.pick(view(job), 'id', 'topic', 'custom', 'replace', 'mode', 'state', 'created', 'titles', 'count', 'done', 'total')
+                    for job in read_jobs(app, "cid=? AND state<>'published'", cid)[:12]]
+        if action == 'audit':
+            jobs = read_jobs(app, "cid=? AND state='published'", cid)
+            return next((view(job) for job in jobs if any(slot['id'] == data['lid'] for slot in job['slots'])), {})
+        job = find_job(app, cid, data['job'])
+        if action == 'status':
+            return view(job)
+        if action == 'cancel':
+            job['state'] = 'cancelled' if job['state'] == 'draft' else job['state']
+            return save(app, job)
+        if action == 'resume':
+            job['state'] = 'draft' if job['state'] == 'cancelled' else job['state']
+            follow_settings(app, state, job)
+            return save(app, job)
+        if action == 'publish':
+            return publish(app, rev, state, course, job, data.get('rev'))
+        engine.require(job['state'] == 'draft', 'the draft is closed')
+        if action == 'preview':
+            record = prompt_record(job, step)
+            return {**save(app, job), 'step': step, 'prompt': record['prompt'], 'files': rule_files(job, step)}
+        if action in ('sent', 'submit'):
+            engine.require(job['mode'] == 'web', 'this draft is not made in the browser')
+            require_current(course, job)
+            record = prompt_record(job, step)
+            if action == 'sent' or not record['sent']:
+                record['sent'] = [*record['sent'], engine.timestamp()][-10:]
+            try:
+                if action == 'submit':
+                    engine.accept(job, step, data.get('raw'))
+            finally:
+                save(app, job)
+            return view(job)
+        engine.require(action == 'run', 'unknown action')
+        prompt, key = begin(app, state, course, job, step)
+    return run(app, cid, job, step, prompt, key)
