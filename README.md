@@ -4,6 +4,8 @@ A local Windows language-learning application with courses, voice lessons, a con
 
 ## Getting started
 
+On Windows x64, choose **Code → Download ZIP** on GitHub. Extract the entire ZIP into a new writable folder. Keep `runtime-win-x64.zip` beside the launcher. The first launch verifies and unpacks Python into `app/runtime` automatically. No separate Python installation or administrator access is needed.
+
 Launch `Launch English Academy.cmd` and open [English Academy](http://127.0.0.1:18743). English is the default interface language. Use RU to switch to Russian. Choose the base and target languages from the lists. The default course teaches B1 English from Russian.
 
 Open your profile and select **Add language**. Choose **Language for explanations** and **Language to study**, select your level and save. Each language has its own course and progress. Use **Edit** to change the explanation language for future materials in the current course, or the bin to delete a course.

@@ -14,6 +14,7 @@ PROJECT_CONTEXT.md
 
 # Local Python, generated distributions and test outputs
 *.zip
+!/runtime-win-x64.zip
 app/runtime/
 .runtime/
 .venv/

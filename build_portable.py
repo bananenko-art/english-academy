@@ -52,5 +52,16 @@ def build():
                 z.write(f,RUNTIME/'pkgs'/rel)
     print(ARCHIVE.name,ARCHIVE.stat().st_size)
 
+def build_runtime():
+    """Package only the runtime for offline first launch from GitHub source ZIPs."""
+    import hashlib
+    target=ROOT/'runtime-win-x64.zip'
+    with ZipFile(ARCHIVE) as src, ZipFile(target,'w',ZIP_DEFLATED,compresslevel=6) as out:
+        for name in src.namelist():
+            if name.startswith('app/runtime/'):
+                out.writestr(name.removeprefix('app/runtime/'),src.read(name))
+    print(target.name,hashlib.sha256(target.read_bytes()).hexdigest())
+
 if __name__=='__main__':
     build()
+    if '--runtime' in sys.argv: build_runtime()

@@ -459,7 +459,8 @@ function resumeRecording(){
  if(!playing?.paused)return
  playing.paused=false
  hushTeacher(playing,true)
- playing.sound()
+ // A pause right after this rejects play(); real failures arrive in onerror.
+ playing.sound()?.catch(()=>{})
 }
 // True when the button belonged to a track that was already under way.
 function toggleRecording(l){

@@ -532,6 +532,11 @@ class AcademyTest(unittest.TestCase):
             self.assertFalse(req.call_args.kwargs['body']['store'])
             account.disconnect()
             self.assertFalse(account.status()['connected'])
+    def test_adapted_final_task_without_hint(self):
+        row=json.dumps(dict(ask='Tell a story',ru='Расскажите историю',hint=''))
+        self.assertEqual(tutor.validate('adapt',row,{},{**self.l,'index':5})['hint'],'')
+        with self.assertRaises(tutor.Problem): tutor.validate('adapt',row,{},{**self.l,'index':0})
+
     def test_plan_no_paid_fallback(self):
         self.state.update(mode='plan')
         academy.route('save',dict(state=self.state,rev=0))

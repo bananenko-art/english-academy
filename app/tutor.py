@@ -396,8 +396,9 @@ def trainer_topic(r):
     if len({w['term'].casefold() for w in words})!=4: raise Problem('FORMAT')
     return dict(title=clean(r['title'],100),goal=clean(r['goal'],350),tasks=tasks,words=words)
 
-def task(x,listening):
-    return {**fields(x,'ask ru hint'),'audio':clean(x.get('audio',''),3500,not listening) if listening else ''}
+def task(x,listening,final=False):
+    # The final task may come without a hint.
+    return {**fields(x,'ask ru'),'hint':clean(x.get('hint',''),3500,final),'audio':clean(x.get('audio',''),3500,not listening) if listening else ''}
 
 def validate(action,content,d,l,c=None):
     try:
@@ -418,7 +419,7 @@ def validate(action,content,d,l,c=None):
         if action in ('practice','content_check'):
             if type(r['success'])!=bool:raise Problem('FORMAT')
             return dict(success=r['success'],feedback=clean(r['feedback'],1800))
-        if action=='adapt': return task(r,l['index']==2)
+        if action=='adapt': return task(r,l['index']==2,l['index']==5)
         if action in ('grade','live_review'):
             res=fields(r,'summary')
             res['success']=r['success']
