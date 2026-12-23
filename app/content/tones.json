@@ -1,0 +1,355 @@
+{
+ "d4479f86261fb341a530a5250a964e53e6f0ceef511b97581d100d9c789523c2": {
+  "track": "en-a1-01/0",
+  "tones": [
+   "bright greeting",
+   "pleasantly surprised, friendly",
+   "warm and smiling",
+   "cheerful, sure of himself",
+   "confused, then patient and amused",
+   "embarrassed laugh, then warm",
+   "warm and amused"
+  ]
+ },
+ "0d7c560e812f53c9b558393efd0fbd559c0a5b0aabb6ad759deaa05edb46d7a3": {
+  "track": "en-a1-01/1",
+  "tones": [
+   "friendly greeting",
+   "friendly, then suddenly alarmed and rushing",
+   "apologetic, then friendly",
+   "quick and friendly",
+   "straining to hear",
+   "laughing, louder and clear",
+   "smiling warmly",
+   "calling back cheerfully"
+  ]
+ },
+ "461ba792576437f6f8643c4ab73478d251cf01f200e1b93969d89c807238ce14": {
+  "track": "en-a1-02/0",
+  "tones": [
+   "friendly and curious",
+   "relaxed and friendly",
+   "warm, interested",
+   "proud and cheerful",
+   "simple and friendly",
+   "joining in cheerfully",
+   "very impressed",
+   "laughing, correcting",
+   "realising the mistake, embarrassed laugh",
+   "amused and welcoming"
+  ]
+ },
+ "c57f91b7603aef514b79d68a075f60318cd9e86767951188b851113560be3268": {
+  "track": "en-a1-02/1",
+  "tones": [
+   "lively quiz host",
+   "confident and friendly",
+   "turning to the next person, lively",
+   "a little shy",
+   "energetic, announcing the team",
+   "warm and friendly",
+   "happy, then sudden panic",
+   "confused",
+   "calling back while hurrying away",
+   "surprised, then a little sad"
+  ]
+ },
+ "f13504fb4a94873d77af505c5dc44cc25e4bee703f3068f944fa7537ccfdbbf0": {
+  "track": "en-a1-03/0",
+  "tones": [
+   "welcoming",
+   "polite and cheerful",
+   "clear and friendly",
+   "counting coins slowly, then dismay",
+   "hopeful, then gently refusing",
+   "friendly, offering help",
+   "relieved, counting happily",
+   "cheerful, handing it over",
+   "grateful and warm"
+  ]
+ },
+ "4e2e871baa2b978fe36e7d0396910d4e155cc7222d0d8ae136b346269a07877d": {
+  "track": "en-a1-03/1",
+  "tones": [
+   "calling out orders in a busy place, then welcoming",
+   "polite, a little tired",
+   "quick and friendly",
+   "friendly, then sudden panic",
+   "calling out louder and louder",
+   "embarrassed, hurrying back, grateful",
+   "teasing and kind",
+   "laughing, hurrying off"
+  ]
+ },
+ "425bee32444f16bc893c08f7017f89733ee37a05a98befe21ae472f78c82323a": {
+  "track": "en-a1-04/0",
+  "tones": [
+   "friendly, a little nervous",
+   "warm and smiling",
+   "interested",
+   "amused, giving a surprising answer",
+   "patient, puzzled",
+   "laughing, explaining the joke",
+   "realising, laughing at himself",
+   "delighted",
+   "polite, to someone at the counter",
+   "clear and friendly",
+   "polite and cheerful",
+   "warm and grateful"
+  ]
+ },
+ "84f3df7e4f6c7194cbfd166d301de1bc262006da6a1e8a7ece7d1f98589c82c6": {
+  "track": "en-a1-04/1",
+  "tones": [
+   "calling out to the whole room",
+   "relaxed and friendly",
+   "friendly",
+   "kind, offering",
+   "calling out, more urgent",
+   "polite, sleepy and warm",
+   "warm, then to the counter",
+   "quick, businesslike",
+   "grateful",
+   "calling out, firm but kind",
+   "startled, mock despair"
+  ]
+ },
+ "de84d4c9c6cd4774b13644b5f5b2dfb5f6b99808f9fa8069d67f8273c12b2309": {
+  "track": "en-b1-01/0",
+  "tones": [
+   "calling across the room, warm and excited",
+   "friendly, then teasing, trying to place a face",
+   "smiling, corrects herself mid-thought",
+   "interested, easy-going",
+   "relaxed, a little shy at the end",
+   "proud and playful, nudging a friend",
+   "counting back, then genuinely amazed",
+   "impressed",
+   "modest, then has an idea and warms up",
+   "quick, tempting aside",
+   "mock serious, then laughing at self",
+   "cheerful and persuasive",
+   "horrified, then laughing, then hesitant",
+   "relaxed and reassuring"
+  ]
+ },
+ "f9f72ff2ec466b5f29cb1dd4029829df4b0a93c958bffc009742881bc8d52fe2": {
+  "track": "en-b1-01/1",
+  "tones": [
+   "bright, slightly out of breath voicemail",
+   "triumphant, then thinking aloud",
+   "chatty, a little embarrassed, then touched",
+   "happy, amused, sharing gossip",
+   "getting to the point, then a disappointed sigh",
+   "resigned, self-mocking, then hopeful and curious"
+  ]
+ },
+ "ebdace147ca91e0cd4496b28672027c11a468e9e4483fa7a8e93cf2550781b54": {
+  "track": "en-b1-02/0",
+  "tones": [
+   "a bit awkward, breaking bad news on the phone",
+   "dismayed but playful, then curious",
+   "apologetic, checks and corrects himself",
+   "working it out, then dry humour",
+   "rueful, then hopeful",
+   "quick and regretful",
+   "surprised",
+   "explaining, slightly worried",
+   "understanding, then brightening with an idea",
+   "delighted, then remembers and deflates",
+   "gently hopeful",
+   "unsure, asking a favour",
+   "easy-going, then practical and a little urgent",
+   "taking it in, then warm and sincere"
+  ]
+ },
+ "69bd8a27d829f9e1d848ddf79d23a0faf2cf4f2f42a77c0aaa2f86a61e4a3f4c": {
+  "track": "en-b1-02/1",
+  "tones": [
+   "hoping for an answer, then apologetic voicemail",
+   "stressed, low and frustrated",
+   "thinking it through, then exasperated",
+   "optimistic, checking a detail aloud",
+   "amused and understanding",
+   "remembers something important, corrects quickly, then joking",
+   "rushed but friendly, wrapping up"
+  ]
+ },
+ "8d2e80d45d90dbf6591506d50fccf65cd535eeb465e5448b8b9a7f7526afa5b7": {
+  "track": "en-b1-03/0",
+  "tones": [
+   "cheerful, then concerned",
+   "sleepy, then drawn into telling a story",
+   "puzzled",
+   "amused, building suspense",
+   "worried gasp",
+   "breathless, reliving the panic",
+   "shocked and scolding",
+   "relieved, then laughing",
+   "eager for more",
+   "amused, enjoying the punchline",
+   "dry chuckle, then serious",
+   "uneasy, hoping for agreement",
+   "kind but firm",
+   "thoughtful and reluctant"
+  ]
+ },
+ "ac0be587b6a9bf582ca5a71f77dc2f6e9a704f275001a6c394b9f58010618266": {
+  "track": "en-b1-03/1",
+  "tones": [
+   "hurried and guilty voicemail",
+   "hushed, half laughing in disbelief",
+   "telling a story, setting the scene",
+   "puzzled, a little weary",
+   "resigned, then deadpan",
+   "sympathetic, then giving in",
+   "practical, pleading, then embarrassed laugh"
+  ]
+ },
+ "5cb41d8da88d6e6840cf555a7f0e67e4984347eba2bfd076da0b0c954977827c": {
+  "track": "en-b1-04/0",
+  "tones": [
+   "relieved and welcoming",
+   "tired but laughing",
+   "amused, dramatic pauses",
+   "mock offended, then corrects herself",
+   "groaning with amusement, then hospitable",
+   "grateful, then checking plans",
+   "sorry to bring bad news",
+   "really disappointed",
+   "sympathetic, offering a weak alternative",
+   "wry and sore, then hopeful",
+   "brisk and helpful",
+   "excited, then stops and checks",
+   "lukewarm, then joking",
+   "relaxed, then a friendly warning"
+  ]
+ },
+ "9acb10e11dfbdd7a34598b1c52a547daa8466d24e0943f0b31abaacbd7c2849b": {
+  "track": "en-b1-04/1",
+  "tones": [
+   "cheerful tour leader on a microphone, then wry",
+   "apologetic, correcting the time",
+   "reassuring, pleasantly surprised",
+   "amused at a silly idea",
+   "clear and organised, then recommending warmly",
+   "persuasive and enthusiastic",
+   "brisk, clear reminder, cheerful end"
+  ]
+ },
+ "6f79cade617abe04cd05818268a9e4df9b349952d829ca8dc442191b8df2067e": {
+  "track": "fr-a1-01/0",
+  "tones": [
+   "bright greeting",
+   "pleasantly surprised, friendly",
+   "warm and smiling",
+   "cheerful, sure of himself",
+   "confused, then patient and amused",
+   "embarrassed laugh, then warm",
+   "warm and amused"
+  ]
+ },
+ "4ac53d9b31494e6e4bd3a801b66fef81731610e71662e51c63eeecc706a409b6": {
+  "track": "fr-a1-01/1",
+  "tones": [
+   "friendly greeting",
+   "friendly, then suddenly rushing",
+   "apologetic, then friendly",
+   "quick and friendly",
+   "straining to hear",
+   "laughing, louder and clear",
+   "smiling warmly",
+   "calling back cheerfully"
+  ]
+ },
+ "a032a9b6e881b3fef12bdadfe04be63a0eef80ece54c7932e09d1861cd550465": {
+  "track": "fr-a1-02/0",
+  "tones": [
+   "friendly and curious",
+   "relaxed and friendly",
+   "warm, interested",
+   "proud, then curious",
+   "laughing, correcting",
+   "joining in cheerfully",
+   "hopeful, trying again",
+   "laughing, playful",
+   "counting the places, comic disappointment"
+  ]
+ },
+ "aa67ff01270a640f5fd9b8c97d59db69d6c9a1209997b22938f9efd0d852af51": {
+  "track": "fr-a1-02/1",
+  "tones": [
+   "lively radio host",
+   "caught off guard, shy",
+   "interested, professional",
+   "relaxed, then turning the question round",
+   "taken aback",
+   "teasing and playful",
+   "embarrassed, quiet",
+   "enjoying it, imitating a radio host",
+   "amused, laughing along",
+   "grand comic sign-off",
+   "laughing goodbye"
+  ]
+ },
+ "34dc6ad8b673bd07621ce6fe3b3975ffd54b8759fa5c2fe819ab4058a13e0ac2": {
+  "track": "fr-a1-03/0",
+  "tones": [
+   "polite and welcoming",
+   "polite and cheerful",
+   "repeating the order, then tempting",
+   "politely declining",
+   "clear and quick",
+   "shocked",
+   "laughing, reassuring, counting clearly",
+   "very relieved, laughing",
+   "cheerful goodbye",
+   "warm goodbye"
+  ]
+ },
+ "fa1af4ee8d30e08b5ced6ffce436a013a86366abaeb0cd6cf69f00907e0d56c6": {
+  "track": "fr-a1-03/1",
+  "tones": [
+   "calling out happily, then embarrassed",
+   "polite, amused",
+   "polite, recovering",
+   "checking the order",
+   "friendly, correcting",
+   "clear and friendly",
+   "counting out money, then grateful",
+   "cheerful goodbye",
+   "suddenly recognising a friend, flustered"
+  ]
+ },
+ "4df0c37bb8fe58f5a184d25c9a379f80f823e293c00bec751cf4dbd182aafb07": {
+  "track": "fr-a1-04/0",
+  "tones": [
+   "friendly, a little nervous",
+   "warm and curious",
+   "friendly, returning the question",
+   "amazed and delighted",
+   "excited, offering",
+   "cheerful, decided",
+   "polite, to the waitress",
+   "clear and friendly",
+   "polite and cheerful",
+   "warm and grateful"
+  ]
+ },
+ "6c3403edd62385b86d74a3454b3d71f17f9f1b7e9cee07ee66a2cb7eeb54dcdb": {
+  "track": "fr-a1-04/1",
+  "tones": [
+   "polite, ordering confidently",
+   "startled, then laughing",
+   "very embarrassed, then curious",
+   "amused, friendly",
+   "warm, interested",
+   "friendly",
+   "professional, mixing up the order",
+   "amused and patient",
+   "clear, then turning to the next guest",
+   "politely declining, warm goodbye",
+   "grateful, then a warm goodbye"
+  ]
+ }
+}

@@ -5,10 +5,12 @@ These files decide what the app asks the AI to write. Edit them in any text edit
 | To change | Edit |
 |---|---|
 | How topics, goals and scenarios are chosen | `outline.txt` |
+| Check of the whole programme plan before the lessons are written | `plan.txt` |
 | Permitted structures, vocabulary, text length, number of questions and words, support, independence, language of instructions, how the tutor speaks | `levels.json` |
 | Word list and recall items | `words.txt` |
-| Grammar explanation and the 10 + 10 items | `grammar.txt` |
+| Grammar chart and explanation, the 10 + 10 items | `grammar.txt` |
 | Recordings and their questions | `listening.txt` |
+| Acting notes for the built-in recordings | `tones.json` |
 | Role plays, final tasks, homework | `speaking.txt` |
 | Texts, questions and writing tasks | `reading.txt` |
 | Rules shared by all sections | `common.txt` |

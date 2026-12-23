@@ -246,10 +246,19 @@ def route(path,d):
         import content_jobs
         return content_jobs.route(sys.modules[__name__],path[8:],d)
     if path=='recording': return recording(d)
+    if path in ('programme/save','programme/load'):
+        import programmes
+        c=next(c for c in current()[1]['courses'] if c['id']==d['cid'])
+        if path=='programme/save': return programmes.pack(c,d['lessons'])
+        return programmes.unpack(d['text'],c,validate_course)
     if path=='speech/settings':
         import speech
-        speech.enable(put,d.get('enabled') is True)
-        return speech_status()
+        val=str(d.get('key') or '').strip()
+        if val:
+            if len(val)>500 or not val.isascii() or not val.isprintable(): raise Problem('KEY')
+            put('keys',{**get('keys',{}),'Gemini':ai.protect(val)})
+        speech.choose(put,d.get('source'))
+        return info()
     if path=='state':
         rev,state=current()
         return {'rev':rev,'state':state,'version':VERSION,'build':BUILD,

@@ -23,7 +23,7 @@ const due=()=>C.words.filter(w=>w.due<=num())
 const stages=()=>t(['Разминка','Грамматика','Аудирование','Ролевая игра','Чтение и письмо','Контроль'],['Warm-up','Grammar','Listening','Role play','Read & write','Challenge'])
 const skillLabels=['Разговор','Грамматика','Аудирование','Устная речь','Чтение и письмо','Контроль']
 let S,C,L,rev,info,screen='home',paused=true,busy=false,conflict=false,requestController,noticeTimer,dirty=false,queue=Promise.resolve(),draftTimer,flash,usage=[],audioPlayed=false
-let uiEpoch=0
+let uiEpoch=0,additions=0
 let correctionPolicies=[],languagePolicies={}
 const strictness=()=>Number.isInteger(C.strictness)&&C.strictness>=1&&C.strictness<=5?C.strictness:3
 const strictNames=()=>t(['Мягко','Бережно','Баланс','Строго','Максимум'],['Gentle','Light','Balanced','Strict','Maximum'])
@@ -78,6 +78,7 @@ function message(code){
  FOLDER_PATH:['Папка не найдена. Выберите папку на диске или проверьте полный путь.','Folder not found. Choose a folder on a drive or check the full path.'],
  FOLDER_READ:['Не удаётся открыть эту папку. Проверьте права доступа или выберите другую.','Cannot open this folder. Check permissions or choose another folder.'],
  FOLDER_WRITE:['Не удалось записать документы. Выберите папку, в которую можно сохранять файлы.','Could not write the documents. Choose a writable folder.'],
+ PROGRAMME:['Это не файл программы English Academy, или он повреждён.','This is not an English Academy programme file, or it is damaged.'],
  OFFICE:['Не удалось записать документы. Закройте открытые файлы курса в Word и Excel или выберите другую папку.','Could not write documents. Close any open course files in Word and Excel or choose a different folder.'],
  STALE:['Приложение перезапущено. Обновите вкладку, чтобы продолжить.','The app has restarted. Refresh the tab to continue.'],
  MIC:['Микрофон недоступен. Разрешите доступ в браузере и проверьте устройство.','Allow microphone access and check your device.'],
@@ -111,10 +112,11 @@ function save(){
  clearTimeout(draftTimer)
  if(conflict)return Promise.reject(Error('CONFLICT'))
  dirty=true
- const state=structuredClone(S)
+ const copy=structuredClone(S),known=additions
  const op=queue.catch(()=>{}).then(async()=>{
    if(conflict)throw Error('CONFLICT')
-   const r=await api('save',{rev,state})
+   // New lessons may have arrived from a draft while this copy was waiting.
+   const r=await api('save',{rev,state:known===additions?copy:structuredClone(S)})
    rev=r.rev;info.backup.status=r.status
    if(op===queue)dirty=false
    footer()
@@ -201,6 +203,7 @@ async function go(where){
  leave();screen=where;scrollTo(0,0)
  if(where==='progress')usage=await api('usage',{cid:C.id})
  draw()
+ if(where==='course')await loadDrafts()
 }
 const courseAction=(a,icon,color,title,desc)=>`<button type="button" data-do="${a}"><span class="tile ${color}">${I(icon,20)}</span><span class="fill"><strong>${title}</strong><small>${desc}</small></span>${I('ArrowUpRight',16)}</button>`
 function actions(){
@@ -209,7 +212,8 @@ function actions(){
  <div class="courseOptions">
  ${courseAction('plan','Sparkles','purple',regular().length?t('Расширить курс','Extend course'):t('Составить программу','Build a course'),t('Новый модуль с ИИ','New AI module'))}
  ${courseAction('topic','NotebookPen','amber',t('Урок на свою тему','Custom lesson'),t('Вы задаёте тему','Pick a topic'))}
- ${courseAction('free','MessagesSquare','',t('Свободный разговор','Free conversation'),t('Диалог без сценария','Talk without a script'))}</div></details>`
+ ${courseAction('free','MessagesSquare','',t('Свободный разговор','Free conversation'),t('Диалог без сценария','Talk without a script'))}
+ ${courseAction('programme-file','FolderOpen','',t('Сохранить или загрузить программу','Save or load a programme'),t('Файл с уроками','A file with lessons'))}</div></details>`
 }
 const lessonLabel=l=>l.done?t('Открыть','Review'):l.started?t('Продолжить урок','Resume lesson'):t('Начать урок','Start lesson')
 function lessonState(onHold){
@@ -279,13 +283,18 @@ function moduleLabel(l){
  const pair=modulesB1[Math.floor((l?.unit-1)/4)]
  return pair?t(...pair):''
 }
+function programmeLabel(p){
+ const kind=programmeLengths.find(([key])=>key===p?.length)
+ if(!kind)return t('Индивидуальная программа','Personal programme')
+ return p.length==='topic'?p.topic:t(kind[1],kind[2]).split(' · ')[0]
+}
 function syllabus(){
  const all=regular()
  if(!all.length)return list(all)
  const groups=[]
  for(const l of all){
-  const title=moduleLabel(l)||t('Индивидуальная программа','Personal programme')
-  if(groups.at(-1)?.title!==title)groups.push({title,items:[]})
+  const title=moduleLabel(l)||programmeLabel(l.programme),key=title+(l.programme?.id||'')
+  if(groups.at(-1)?.key!==key)groups.push({key,title,items:[]})
   groups.at(-1).items.push(l)
  }
  const completed=all.filter(l=>l.done).length
@@ -338,7 +347,7 @@ function home(){
 function courseView(){
  const extra=C.lessons.filter(l=>!['course','trainer'].includes(l.kind))
  return `<div class="spread mb wrap courseHeader"><h1>${t('Мой курс','My course')}</h1><div class="row wrap">${B('edit',h(C.language)+' · '+h(C.level),'SlidersHorizontal','white')}${actions()}</div></div>
- <div class="card"><div class="spread wrap"><h2>${t('Программа','Programme')}</h2><span class="pill">${t('Пройдено','Completed')} · ${num()-1} / ${regular().length}</span></div>${syllabus()}
+ <div class="card"><div class="spread wrap"><h2>${t('Программа','Programme')}</h2><span class="pill">${t('Пройдено','Completed')} · ${num()-1} / ${regular().length}</span></div><div id="courseDrafts">${draftRows()}</div>${syllabus()}
  ${offersB1(C)&&regular().filter(l=>l.unit).length<courseSize?B('add-b1',t('Добавить недостающие уроки B1','Add missing B1 lessons'),'Plus','outline mt'):''}</div>${extra.length?`<div class="card mt"><h2>${t('Дополнительная практика','Extra practice')}</h2>${list(extra)}</div>`:''}`
 }
 function wordView(){
@@ -673,7 +682,7 @@ function stageMaterial(l){
   return l.index===1&&task.ask!==l.question?`<div class="ruleBox">${h(task.ask)}</div>`:''
  }
  return `<section class="lessonRule"><h2>${h(grammarTitle(rule))}</h2>
- <p>${h(rule.rule||rule.ruleEN)}</p><div class="exampleLine">${h(rule.example)}</div>
+ ${rule.visual?grammarChart(rule):`<p>${h(rule.rule||rule.ruleEN)}</p><div class="exampleLine">${h(rule.example)}</div>`}
  ${practiceView(l)}${l.contentVersion===2?independentWorkbook(l):''}</section>`
 }
 function writingStep(l){
@@ -745,7 +754,8 @@ function exercise(l){
  if(currentDrill(l))return drillView(currentDrill(l))
  const task=activeTask(l),live=voice?.kind==='duplex'
  const title=l.index===2?t('Послушайте запись и ответьте','Listen and answer'):
-  l.index===4&&!task.reading?t('Напишите ответ','Write a reply'):t('Ваше задание','Your task')
+  l.index===4&&!task.reading?t('Напишите ответ','Write a reply'):
+  l.index===1&&l.practiceTransfer?t('Вопрос преподавателя','Your tutor’s question'):t('Ваше задание','Your task')
  const p=l.plan
  const topic=p&&l.index!==1?`<p class="taskFocus">${t('Практикуйте','Practise')} <b>${h(grammarTitle(p))}</b> · ${h(t(p.lexis,p.lexisEN))}</p>`:''
  const model=p&&![1,5].includes(l.index)?`<div class="exampleLine mt">${l.index===4?`<small>${t('Пример грамматики','Grammar example')}</small>`:''}${h(p.example)}</div>`:''
@@ -754,11 +764,9 @@ function exercise(l){
  const materials=structuredMaterials(l,l.kind==='demo'&&live?{...task,audio:''}:task)
  const assignment=`<div class="taskLabel">${title}</div>
  <div class="task" lang="${h(C.locale)}">${h(l.question)}</div>${taskSupport(l)}${materials}${editor}`
- if(l.contentVersion===2)return `${roundPicker(l)}${scaffoldView(l,task)}${lessonWords(l)}
+ if(l.contentVersion===2)return `${roundPicker(l)}${scaffoldView(l,task)}${live?lessonWords(l):''}
   ${l.index===0?(l.sources||[]).map(contentSourceCard).join(''):''}${stageMaterial(l)}${topic}${assignment}`
- const vocab=p&&l.index!==5?`<details class="wordHelp"><summary>${t('Лексика урока','Lesson vocabulary')} · ${l.words.length}</summary>
- ${l.words.map(w=>`<p><b>${h(w.term)}</b> — ${h(w.meaning)}<br>${h(w.example)}</p>`).join('')}</details>`:''
- return `${roundPicker(l)}${stageMaterial(l)}${topic}${assignment}${model}${vocab}`
+ return `${roundPicker(l)}${stageMaterial(l)}${topic}${assignment}${model}${live&&p?lessonWords(l):''}`
 }
 function feedback(l){
  const last=l.chat.at(-1)
@@ -805,6 +813,7 @@ function classroom(){
  <div id="voice"></div>
  ${strictControl()}
  </div><div class="card stack"><h3>${t('Цель занятия','Lesson goal')}</h3><p class="break">${h(trGoal(l))}</p>
+ ${l.plan&&!free?lessonWords(l):''}
  ${l.kind!=='course'?B('mainLesson',t('К основному курсу','Back to course'),'BookOpen','outline'):''}
  ${legacyLesson(l)?B('content-upgrade',l.contentVersion?t('Создать урок на уровне ','Create this lesson at ')+C.level:t('Обновить материалы урока','Update lesson materials'),'RefreshCw','smallbtn'):
  l.contentRevision&&!/^(builtin|starter)/.test(l.contentRevision)?B('content-audit',t('Запросы создания урока','Lesson generation prompts'),'FileText','smallbtn'):''}
@@ -962,7 +971,7 @@ const saveLabel=()=>t('Сохранить','Save')
 function settings(advanced=false){
  if(planMode()&&!advanced)return planSettings()
  if(webMode()&&!advanced)return webSettings()
- const providers=Object.keys(info.keys),speech=info.speech,price=(Number(speech?.rate)||.08).toFixed(2)
+ const providers=Object.keys(info.keys)
  modal(t('Настройки','Settings'),`<div class="fields">${pick('provider',t('Преподаватель','Tutor'),providers,S.provider)}
  <label>${t('Разговор','Conversation')}<select name="voice"><option value="live">OpenAI Realtime</option><option value="turn" ${S.voice==='turn'?'selected':''}>${t('По очереди','Turn-based')}</option></select></label></div>
  <small>${t('В живом режиме речь получает OpenAI. Для разбора вы можете передать расшифровку выбранному преподавателю. В режиме по очереди браузер распознаёт и озвучивает речь, возможна передача звука его сервису.','Live audio goes to OpenAI. You may share the transcript with your tutor for review. Turn-based mode uses browser speech services, which may process audio remotely.')}</small>
@@ -976,7 +985,6 @@ function settings(advanced=false){
  <details><summary>${t('Тарифы для оценки расходов в USD','Estimated rates in USD')}</summary>
  <div class="fields">${['inp','out',...(p==='OpenAI'?['minute']:[])].map((k,i)=>input(k+p,t(['Вход / млн токенов','Выход / млн токенов','Голос / мин, оценка'],['Input / 1M tokens','Output / 1M tokens','Voice / minute, estimate'])[i],info.rates[p]?.[k]||'','type="number" min="0" step="any"',false)).join('')}</div></details>
  </div></details>`).join('')}</div>
- ${speech?`<div class="speechChoice" ${speech.available?'':'hidden'}>${check('speech',t('Записывать аудирование голосами OpenAI (голоса ИИ, около $'+price.replace('.',',')+' за минуту, каждая запись сохраняется)','Record listening tracks with OpenAI voices (AI-generated, about $'+price+' per minute, each track is saved)'),speech.enabled)}</div>`:''}
  <small>${t('Ключи общие для профилей этого пользователя Windows. Запросы и голос могут оплачиваться отдельно. Тарифы применяются к новым занятиям.','Keys are shared across profiles under this Windows user. Requests and voice may incur charges. Prices apply to new activity.')}</small>
  ${S.mode==='api'?B('test',t('Проверить сохранённое подключение','Test saved connection'),'Link2','outline'):''}
  ${B('plan-enable',t('Использовать подписку ChatGPT','Use ChatGPT subscription'),'UserRound','outline')}
@@ -989,13 +997,10 @@ function settings(advanced=false){
   params.rates[p]={inp:d['inp'+p],out:d['out'+p],minute:d['minute'+p]||0}
  }
  info=await api('settings',params)
- if(info.speech?.available&&!!d.speech!==!!info.speech.enabled)info.speech=await api('speech/settings',{enabled:!!d.speech})
  S.mode='api';S.provider=d.provider;S.voice=d.voice;S.mascot=!!d.mascot
  C.strictness=Number(d.strictness)
  await save();close();draw()
  })
- const choice=dialog.querySelector('.speechChoice'),key=dialog.querySelector('[name=keyOpenAI]')
- if(choice&&key&&!speech.available)key.addEventListener('input',()=>{choice.hidden=!key.value.trim()})
 }
 const languageChoices=[
  ['English','en-US','Английский'],['Russian','ru-RU','Русский'],['Spanish','es-ES','Испанский'],
@@ -1251,6 +1256,7 @@ async function handle(act){
  if(k==='check-activity')return checkActivity(act)
  if(k==='check-transfer')return checkTransfer()
  if(k==='content-audit')return showLessonAudit(L)
+ if(k==='programme-file')return programmeFile()
  if(k.startsWith('content-'))return handleContent(k,v)
  if(k.startsWith('trainer-'))return trainerAction(k,v)
  if(k==='current-row'){
@@ -1288,6 +1294,7 @@ async function handle(act){
   ['hint','translate'].includes(k)&&voice?.kind!=='duplex'){stopVoice();stopSound()}
  if(['home','course','words','progress'].includes(k))return go(k)
  if(['edit','newuser','newlang'].includes(k))return profileEdit(k)
+ if(k==='start'&&dialog.open)close()
  if(['start','past','talk'].includes(k))return start(C.lessons.find(l=>l.id===v),k==='talk')
  switch(k){
  case 'close':cancel();close();break
@@ -1295,6 +1302,7 @@ async function handle(act){
  case 'finish':await finishLesson();break
  case 'finish-done':await completeLesson();break
  case 'quit':await quitApp();break
+ case 'voices':voiceSettings();break
  case 'rewind':seekRecording(trackOf(L),trackOf(L).time-10);break
  case 'replay':{
   const track=trackOf(L)
@@ -1447,6 +1455,7 @@ dialog.addEventListener('close',()=>{
  if(!contentDialog)return
  const {job}=contentDialog
  contentDialog=null
+ if(builds.has(job.id))return // the lessons go on without the window
  // A finished draft has nothing to stop. It may just have been published.
  if(job.state==='draft'&&!job.ready)contentAction('cancel',job).catch(()=>{})
 })

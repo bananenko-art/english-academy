@@ -1,9 +1,14 @@
-"""Optional paid OpenAI voices for listening tracks, one request per turn."""
+"""Optional AI voices for listening tracks.
+
+Gemini performs a whole conversation in one request and takes an acting note for every line.
+OpenAI reads one line per request."""
 import base64
+from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 import io
 import json
+from math import ceil
 import re
 import threading
 import unicodedata
@@ -17,12 +22,19 @@ URL = 'https://api.openai.com/v1/chat/completions'
 MODEL = 'gpt-audio-1.5'
 RATE = .08  # USD per minute of audio, approximate
 PRICE = dict(text_in=2.5, text_out=10, audio_out=64)  # USD per million tokens
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+GEMINI_MODEL = 'gemini-3.8-flash-tts'
+GEMINI_SPEAKERS = 2  # prebuilt voices in one request
+GEMINI_VOICES = {'female': ('Sulafat', 'Aoede', 'Callirrhoe', 'Leda'), 'male': ('Achird', 'Zubenelgenubi', 'Umbriel', 'Puck'),
+                 '': ('Sulafat', 'Achird', 'Aoede')}
+SOURCES = ('gemini', 'openai')
 PREFS = 'speech_options'
 VOICES = {'female': ('coral', 'shimmer', 'sage', 'marin'), 'male': ('ash', 'echo', 'cedar', 'ballad'),
           '': ('marin', 'alloy', 'cedar')}
 LANGUAGES = dict(en='English', fr='French', de='German', es='Spanish', it='Italian', pt='Portuguese', ru='Russian',
                  zh='Chinese', ja='Japanese', ko='Korean', ar='Arabic', hi='Hindi')
 GAP = .35
+PAUSE = .2  # between two Gemini requests: a performed scene brings its own pauses
 slots = threading.BoundedSemaphore(3)
 
 
@@ -40,31 +52,51 @@ def find_key(get, live_prefs, ai):
         return ''
 
 
+def gemini_key(get, ai):
+    try:
+        return ai.key(get('keys', {}), 'Gemini')
+    except Problem:
+        return ''
+
+
+def gemini_price():
+    """USD per million tokens (text, audio). Google announced the higher price for 2027."""
+    return (.5, 9) if date.today().year < 2027 else (1, 18)
+
+
+def source(get):
+    prefs = get(PREFS, {})
+    if prefs.get('source') in SOURCES:
+        return prefs['source']
+    return 'openai' if prefs.get('enabled') is True else 'browser'  # “enabled” was saved before there was a choice
+
+
 def options(get, live_prefs, ai):
-    return dict(available=bool(find_key(get, live_prefs, ai)), enabled=get(PREFS, {}).get('enabled') is True,
-                model=MODEL, rate=RATE)
+    return dict(source=source(get), keys=dict(gemini=bool(gemini_key(get, ai)), openai=bool(find_key(get, live_prefs, ai))),
+                rates=dict(gemini=ceil(gemini_price()[1]*25*60/1e4)/100, openai=RATE))
 
 
-def enable(put, value):
-    put(PREFS, dict(enabled=value is True))
+def choose(put, value):
+    if value not in ('browser', *SOURCES):
+        raise Problem('CONFIG')
+    put(PREFS, dict(source=value))
 
 
 def client(get, live_prefs, ai):
-    if get(PREFS, {}).get('enabled') is not True:
-        return None
-    key = find_key(get, live_prefs, ai)
-    return Client(key, ai) if key else None
+    chosen = source(get)
+    key = gemini_key(get, ai) if chosen == 'gemini' else find_key(get, live_prefs, ai) if chosen == 'openai' else ''
+    return (Gemini if chosen == 'gemini' else Client)(key, ai) if key else None
 
 
-def assign(turns, speakers):
+def assign(turns, speakers, voices=VOICES):
     """A fixed voice for every speaker, in the order of the speaker list."""
     gender = {s['name']: s.get('voice', '') for s in speakers or [] if isinstance(s, dict) and s.get('name')}
     result = {}
     for name in [*gender, *(t['speaker'] for t in turns)]:
         if name in result:
             continue
-        pool = VOICES.get(gender.get(name, ''), VOICES[''])
-        free = [v for v in (*pool, 'alloy') if v not in result.values()]
+        pool = voices.get(gender.get(name, ''), voices[''])
+        free = [v for v in (*pool, voices[''][1]) if v not in result.values()]
         result[name] = free[0] if free else pool[len(result) % len(pool)]
     return result
 
@@ -118,7 +150,7 @@ def repair(data):
     return bytes(data)
 
 
-def join(parts):
+def join(parts, gap=GAP):
     shape, frames = None, []
     try:
         for part in parts:
@@ -131,7 +163,7 @@ def join(parts):
             shape = current
             frames.append(sound)
         channels, width, rate = shape
-        silence = (b'\x80' if width == 1 else b'\0') * (int(rate * GAP) * channels * width)
+        silence = (b'\x80' if width == 1 else b'\0') * (int(rate * gap) * channels * width)
         stream = io.BytesIO()
         with wave.open(stream, 'wb') as out:
             out.setnchannels(channels)
@@ -144,16 +176,19 @@ def join(parts):
 
 
 class Client:
-    model = MODEL
+    source, model, voices, url, timeout = 'openai', MODEL, VOICES, URL, 60
 
     def __init__(self, key, ai):
         self._key, self._ai = key, ai
 
+    def headers(self):
+        return {'Authorization': 'Bearer ' + self._key}
+
     def request(self, body):
-        req = urllib.request.Request(URL, json.dumps(body, ensure_ascii=False).encode(),
-                                     {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + self._key})
+        req = urllib.request.Request(self.url, json.dumps(body, ensure_ascii=False).encode(),
+                                     {'Content-Type': 'application/json', **self.headers()})
         try:
-            with urllib.request.build_opener(self._ai.NoRedirect).open(req, timeout=60) as res:
+            with urllib.request.build_opener(self._ai.NoRedirect).open(req, timeout=self.timeout) as res:
                 return json.loads(res.read(32 * 1024 * 1024))
         except urllib.error.HTTPError as e:
             raise Problem({401: 'KEY', 403: 'DENIED', 429: 'LIMIT', 400: 'CONFIG', 404: 'CONFIG', 503: 'BUSY'}
@@ -179,7 +214,7 @@ class Client:
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             raise Problem('TTS') from None
 
-    def synthesize(self, turns, speakers, locale):
+    def synthesize(self, turns, speakers, locale, level=''):
         """Return (wav, usage). A raised Problem carries the paid part in .usage."""
         voices = assign(turns, speakers)
         code = locale.split('-')[0].lower()
@@ -196,8 +231,9 @@ class Client:
                 total['audio'] += int(details.get('audio_tokens') or 0)
 
         def scene(n):
+            tone = f' Manner of this line: {turns[n]["tone"]}.' if turns[n].get('tone') else ''
             before = ' '.join(f'{t["speaker"]}: {t["text"]}' for t in turns[max(0, n-3):n])
-            return (f' You play {turns[n]["speaker"]}.' + (f' Said just before, for context only, never speak it: {before}' if before else '')
+            return tone + (f' You play {turns[n]["speaker"]}.' + (f' Said just before, for context only, never speak it: {before}' if before else '')
                     if len(voices) > 1 else '')
 
         def work(n):
@@ -231,3 +267,82 @@ class Client:
         except Problem as exc:
             exc.usage = usage()
             raise
+
+
+def scenes(turns, limit=GEMINI_SPEAKERS):
+    """Cut a conversation only where one more speaker would be too many."""
+    result = []
+    for turn in turns:
+        if not result or len({t['speaker'] for t in result[-1]} | {turn['speaker']}) > limit:
+            result.append([])
+        result[-1].append(turn)
+    return result
+
+
+def length(sound):
+    with wave.open(io.BytesIO(repair(sound)), 'rb') as wav:
+        return wav.getnframes()/wav.getframerate()
+
+
+class Gemini(Client):
+    source, model, voices, url, timeout = 'gemini', GEMINI_MODEL, GEMINI_VOICES, GEMINI_URL, 120
+
+    def headers(self):
+        return {'x-goog-api-key': self._key}
+
+    def scene(self, turns, voices, level):
+        pace = 'unhurried and clear, for a beginner' if level.startswith('A1') else 'spontaneous everyday conversation, natural pace'
+        names = list(dict.fromkeys(turn['speaker'] for turn in turns))
+        content = []
+        for turn in turns:
+            note = dict(type='speech_metadata', style=', '.join(filter(None, (turn.get('tone'), pace))))
+            if len(names) > 1:
+                note['speaker'] = turn['speaker']
+            content.append(dict(type='text', text=turn['text'], annotations=[note]))
+        cast = (dict(speakers=[dict(speaker=name, voice=voices[name]) for name in names]) if len(names) > 1
+                else [dict(voice=voices[names[0]])])
+        data = self.request(dict(model=self.model, input=[dict(type='user_input', content=content)], store=False,
+                                 response_format=dict(type='audio'), generation_config=dict(speech_config=cast)))
+        try:
+            parts = [base64.b64decode(item['data'], validate=True) for step in data['steps'] if step['type'] == 'model_output'
+                     for item in step['content'] if item['type'] == 'audio']
+            sound = join(parts, 0)
+            # There is no transcript to compare. A recording that is far too short has lost lines.
+            if length(sound) < sum(len(turn['text']) for turn in turns)/30:
+                raise Problem('TTS')
+            return sound
+        except (KeyError, TypeError, ValueError, wave.Error, EOFError, ZeroDivisionError):
+            raise Problem('TTS') from None
+
+    def synthesize(self, turns, speakers, locale, level=''):
+        voices = assign(turns, speakers, self.voices)
+        made, failure = [], None
+
+        def work(part):
+            if failure:
+                return None
+            with slots:
+                sound = self.scene(part, voices, level)
+            made.append((sum(len(turn['text']) for turn in part), length(sound)))
+            return sound
+
+        def usage():
+            if not made:
+                return None
+            text, audio = sum(chars for chars, _ in made)//4, round(sum(seconds for _, seconds in made)*25)
+            price = gemini_price()
+            return dict(provider='Gemini', model=self.model, inp=text, out=audio, audio=audio,
+                        usd=round((text*price[0] + audio*price[1])/1e6, 6))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(work, part) for part in scenes(turns)]
+            parts = []
+            for job in jobs:
+                try:
+                    parts.append(job.result())
+                except Exception as exc:
+                    failure = failure or (exc if isinstance(exc, Problem) else Problem('TTS'))
+        if failure:
+            failure.usage = usage()
+            raise failure
+        return join(parts, PAUSE), usage()

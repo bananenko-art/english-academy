@@ -62,6 +62,18 @@ def split_text(text):
     return parts
 
 
+def acting(listening, count):
+    """How each line is said. Built-in lessons keep these notes in one file, so saved copies have them too."""
+    tones = listening.get('tones')
+    if not tones:
+        try:
+            tones = json.loads((BASE/'content/tones.json').read_text(encoding='utf-8')).get(listening['recordingId'], {}).get('tones')
+        except (OSError, ValueError, AttributeError):
+            tones = None
+    good = isinstance(tones, list) and len(tones) == count and all(isinstance(tone, str) and len(tone) <= 120 for tone in tones)
+    return tones if good else []
+
+
 def script(course, lesson_id, round_number):
     require(type(round_number) is int and round_number in (0, 1), 'listening round')
     lesson = next((item for item in course['lessons'] if item['id'] == lesson_id), None)
@@ -72,7 +84,7 @@ def script(course, lesson_id, round_number):
     locale = (lesson.get('contentLanguages') or {}).get('locale') or course['locale']
     level = lesson.get('level') or course.get('level', '')
     listening = task.get('listening') if lesson.get('contentVersion') == 2 else None
-    speakers = []
+    speakers, tones = [], []
     if listening:
         turns = listening.get('turns')
         require(isinstance(turns, list) and 1 <= len(turns) <= 14, 'listening script')
@@ -83,6 +95,7 @@ def script(course, lesson_id, round_number):
             clean.append(dict(speaker=turn['speaker'], text=turn['text']))
         require(sum(len(t['text']) for t in clean) <= 8000, 'listening script size')
         require(listening.get('recordingId') == digest([locale, clean]), 'recording no longer matches script')
+        tones = acting(listening, len(clean))
         for item in listening.get('speakers') or []:
             if isinstance(item, dict) and isinstance(item.get('name'), str) and item.get('voice') in ('female', 'male'):
                 speakers.append(dict(name=item['name'], voice=item['voice']))
@@ -90,7 +103,8 @@ def script(course, lesson_id, round_number):
         text = task.get('audio')
         require(isinstance(text, str) and text.strip() and len(text) <= 8000, 'listening script')
         clean = [dict(speaker='Narrator', text=text.strip())]
-    parts = [dict(speaker=turn['speaker'], text=part) for turn in clean for part in split_text(turn['text'])]
+    parts = [dict(speaker=turn['speaker'], text=part, **({'tone': tones[n]} if tones else {}))
+             for n, turn in enumerate(clean) for part in split_text(turn['text'])]
     require(parts, 'listening script')
     return parts, speakers, locale, level, digest([locale, clean])
 
@@ -152,12 +166,20 @@ def prune(keep, limit):
 
 
 def get_recording(root, course, lesson_id, round_number, speech=None, windows=True):
-    """Return (wav, 'openai'|'windows', {'fallback': bool, 'usage': dict|None}).
+    """Return (wav, 'gemini'|'openai'|'windows', {'fallback': bool, 'usage': dict|None}).
 
-    windows=False: the browser has better voices, so only an OpenAI recording is of use."""
+    windows=False: the browser has better voices, so only an AI recording is of use."""
     turns, speakers, locale, level, identity = script(course, lesson_id, round_number)
-    chosen = voices.assign(turns, speakers)
-    paid = root/'recordings'/'openai'/(digest([identity, chosen, voices.MODEL, REVISION])+'.wav')
+
+    def place(maker):
+        key = [identity, voices.assign(turns, speakers, maker.voices), maker.model, REVISION]
+        if maker.source == 'gemini':
+            key.append([turn.get('tone', '') for turn in turns])
+        return root/'recordings'/maker.source/(digest(key)+'.wav')
+
+    # The chosen voices come first. Without a choice any saved AI recording is better than none.
+    makers = [speech] if speech else [voices.Gemini, voices.Client]
+    paid = place(makers[0])
     local = root/'recordings'/(digest([identity, speakers, level in ('A1', 'A2'), 'system-speech', REVISION])+'.wav')
 
     def saved(path, source, limit, fallback=False, usage=None):
@@ -165,11 +187,14 @@ def get_recording(root, course, lesson_id, round_number, speech=None, windows=Tr
         return raw and (raw, source, dict(fallback=fallback, usage=usage))
 
     # Replays do not wait for a recording that is being made.
-    found = saved(paid, 'openai', MAX_PAID_BYTES) or (None if speech or not windows else saved(local, 'windows', MAX_BYTES))
+    def ready():
+        return next(filter(None, (saved(place(maker), maker.source, MAX_PAID_BYTES) for maker in makers)), None)
+
+    found = ready() or (None if speech or not windows else saved(local, 'windows', MAX_BYTES))
     if found:
         return found
     with single(identity):
-        found = saved(paid, 'openai', MAX_PAID_BYTES)
+        found = ready()
         if found:
             return found
         failure = usage = None
@@ -178,11 +203,11 @@ def get_recording(root, course, lesson_id, round_number, speech=None, windows=Tr
                 failure = Problem('TTS')  # do not pay again for every replay
             else:
                 try:
-                    raw, usage = speech.synthesize(turns, speakers, locale)
+                    raw, usage = speech.synthesize(turns, speakers, locale, level)
                     if not 44 < len(raw) <= MAX_PAID_BYTES:
                         raise Problem('TTS')
                     save(paid, raw, MAX_PAID_CACHE)
-                    return raw, 'openai', dict(fallback=False, usage=usage)
+                    return raw, speech.source, dict(fallback=False, usage=usage)
                 except Problem as exc:
                     failure, usage = exc, getattr(exc, 'usage', None) or usage
                     if str(exc) == 'TTS':

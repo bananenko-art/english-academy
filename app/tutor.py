@@ -127,7 +127,7 @@ def lesson_plan(l):
     book=visible_book(l)
     meanings=l.get('contentVersion')==2 and l.get('level') in SUPPORTED
     extra={'corePerSet':l['corePerSet']} if l.get('corePerSet') else {}
-    return dict(**l['plan'],**extra,vocabulary=[w['term']+(' = '+w['meaning'] if meanings else '') for w in l['words']],onScreen=exercise_context(l),
+    return dict(**{k:v for k,v in l['plan'].items() if k!='visual'},**extra,vocabulary=[w['term']+(' = '+w['meaning'] if meanings else '') for w in l['words']],onScreen=exercise_context(l),
         steps=[current_task(l,i)['ask'][:320] for i in range(len(l['tasks']))],
         activitiesPerStep=[2 if t.get('followup') else 1 for t in l['tasks']],
         round=l.get('rounds',{}).get(str(l['index']),0)+1,

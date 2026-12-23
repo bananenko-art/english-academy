@@ -155,7 +155,7 @@ class LessonTests(unittest.TestCase):
         writing = engine.load_rules()[0]['B1']['writing']
         self.assertEqual(set(lesson), {*engine.HEAD, 'id', 'kind', 'homework', 'plan', 'words', 'exercises', 'practiceTransfer', 'tasks',
                                        'index', 'seconds', 'done', 'chat', 'question', 'draft', 'hint'})
-        self.assertEqual(set(lesson['plan']), {'grammar', 'grammarEN', 'lexis', 'lexisEN', 'rule', 'ruleEN', 'example'})
+        self.assertEqual(set(lesson['plan']), {'grammar', 'grammarEN', 'lexis', 'lexisEN', 'visual', 'rule', 'ruleEN', 'example'})
         self.assertEqual((lesson['contentVersion'], lesson['contentRevision'], lesson['level'], lesson['zeroStart'], lesson['writingWords']),
                          (2, job['revision'], 'B1', False, writing))
         self.assertEqual(lesson['contentLanguages'], dict(language='English', baseLanguage='Russian', locale='en-US'))
@@ -305,6 +305,12 @@ class CheckTests(unittest.TestCase):
             (lambda d: form(d, 6).update(prompt=choose(d, 5)['prompt'].replace('___', '___ (be)')), 'form 6: the same as choose 5'),
             (lambda d: choose(d, 9).pop('why'), 'choose 9: “why” is missing'), (lambda d: form(d, 8).update(why='The signal is last night.'), 'form 8: “why” must be written in Russian'),
             (lambda d: form(d, 8).update(answers=[]), 'form 8: “answers” has 0 entries'), (lambda d: d['grammar']['transfer'].update(criteria=['One check']), 'transfer: “criteria” has 1 entries instead of 3 to 5'),
+            (lambda d: d['grammar'].pop('visual'), 'the chart is missing'),
+            (lambda d: d['grammar']['visual']['picture'].update(kind='photo'), '“timeline”, “scale” or “steps”'),
+            (lambda d: d['grammar']['visual']['picture']['rows'][0].update(to=11), 'numbers from 0 to 10'),
+            (lambda d: d['grammar']['visual']['table']['rows'][0].append('x'), 'a cell for every column'),
+            (lambda d: d['grammar']['visual']['mistake'].update(right='plain'), 'double asterisks'),
+            (lambda d: d['grammar']['visual'].update(picture=None, table=None), 'a picture or a table is needed'),
             (lambda d: d['grammar'].pop('ruleEN'), 'presentation: “ruleEN” is missing')])
 
     def test_listening(self):
@@ -558,11 +564,48 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(data['request'], job['id']+':1-listening')
         self.assertEqual([set(word) for word in data['words']], [{'term', 'meaning', 'variants'}]*len(data['words']))
         self.assertIn('scenario', data['lesson'])
-        # Preferences and mistakes may change while a draft is being made, the goals may not.
-        before = engine.signature(course, False)
-        course.update(prompt='Other', errors=[])
-        self.assertEqual(engine.signature(course, False), before)
-        self.assertNotEqual(engine.signature({**course, 'goals': 'Other'}, False), before)
+        # Preferences, goals and lessons may change while a draft is being made, the languages and the level may not.
+        course.update(prompt='Other', goals='Other', errors=[], lessons=[])
+        self.assertTrue(engine.same_course(course, job))
+        for change in (dict(level='B1'), dict(baseLanguage='Polish'), dict(language='Spanish')):
+            self.assertFalse(engine.same_course({**course, **change}, job))
+
+    def test_programme_lengths(self):
+        course = new_course()
+        course['lessons'] = [dict(deepcopy(lesson), done=True) for lesson in original_state()['courses'][0]['lessons'][:2]]
+        for length, topic, count, reviews in (('full', '', 12, {4: 3, 8: 3, 12: 3}), ('recap', '', 6, {6: 5}), ('topic', 'Renting a flat', 4, {4: 3})):
+            with self.subTest(length=length):
+                job = engine.new_job(course, dict(length=length, topic=topic), PLAN)
+                self.assertEqual({n: len(slot['reviewOf']) for n, slot in enumerate(job['slots'], 1) if slot['reviewOf']}, reviews)
+                self.assertEqual((len(job['slots']), job['slots'][0]['ordinal']), (count, 3))
+                data = prompt_data(engine.compile_step(job, 'outline'))
+                self.assertEqual((data['programme'], len(data['slots'])), (length, count))
+        for data in (dict(length='topic', topic=' '), dict(length='endless')):
+            with self.assertRaisesRegex(providers.Problem, 'CONTENT:'):
+                engine.new_job(course, data, PLAN)
+        job = engine.new_job(new_course(), dict(length='recap'), PLAN)
+        complete(job, 'outline')
+        self.assertEqual({step for step, state in engine.states(job).items() if state == 'ready'}, {'plan'})  # no lesson before the plan is checked
+        prompt = engine.compile_step(job, 'plan')
+        data = prompt_data(prompt)
+        self.assertNotIn('SEVERAL SECTIONS', prompt)
+        self.assertEqual([row['title'] for row in data['outline']], [row['title'] for row in job['rows']])
+        kept, bad, better = deepcopy(job), deepcopy(job), deepcopy(data['outline'])
+        engine.accept(kept, 'plan', json.dumps(dict(changes=[], lessons=[])))
+        self.assertEqual((kept['rows'], kept['planned']), (job['rows'], True))
+        with self.assertRaisesRegex(providers.Problem, 'CONTENT:lessons'):
+            engine.accept(bad, 'plan', json.dumps(dict(lessons=better[:2])))
+        engine.accept(bad, 'plan', '{}')  # a useless second reply leaves the valid plan
+        self.assertEqual((bad['rows'], bad['planned'], bad['failures']), (job['rows'], True, {}))
+        better[0]['title'] = 'Better title'
+        engine.accept(job, 'plan', json.dumps(dict(changes=['lesson 1'], lessons=better)))
+        self.assertEqual((job['rows'][0]['title'], engine.states(job)['1-words']), ('Better title', 'ready'))
+        self.assertNotIn('plan', engine.steps(engine.new_job(new_course(), dict(length='recap'), {**PLAN, 'mode': 'web'})))
+        complete(job)
+        fresh = new_course()
+        engine.insert(fresh, job)
+        self.assertEqual([engine.check_lesson(lesson) for lesson in fresh['lessons']], [[]]*6)
+        self.assertEqual({lesson['programme']['id'] for lesson in fresh['lessons']}, {job['id']})
 
 
 class ActivityTests(unittest.TestCase):
@@ -819,7 +862,7 @@ class BrowserTests(JobCase):
             self.paste(step)
         course['baseLanguage'] = 'Polish'
         academy.route('save', dict(rev=2, state=self.initial))
-        self.refused('CONTENT:the course settings or lessons have changed', 'publish', rev=3)
+        self.refused('CONTENT:the language or level of the course has changed', 'publish', rev=3)
         self.assertEqual(academy.current(), (3, self.initial))
 
     def test_old_drafts(self):
@@ -920,6 +963,40 @@ class RequestTests(JobCase):
             self.refused('^NETWORK$', 'run', step='outline')
         self.refused('CONTENT:all 12 requests of this draft are used', 'run', step='outline')
         self.assertEqual((remote.call_count, academy.charges(self.cid), academy.current()), (12, [], (1, self.initial)))
+        # Whoever continues the draft allows more requests.
+        self.assertEqual(self.action('resume')['budget'], 24)
+        remote.side_effect = lambda prompt, **options: (reply(prompt), self.usage())
+        self.assertTrue(self.run_all()['ready'])
+
+    def test_every_finished_lesson_enters_the_course(self):
+        self.connect(lambda prompt, **options: (reply(prompt), self.usage()))
+        self.begin(mode='plan', custom=False, length='topic', review=True)
+        for step in ('outline', 'plan', '1-words', '2-words', *(f'{n}-{part}' for n in (2, 1) for part in (*engine.PARTS[1:], 'review'))):
+            view = self.action('run', step=step)
+            if step == '2-review':
+                self.assertEqual((view['finished'], view['added'], view['ready']), ([2], [], False))
+                second = self.action('publish', rev=1)
+                self.assertEqual(self.action('status')['added'], [2])
+        self.assertEqual((view['finished'], view['added']), ([1], [2]))
+        state = second['state']  # the learner goes on in the lesson that is already there
+        state['courses'][0]['lessons'][0]['draft'] = 'My answer'
+        academy.route('save', dict(rev=2, state=state))
+        self.action('cancel')
+        self.action('resume')
+        both = self.action('publish', rev=3)
+        lessons = both['state']['courses'][0]['lessons']
+        self.assertEqual([(lesson['curriculum']['ordinal'], lesson['draft']) for lesson in lessons], [(1, ''), (2, 'My answer')])  # in the planned order
+        self.assertEqual(self.action('publish', rev=3), both)
+        self.assertEqual(self.action('audit', lid=lessons[0]['id'])['id'], self.job)
+        self.assertEqual(engine.pick(self.action('list')[0], 'added', 'count', 'length', 'state'), dict(added=[1, 2], count=4, length='topic', state='draft'))
+        self.assertTrue(self.run_all()['ready'])
+        self.assertEqual(len(self.action('publish', rev=4)['state']['courses'][0]['lessons']), 4)
+        self.assertEqual((self.action('status')['state'], self.action('list')), ('published', []))
+
+    def test_a_deleted_draft_is_not_listed(self):
+        self.begin()
+        self.assertEqual(self.action('drop')['state'], 'dropped')
+        self.assertEqual(self.action('list'), [])
 
     def test_connection_must_stay(self):
         remote = self.connect(lambda prompt, **options: (reply(prompt), self.usage()))
@@ -932,7 +1009,7 @@ class RequestTests(JobCase):
         self.assertEqual((self.action('resume')['mode'], self.action('status')['provider']), ('plan', 'ChatGPT'))
         self.initial.update(mode='plan', courses=[{**self.course, 'level': 'B2'}, self.other])
         academy.route('save', dict(rev=2, state=self.initial))
-        self.refused('CONTENT:the course settings or lessons have changed', 'run', step='outline')
+        self.refused('CONTENT:the language or level of the course has changed', 'run', step='outline')
         remote.assert_not_called()
 
     def test_sections_at_the_same_time(self):
@@ -963,17 +1040,17 @@ class RequestTests(JobCase):
                 self.assertEqual(self.action('cancel')['state'], 'cancelled')
                 release['2-words'].set()
                 late = calls['2-words'].result(10)
-                self.assertEqual((late['state'], late['done']), ('cancelled', 3))  # paid for, but not used
+                self.assertEqual((late['state'], late['done']), ('cancelled', 4))  # a stopped draft keeps what was on its way
                 self.assertEqual([record['section'] for record in academy.charges(self.cid)], ['outline', '1-words', '1-grammar', '2-words'])
                 # A reply that arrives after the draft was opened again is used.
-                self.assertEqual(self.action('resume')['done'], 3)
+                self.assertEqual(self.action('resume')['done'], 4)
                 release['1-listening'].set()
-                self.assertEqual(calls['1-listening'].result(10)['done'], 4)
+                self.assertEqual(calls['1-listening'].result(10)['done'], 5)
             finally:
                 for event in release.values():
                     event.set()
         view = self.action('status')
-        self.assertEqual((view['next'][0], view['used'], content_jobs.RUNNING), ('2-words', 5, set()))
+        self.assertEqual((view['next'][0], view['used'], content_jobs.RUNNING), ('1-speaking', 5, set()))
         self.assertTrue(self.run_all()['ready'])
 
 
@@ -1110,6 +1187,32 @@ class ReplaceTests(JobCase):
             self.assertEqual(len(job['taught']), n)
             engine.insert(course, complete(job))
             self.assertEqual((course['lessons'][n]['kind'], engine.check_lesson(course['lessons'][n])), (lesson['kind'], []))
+
+
+class ProgrammeFileTests(OfflineCase):
+    def test_lessons_travel_without_answers(self):
+        source, target = new_course(), new_course()
+        engine.insert(source, complete(engine.new_job(source, dict(length='topic', topic='Trains'), PLAN)))
+        source['lessons'].append(deepcopy(original_state()['courses'][0]['lessons'][5]))
+        source['lessons'][0].update(chat=[dict(role='me', text='Private')], draft='Private', done=True, seconds=50, activityWork=dict(a='Private'), summary='Private')
+        self.save_courses(source, target)
+        idents = [lesson['id'] for lesson in source['lessons']]
+        packed = academy.route('programme/save', dict(cid=source['id'], lessons=idents))
+        text = json.dumps(packed, ensure_ascii=False)
+        self.assertNotIn('Private', text)
+        loaded = academy.route('programme/load', dict(cid=target['id'], text=text))['lessons']
+        self.assertFalse(set(idents) & {lesson['id'] for lesson in loaded})
+        self.assertEqual([engine.check_lesson(lesson) for lesson in loaded[:4]], [[]]*4)
+        self.assertEqual(loaded[3]['curriculum']['reviewOf'], [lesson['id'] for lesson in loaded[:3]])
+        self.assertEqual((loaded[0]['done'], loaded[0]['chat'], loaded[4]['title']), (False, [], source['lessons'][4]['title']))
+        target['lessons'] = loaded
+        academy.validate_course(target)
+        packed['lessons'][0]['plan']['visual'] = dict(idea=7)
+        self.assertNotIn('visual', academy.route('programme/load', dict(cid=target['id'], text=json.dumps(packed)))['lessons'][0]['plan'])
+        packed['lessons'][0]['tasks'] = []
+        for bad in ('', '[]', '{}', 'text', json.dumps(packed), json.dumps({**packed, 'format': 'other'}), json.dumps({**packed, 'lessons': []})):
+            with self.assertRaisesRegex(providers.Problem, '^PROGRAMME$'):
+                academy.route('programme/load', dict(cid=target['id'], text=bad))
 
 
 class ExportTests(OfflineCase):

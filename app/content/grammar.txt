@@ -2,7 +2,24 @@ SECTION: GRAMMAR AND WORKBOOK
 Present DATA.lesson.grammar, then practise it in 20 controlled items and one independent task. Return it under the key "grammar". Vocabulary is practised in another section. Here every gap requires a decision about the grammar of this lesson.
 
 PRESENTATION
-- rule: written for an adult who sees the point for the first time. Use separate lines divided by a line break: when we use it; how it is formed, as a pattern; the contrast with the form learners confuse it with; one typical mistake made by speakers of the explanation language. 60 to 110 words up to A2, 80 to 150 words from B1.
+The learner first sees "visual", a chart that the app draws from your data. It must be enough to do the exercises. "rule" is the longer explanation, closed until the learner opens it.
+
+VISUAL: one chart, understood in ten seconds
+Follow the grammar pages of a good coursebook: example first, few words, one highlighted form, white space. You supply the content, the app does the drawing. Never describe a picture and never draw with characters.
+- idea: the whole point in one plain sentence of at most 14 words, in the explanation language. No grammar terms where an everyday word will do: "It started in the past and is still true".
+- picture: the drawing that shows the meaning. Choose one kind, or null when the table already says everything.
+  "timeline": tenses and time words. One to three rows on one shared line from 0 to 10, where 0 is long ago, 6 is now and 10 is later. mark "point" for one event, "repeat" for a habit, "line" for something that lasts. A situation that still continues ends at 6. An event that interrupts another lies inside its line. {"kind":"timeline","rows":[{"text":"I**'ve lived** here since May.","mark":"line","from":2,"to":6,"note":"still true"}]}
+  "scale": frequency, certainty, quantity, strength. Two to six rows, level from 0 to 100, strongest first. {"kind":"scale","rows":[{"text":"I **always** walk.","level":100,"note":"every time"}]}
+  "steps": phrases in a conversation, word order, a choice between forms. Two to six rows: when = the moment or the question, text = what to say, note = its meaning. {"kind":"steps","rows":[{"when":"You meet","text":"**Hello!**","note":"greeting"}]}
+- table: how the form is built. head: two to five short column titles in the explanation language, or the words themselves. rows: two to six rows with one cell per column, a cell has one to four words. key: the number of the column with the form of this lesson, counted from 0. For a verb form use the rows "+", "−" and "?", with the sign in the first column. null when nothing is built, as with fixed phrases.
+- compare: two or three forms that learners confuse, side by side. form: its name or pattern. when: at most eight words, in the explanation language. text: one short example. The examples differ only in the point, so that the contrast is visible. [] when there is nothing to confuse.
+- mistake: the one mistake speakers of the explanation language make most. wrong and right are the same sentence. why: at most ten words, in the explanation language.
+- In every "text" and in "right", put the form of this lesson between double asterisks: "She **is working** today." One or two marks in a sentence, never the whole sentence, except a fixed phrase. No asterisks anywhere else.
+- Sentences have at most nine words and use known vocabulary. Every sentence is true for its drawing: check where "now" is.
+- All of "visual" together has at most 70 words in lessons from zero, 100 words up to A2 and 130 words from B1. If it is longer, remove a row. Say nothing twice.
+
+THE EXPLANATION
+- rule: written for an adult who sees the point for the first time. Use separate lines divided by a line break: when we use it; how it is formed, as a pattern; the contrast with the form learners confuse it with; one typical mistake made by speakers of the explanation language. One or two short sentences in a line. 40 to 90 words up to A2, 60 to 120 words from B1.
 - ruleEN: the same content in English.
 - example: one or two sentences that show the point together with words of the lesson.
 
@@ -28,20 +45,26 @@ Right:  "I ___ (go) to the cinema last night, but the film was sold out." went
 Right:  "We ___ (wait) at the gate when the screen suddenly went blank." were waiting
 
 INDEPENDENT TASK, "transfer"
-- prompt: a short everyday situation that makes the learner produce four to eight sentences with the structure. Name the reader or listener and the reason for writing. Do not mention the grammar by name and do not offer a sample.
-- criteria: three to five checks that anyone can verify in the text, for example "Says what was happening when the problem started".
+At this moment the learner has not heard the recordings and has not read the texts. People and facts of the scenario are unknown. The task has to be clear to someone who sees only this prompt.
+- prompt: a short everyday situation, at most 60 words, that makes the learner write four to eight sentences with the structure. The learner writes as themselves: a message to a friend, a neighbour or a colleague about something from their own life or a simple case explained here. Name the reader and the reason for writing. Give every fact the learner needs. Do not use characters or events of DATA.lesson.scenario, do not mention the grammar by name and do not offer a sample.
+- criteria: three or four short checks that anyone can verify in the text. At least two concern the use of the structure, for example "Says what was happening when the problem started". Never ask for a name, time, price or reason that is not in the prompt.
+
+Wrong: "You are Leo. Tell Sara what Inés asked for and mention the 14 euros." The learner has not met these people.
+Right: "A friend wants to visit you, but you have already made plans for the week. Reply, explain what you had arranged and suggest another day."
 
 SPEAKING TURN
-- ask: one question or short task for the tutor to discuss after the exercises, which calls for the structure naturally. ru: the same in the explanation language. hint: the beginning of an answer.
+- ask: one question for the tutor to discuss after the exercises, which calls for the structure naturally. Ask about the learner's own experience, plans or opinion. No role and no person or event the learner has not met yet: a role play follows later in the lesson. ru: the same in the explanation language. hint: the beginning of an answer.
 
 LESSONS FROM ZERO
-When DATA.lesson.starter is present, the learner knows only a few phrases. The decision is which phrase, or which form of the one pattern, fits the moment. The options are taught phrases. A short situation in the explanation language may stand in parentheses before the sentence. The parentheses after a gap hold the meaning in the explanation language. The requirements for negatives, regular and irregular forms and different subjects do not apply: vary the people and the moment of the conversation instead. The independent task has three to six short sentences.
+When DATA.lesson.starter is present, the learner knows only a few phrases. The decision is which phrase, or which form of the one pattern, fits the moment. The options are taught phrases. A short situation in the explanation language may stand in parentheses before the sentence. The parentheses after a gap hold the meaning in the explanation language. The requirements for negatives, regular and irregular forms and different subjects do not apply: vary the people and the moment of the conversation instead. The independent task has three to six short sentences. Here "ask" is a line said by a person who introduces themselves in it.
 
 REVIEW LESSONS
 When DATA.lesson.review is present, "rule" compares the reviewed points in a few lines and the 20 items mix them evenly, so that the learner first has to recognise which point is needed.
 
 SHAPE
-{"request":"...","grammar":{"rule":"","ruleEN":"","example":"","choose":[{"prompt":"... ___ ...","options":["","",""],"answer":"","why":""}],"form":[{"prompt":"... ___ (base) ...","answers":[""],"why":""}],"transfer":{"prompt":"","criteria":["","",""]},"ask":"","ru":"","hint":""}}
+{"request":"...","grammar":{"visual":{"idea":"","picture":{"kind":"","rows":[]},"table":{"head":["",""],"key":1,"rows":[["",""]]},"compare":[{"form":"","when":"","text":""}],"mistake":{"wrong":"","right":"","why":""}},"rule":"","ruleEN":"","example":"","choose":[{"prompt":"... ___ ...","options":["","",""],"answer":"","why":""}],"form":[{"prompt":"... ___ (base) ...","answers":[""],"why":""}],"transfer":{"prompt":"","criteria":["","",""]},"ask":"","ru":"","hint":""}}
 
 CHECK BEFORE YOU ANSWER
+Look at "visual" as a tired beginner would. Remove every word that is not needed. Check each position on the timeline against its sentence, and that chart, rule and exercises agree.
+Read "transfer" and "ask" as if you knew nothing about the scenario. If a name or a fact raises the question "who is that?", rewrite them.
 Solve all 20 items yourself without the key. For each one name the signal. Replace any item where you hesitate, where a vocabulary word is the answer, or where an option other than the key could be defended.

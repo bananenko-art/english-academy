@@ -5,10 +5,11 @@ THE TWO RECORDINGS
 1. Round 1 is a conversation between two or three people in situation A. Round 2 is in situation B and has another form: a phone message, an announcement, an interview, a radio item or a short talk. From A2 it may also be a conversation with a different purpose.
 2. Each recording has the number of words in DATA.level.listening, counted without the speakers' names.
 3. Something develops: a problem, a misunderstanding, a change of plan or a decision. From A2 at least one detail is corrected or rejected on the way ("Six? No, sorry, half past"). From A2 the conversation in round 1 leaves one question open, because the first text of the reading section continues this situation.
-4. Write speech, not prose: short turns, contractions, reactions, questions back. Avoid lists of facts and more than two numbers in one turn.
+4. Write speech, not prose: short turns, contractions, reactions, questions back. From A2 people also think aloud, start again, tease, hesitate and react to the last line before they add something new ("Seven? In the morning?"). Every speaker wants something and has a mood that changes. Avoid lists of facts and more than two numbers in one turn.
 5. The listener must know who is speaking. Speakers use each other's names early. Give two speakers clearly different roles.
 6. Use at least a third of DATA.words and at least three natural examples of DATA.lesson.grammar in each recording.
 7. At level A1 and below, use only taught words, names, international words and numbers the learner knows. Repeat the key phrases.
+8. tone: how the line is said, for the voice actor. English, two to eight words, feeling and manner: "horrified, then laughing". Let it change from line to line. No age, gender, names or accents.
 
 QUESTIONS
 1. For each recording give the number of questions in DATA.level.listeningQuestions.
@@ -25,7 +26,7 @@ TASK TEXT
 - ru: the same in the explanation language. hint: a listening strategy for this recording, not an answer.
 
 SHAPE
-{"request":"...","listening":{"rounds":[{"ask":"","ru":"","hint":"","speakers":[{"name":"","voice":"female"}],"turns":[{"speaker":"","text":""}],"questions":[{"kind":"gist","prompt":"","options":["","",""],"answers":[""],"turn":0,"quote":""}]},{"...":"second recording"}]}}
+{"request":"...","listening":{"rounds":[{"ask":"","ru":"","hint":"","speakers":[{"name":"","voice":"female"}],"turns":[{"speaker":"","text":"","tone":""}],"questions":[{"kind":"gist","prompt":"","options":["","",""],"answers":[""],"turn":0,"quote":""}]},{"...":"second recording"}]}}
 voice is "female" or "male". Every speaker in "turns" is listed in "speakers". A recording has at most 14 turns and four speakers.
 
 CHECK BEFORE YOU ANSWER

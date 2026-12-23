@@ -261,7 +261,7 @@ def export(root,c,usage,cache):
                             doc.add_paragraph(result+' — '+safe(a['text']))
                         if 'ok' in a:explain(x)
                     if l.get('practiceTransfer'):
-                        doc.add_heading('Самостоятельная практика',3)
+                        doc.add_heading('Свой текст с этой грамматикой',3)
                         doc.add_paragraph(safe(l['practiceTransfer']['prompt']))
                         work=l.get('transferWork',{})
                         if work.get('answer') or work.get('draft'):doc.add_paragraph(safe(work.get('draft') or work['answer']))

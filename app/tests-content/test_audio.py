@@ -133,20 +133,113 @@ class SettingsTests(Case):
         get = lambda k, d=None: store.get(k, d)
         put = store.__setitem__
         live = lambda: {}
-        self.assertEqual(speech.options(get, live, providers),
-                         dict(available=False, enabled=False, model='gpt-audio-1.5', rate=.08))
-        speech.enable(put, True)
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop('GEMINI_API_KEY', None)
+        with patch.object(speech, 'date', wraps=speech.date) as day:
+            day.today.return_value = speech.date(2026, 12, 31)
+            self.assertEqual(speech.options(get, live, providers), dict(
+                source='browser', keys=dict(gemini=False, openai=False), rates=dict(gemini=.02, openai=.08)))
+            day.today.return_value = speech.date(2027, 1, 1)
+            self.assertEqual(speech.options(get, live, providers)['rates']['gemini'], .03)
+        store['speech_options'] = dict(enabled=True)  # saved by an earlier version
+        self.assertEqual(speech.source(get), 'openai')
+        speech.choose(put, 'openai')
         self.assertIsNone(speech.client(get, live, providers))
         with patch.object(providers, 'protect', side_effect=lambda value, decrypt=False: 'clear-'+value):
             live = lambda: dict(key='live')
             self.assertEqual(speech.client(get, live, providers)._key, 'clear-live')
             store['keys'] = dict(OpenAI='main')
             self.assertEqual(speech.client(get, live, providers)._key, 'clear-main')
-        self.assertTrue(speech.options(get, live, providers)['enabled'])
-        for value in (False, 'yes'):
-            speech.enable(put, value)
+            speech.choose(put, 'gemini')
             self.assertIsNone(speech.client(get, live, providers))
+            store['keys']['Gemini'] = 'g'
+            self.assertIsInstance(speech.client(get, live, providers), speech.Gemini)
+        speech.choose(put, 'browser')
+        self.assertIsNone(speech.client(get, live, providers))
+        for value in (None, 'yes', True):
+            with self.assertRaises(providers.Problem):
+                speech.choose(put, value)
         self.assertNotIn('clear-', json.dumps(store))
+
+
+class GeminiTests(Case):
+    def gemini(self, seconds=20, code=None):
+        requests = []
+
+        class Reply(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+
+        def answer(req, timeout=None, **kw):
+            requests.append((req, json.loads(req.data)))
+            if code:
+                raise urllib.error.HTTPError(req.full_url, code, '', {}, None)
+            sound = base64.b64encode(wav(frames=int(24000*seconds))).decode()
+            return Reply(json.dumps(dict(steps=[dict(type='thought'), dict(
+                type='model_output', content=[dict(type='audio', data=sound)])])).encode())
+        self.enterContext(patch('urllib.request.OpenerDirector.open', side_effect=answer))
+        return requests
+
+    def test_conversation_is_performed_in_one_request(self):
+        requests = self.gemini()
+        course = v2(('Anna', 'One.'), ('Tom', 'Two.'), ('Anna', 'Three.'))
+        course['lessons'][0]['tasks'][2]['listening']['tones'] = ['calm', '', 'horrified, then laughing']
+        client = speech.Gemini(KEY, providers)
+        raw, source, note = self.get(course, client=client)
+        self.assertEqual((source, note['fallback'], len(requests)), ('gemini', False, 1))
+        req, body = requests[0]
+        self.assertEqual(req.full_url, 'https://generativelanguage.googleapis.com/v1beta/interactions')
+        self.assertEqual((req.get_header('X-goog-api-key'), req.get_header('Authorization')), (KEY, None))
+        self.assertEqual((body['model'], body['response_format']), ('gemini-3.8-flash-tts', dict(type='audio')))
+        lines = body['input'][0]['content']
+        self.assertEqual([line['text'] for line in lines], ['One.', 'Two.', 'Three.'])
+        marks = [line['annotations'][0] for line in lines]
+        self.assertEqual([m['speaker'] for m in marks], ['Anna', 'Tom', 'Anna'])
+        self.assertTrue(marks[2]['style'].startswith('horrified, then laughing, spontaneous'))
+        self.assertTrue(marks[1]['style'].startswith('spontaneous'))
+        self.assertEqual(body['generation_config']['speech_config'],
+                         dict(speakers=[dict(speaker='Anna', voice='Sulafat'), dict(speaker='Tom', voice='Achird')]))
+        self.assertEqual((note['usage']['provider'], note['usage']['audio']), ('Gemini', 500))
+        # Saved, and played without a choice too. A new acting note makes a new recording.
+        self.assertEqual(self.get(course, client=client)[0], raw)
+        self.assertEqual(self.get(course)[1], 'gemini')
+        self.assertEqual(len(requests), 1)
+        course['lessons'][0]['tasks'][2]['listening']['tones'][0] = 'angry'
+        self.get(course, client=client)
+        self.assertEqual(len(requests), 2)
+
+    def test_third_speaker_starts_a_new_scene(self):
+        turns = [dict(speaker=name, text='Hello.') for name in 'ABACCAB']
+        self.assertEqual([''.join(t['speaker'] for t in part) for part in speech.scenes(turns)], ['ABA', 'CCA', 'B'])
+        requests = self.gemini()
+        sound, usage = speech.Gemini(KEY, providers).synthesize(turns, [], 'en-GB', 'A1-zero')
+        self.assertEqual(samples(sound)[0], 3*20*24000 + 2*int(24000*.2))
+        single = next(body for _, body in requests if len(body['input'][0]['content']) == 1)
+        self.assertIsInstance(single['generation_config']['speech_config'], list)
+        self.assertNotIn('speaker', single['input'][0]['content'][0]['annotations'][0])
+        self.assertIn('for a beginner', single['input'][0]['content'][0]['annotations'][0]['style'])
+
+    def test_failures(self):
+        with self.assertRaisesRegex(providers.Problem, 'TTS'):  # lines are missing
+            self.gemini(seconds=.1)
+            speech.Gemini(KEY, providers).synthesize([dict(speaker='A', text='A long line. '*9)], [], 'en-GB')
+        self.gemini(code=429)
+        with self.assertRaisesRegex(providers.Problem, 'LIMIT'):
+            recordings.get_recording(self.root, v2(), 'l1', 0, speech.Gemini(KEY, providers), windows=False)
+        self.assertEqual(list(self.root.rglob('*.wav')), [])
+
+    def test_built_in_recordings_have_acting_notes(self):
+        notes = json.loads((academy.BASE/'content/tones.json').read_text(encoding='utf-8'))
+        sets = json.loads((academy.BASE/'web/lessons/index.json').read_text(encoding='utf-8'))['sets']
+        seen = 0
+        for name, count in sets.items():
+            for n in range(1, count+1):
+                lesson = json.loads((academy.BASE/f'web/lessons/{name}-{n:02}.json').read_text(encoding='utf-8'))
+                for task in (lesson['tasks'][2], lesson['tasks'][2]['followup']):
+                    listening = task['listening']
+                    self.assertEqual(len(recordings.acting(listening, len(listening['turns']))), len(listening['turns']))
+                    seen += 1
+        self.assertEqual(seen, len(notes))
 
 
 class OpenAITests(Case):

@@ -36,25 +36,27 @@ function jobServer(){
   return job.done.has(n+'-words')
  }
  server.create=d=>{
-  const web=d.mode==='web',count=d.lesson||d.custom?1:4,steps=['outline']
+  const web=d.mode==='web',count=d.lesson||d.custom?1:4, // the length of a programme is a matter of the engine
+  steps=['outline']
   for(let n=1;n<=count;n++)steps.push(...(web?['language','skills']:[...parts,...(d.review?['review']:[])]).map(x=>n+'-'+x))
-  const job={data:d,web,count,steps,done:new Set(),running:new Set(),failures:{},prompts:[],used:0,state:'draft',id:'job'+(++server.n)}
+  const job={data:d,web,count,steps,added:[],done:new Set(),running:new Set(),failures:{},prompts:[],used:0,state:'draft',id:'job'+(++server.n)}
   server.jobs[job.id]=job
   return job
  }
- server.view=job=>({id:job.id,cid:job.data.cid,mode:job.web?'web':'plan',provider:'ChatGPT',model:'test',topic:job.data.topic,
+ const finished=job=>job.state!=='draft'?[]:[...Array(job.count)].map((_,i)=>i+1).filter(n=>!job.added.includes(n)&&job.steps.every(id=>!id.startsWith(n+'-')||job.done.has(id)))
+ server.view=job=>({added:job.added,finished:finished(job),length:job.data.length||'',id:job.id,cid:job.data.cid,mode:job.web?'web':'plan',provider:'ChatGPT',model:'test',topic:job.data.topic,
   custom:job.data.custom,replace:job.data.lesson||'',state:job.state,revision:'r1',created:'now',
   titles:job.done.has('outline')?[...Array(job.count)].map((_,i)=>'Planned '+(i+1)):[],count:job.count,
   steps:job.steps.map(id=>({id,state:job.done.has(id)?'done':job.running.has(id)?'running':job.failures[id]?'failed':ready(job,id)?'ready':'waiting'})),
   done:job.done.size,total:job.steps.length,next:job.steps.filter(id=>!job.done.has(id)&&!job.running.has(id)&&ready(job,id)),
-  parallel:job.web?1:3,used:job.used,budget:job.steps.length*2,outputLimit:12000,failures:job.failures,ready:job.done.size===job.steps.length,
-  review:job.done.size===job.steps.length&&job.data.review?[
+  parallel:job.web?1:3,used:job.used,budget:job.steps.length*2,outputLimit:12000,failures:job.failures,ready:job.state==='draft'&&job.done.size===job.steps.length,
+  review:job.done.has('1-review')?[
    {lesson:1,part:'grammar',item:'c1',severity:'major',problem:'Two <b>keys</b> fit',fix:'Narrow it',state:'fixed'},
    {lesson:2,part:'reading',item:'r1',severity:'minor',problem:'Long text',fix:'Shorten it',state:'open'}]:[],
   prompts:job.prompts,sources:[],rules:{folder:'C:/rules',files:['common.txt','grammar.txt']}})
  server.route=async(action,d)=>{
   server.calls.push(action+(d.step?':'+d.step:''))
-  if(action==='list')return {json:Object.values(server.jobs).filter(j=>j.state!=='published').map(server.view)}
+  if(action==='list')return {json:Object.values(server.jobs).filter(j=>!['published','dropped'].includes(j.state)).map(server.view)}
   if(action==='start'){
    server.starts.push(d)
    return {json:server.view(server.create({...d,mode:server.web?'web':'plan'}))}
@@ -63,13 +65,15 @@ function jobServer(){
   if(action==='audit')return {json:{}}
   const job=server.jobs[d.job]
   if(action==='cancel'){job.state='cancelled';return {json:server.view(job)}}
+  if(action==='drop'){job.state='dropped';return {json:server.view(job)}}
   if(action==='resume'){job.state='draft';return {json:server.view(job)}}
   if(action==='status')return {json:server.view(job)}
   if(action==='preview')return {json:{...server.view(job),step:d.step,prompt:'Prompt '+d.step+(job.failures[d.step]||''),files:['common.txt','grammar.txt']}}
   if(action==='sent')return {json:server.view(job)}
   if(action==='publish'){
-   assert.equal(job.done.size,job.steps.length)
-   job.state='published'
+   assert.ok(finished(job).length)
+   job.fresh=finished(job);job.added=[...job.added,...job.fresh].sort()
+   if(job.added.length===job.count)job.state='published'
    return {json:server.publish(job,d)}
   }
   assert.ok(action==='run'||action==='submit',action)
@@ -306,7 +310,7 @@ async function materials(browser){
  await p.locator('dialog [type=submit]').click()
  await p.waitForFunction(()=>!dialog.open&&regular().length===4)
  assert.ok(await p.evaluate(()=>regular().every(l=>l.zeroStart)&&C.current===regular()[0].id&&document.querySelector('#notice').textContent.length>0))
- assert.deepEqual(server.calls,['list'])
+ assert.deepEqual(server.calls.filter((c,n,all)=>c!=='list'||all.indexOf(c)===n),['list'])
  await p.evaluate(()=>generate(false))
  assert.equal(await p.locator('dialog [name=zero]').count(),0)
  assert.deepEqual(errors,[])
@@ -323,8 +327,10 @@ async function test(){
   const errors=[],planned=[],server=jobServer()
   server.publish=(job,d)=>{
    assert.equal(d.rev,rev)
-   for(const item of state.courses[0].lessons.slice(1,5))planned.push({...item,id:crypto.randomUUID()})
-   state.courses[0].lessons.push(...planned)
+   for(const n of job.fresh){
+    planned.push({...state.courses[0].lessons[n],id:crypto.randomUUID(),programme:{id:job.id,length:'full',topic:''}})
+    state.courses[0].lessons.push(planned.at(-1))
+   }
    return {state,rev:++rev,lessonIds:planned.map(l=>l.id)}
   }
   p.on('pageerror',e=>errors.push(String(e)))
@@ -521,7 +527,7 @@ async function test(){
   assert.ok(await p.evaluate(()=>Array.from(document.querySelectorAll('.programmeRow')).filter(row=>row.getBoundingClientRect().bottom<=innerHeight).length>=5))
   await snapshot('programmeDesktop')
   await menu.click()
-  assert.deepEqual(await p.locator('.courseOptions button').evaluateAll(rows=>rows.map(r=>r.dataset.do)),['plan','topic','free'])
+  assert.deepEqual(await p.locator('.courseOptions button').evaluateAll(rows=>rows.map(r=>r.dataset.do)),['plan','topic','free','programme-file'])
   await snapshot('programmeDropdown')
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.courseOptions').isVisible(),false)
@@ -550,39 +556,51 @@ async function test(){
   assert.equal(await p.locator('.courseOptions').isVisible(),false)
   await menu.click()
   await tap('plan')
+  // A thematic programme needs a topic. The goals come back with another length.
+  await p.waitForSelector('dialog[open] [name=length]')
+  const goals=await p.locator('dialog [name=topic]').inputValue()
+  await p.locator('dialog [name=length]').selectOption('topic')
+  assert.equal(await p.locator('dialog [name=topic]').inputValue(),'')
+  await tap('content-example:1')
+  assert.ok((await p.locator('dialog [name=topic]').inputValue()).length>10)
+  await p.locator('dialog [name=length]').selectOption('full')
+  assert.equal(await p.locator('dialog [name=topic]').inputValue(),goals)
   await p.locator('dialog [type=submit]').click()
   const submit=p.locator('dialog [type=submit]')
   const runs=step=>server.calls.filter(c=>c==='run:'+step).length
   const allRuns=()=>server.calls.filter(c=>c.startsWith('run:')).length
-  const idle=()=>p.waitForFunction(()=>dialog.open&&contentDialog&&!dialog.querySelector('[type=submit]')?.disabled)
+  const idle=()=>p.waitForFunction(()=>dialog.open&&contentDialog&&!builds.size&&dialog.querySelector('[type=submit]')?.disabled===false)
   // Nothing is sent before the exact prompt is on screen.
   await p.waitForFunction(()=>contentDialog?.step==='outline')
   assert.equal(await p.locator('#contentPrompt').inputValue(),'Prompt outline')
   assert.equal(await p.locator('dialog [name=zero]').count(),0)
   assert.equal(server.starts[0].review,true)
   assert.equal(server.starts[0].zero,false)
+  assert.equal(server.starts[0].length,'full')
   assert.equal(allRuns(),0)
   await p.locator('dialog details').first().locator('summary').click()
   assert.ok((await p.locator('dialog details').first().innerText()).includes('grammar.txt'))
   await tap('content-rules')
   await p.waitForFunction(()=>document.querySelector('#modalMsg').textContent.includes('C:/rules'))
-  // Closing keeps the draft and starts nothing more.
+  // Stopping keeps the draft with the sections on their way and starts nothing more.
   let release
   server.hold=new Promise(resolve=>{release=resolve})
   await submit.click()
   await p.waitForFunction(()=>dialog.querySelector('[role=status]').textContent.includes(' 1 ')&&dialog.querySelector('[role=status]').textContent.includes('1 ·'))
-  await tap('close')
+  await tap('content-cancel')
   const before=allRuns()
   release();server.hold=null
-  await p.waitForTimeout(400)
+  await idle()
   assert.equal(allRuns(),before)
-  assert.ok(server.calls.includes('cancel'))
+  assert.equal(server.jobs.job1.done.size,before)
+  await tap('close')
+  await p.locator('#courseDrafts [data-do="content-resume:job1"]').waitFor()
   // A rejected reply is repeated, a service error stops new steps.
   server.reject['2-grammar']=['CONTENT: c1: two keys']
   server.reject['3-words']=['LIMIT']
-  await menu.click();await tap('plan')
-  await p.locator('dialog summary').click()
-  await p.locator('dialog [data-do^="content-resume"]').click()
+  server.reject['1-reading']=['NETWORK']
+  await p.evaluate(()=>{retryPause=20})
+  await p.locator('#courseDrafts [data-do="content-resume:job1"]').click()
   await idle()
   server.peak=0
   await submit.click()
@@ -591,21 +609,28 @@ async function test(){
   assert.equal(server.peak,3)
   assert.equal(runs('outline'),1)
   assert.equal(runs('1-words'),1)
-  assert.equal(runs('2-grammar'),2)
+  assert.ok(runs('2-grammar')<=2)
   assert.equal(runs('3-words'),1)
   assert.equal(runs('4-words'),0)
   // Three rejections in a row are the end of automatic repeats.
   server.reject['3-words']=Array(5).fill('CONTENT: words.list')
   await submit.click()
-  await idle()
   await p.waitForFunction(()=>dialog.querySelector('.error')?.textContent.includes('words.list'))
+  await idle()
   assert.equal(runs('3-words'),4)
   assert.equal(runs('4-words'),0)
-  delete server.reject['3-words']
-  await submit.click()
-  await p.waitForFunction(()=>contentDialog?.job.ready)
-  assert.equal(runs('1-words'),1)
-  assert.equal(server.jobs.job1.done.size,25)
+  // The two complete lessons are in the course already, the others follow while the window is closed.
+  assert.equal(await p.evaluate(()=>regular().length),34)
+  assert.equal(await p.locator('#lessonTitles [data-do^="start:"]').count(),1)
+  // Without a window the first lesson is offered once.
+  await p.evaluate(()=>{const{job}=contentDialog;close();offerFirst(job)})
+  await p.getByText('Первый урок готов',{exact:true}).waitFor()
+  await tap('close')
+  await p.locator('#courseDrafts [data-do^="start:"]').waitFor()
+  await p.locator('#courseDrafts [data-do="content-resume:job1"]').click()
+  await idle()
+  assert.equal(runs('1-reading'),2)
+  assert.equal(runs('2-grammar'),2)
   // Findings and history.
   const findings=p.locator('dialog details',{hasText:'Narrow it'})
   await findings.locator('summary').click()
@@ -613,14 +638,19 @@ async function test(){
   assert.equal(await findings.locator('p b b').count(),0)
   const history=p.locator('dialog details',{has:p.locator('#contentRecord')})
   await history.locator('summary').first().click()
-  assert.equal(await history.locator('[data-do^="content-record"]').count(),25)
+  assert.equal(await history.locator('[data-do^="content-record"]').count(),server.jobs.job1.done.size)
   await history.locator('[data-do="content-record:0"]').click()
   assert.equal(await p.locator('#contentSeen').inputValue(),'Sent outline')
+  delete server.reject['3-words']
   const cancels=server.calls.filter(c=>c==='cancel').length
   await submit.click()
-  await p.waitForFunction(()=>regular().length===36&&screen==='course')
-  await p.waitForTimeout(200)
+  await p.waitForFunction(()=>builds.size===1&&contentDialog)
+  await tap('close')
+  await p.waitForFunction(()=>regular().length===36&&screen==='course'&&!builds.size)
+  assert.equal(runs('1-words'),1)
+  assert.equal(server.jobs.job1.done.size,25)
   assert.equal(server.calls.filter(c=>c==='cancel').length,cancels)
+  await p.waitForFunction(()=>!document.querySelector('#courseDrafts').innerHTML)
   await tap('lang')
   await p.waitForSelector('html[lang=en]')
   await tap('profiles')

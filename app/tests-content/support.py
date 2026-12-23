@@ -126,8 +126,17 @@ class Writer:
     def form(self):
         return dict(prompt=self.text('target', 6, f' ___ ({self.word("target")}) '), answers=[self.word('target')], why=self.text('base'))
 
+    def visual(self):
+        mark = lambda: f'{self.word("target")} **{self.word("target")}**'
+        return dict(idea=self.text('base', 5), picture=dict(kind='timeline', rows=[
+                        {'text': mark(), 'mark': 'line', 'from': 2, 'to': 6, 'note': self.text('base', 2)},
+                        {'text': mark(), 'mark': 'point', 'from': 3, 'to': 3, 'note': ''}]),
+                    table=dict(head=['', self.word('target')], key=1, rows=[['+', self.word('target')], ['?', self.word('target')]]),
+                    compare=[dict(form=self.word('target'), when=self.text('base', 3), text=mark()) for _ in range(2)],
+                    mistake=dict(wrong=self.word('target'), right=mark(), why=self.text('base', 3)))
+
     def grammar(self):
-        return dict(rule=self.text('base', 40)+'\n'+self.text('base', 20), ruleEN=self.text('english', 50), example=self.text('target', 8),
+        return dict(visual=self.visual(), rule=self.text('base', 40)+'\n'+self.text('base', 20), ruleEN=self.text('english', 50), example=self.text('target', 8),
                     choose=[self.choice() for _ in range(10)], form=[self.form() for _ in range(10)],
                     transfer=dict(prompt=self.text('level', 15), criteria=[self.text('level') for _ in range(3)]), **self.task())
 
@@ -214,6 +223,8 @@ def material(prompt):
         return dict(request=data['request'], round=writer.round())
     if step == 'outline':
         return dict(request=data['request'], lessons=writer.outline())
+    if step == 'plan':
+        return dict(request=data['request'], changes=[], lessons=[])
     name = step.partition('-')[2]
     if name == 'review':
         return dict(request=data['request'], findings=[])

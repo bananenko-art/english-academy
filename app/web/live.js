@@ -211,9 +211,6 @@ function liveSettings(){
  const p=info.live
  if(!p||busy)return
  const has=p.configured
- const speech=info.speech
- const price=(Number(speech?.rate)||.08).toFixed(2)
- const tracks=speech?t('Записывать аудирование голосами OpenAI (голоса ИИ, около $'+price.replace('.',',')+' за минуту, каждая запись сохраняется)','Record listening tracks with OpenAI voices (AI-generated, about $'+price+' per minute, each track is saved)'):''
  const notes=t('После подключения кнопка «Разговор» запустит Live. Аудио, имя и материалы урока получит OpenAI. Приложение сохраняет текст диалога.','Once enabled, Talk starts Live. OpenAI receives audio, the name and lesson context. The app saves the transcript.')
  modal('GPT-Live 1.2',`<div class="livePrice"><div class="spread"><b>${livePrice()} · $3/${t('час','hour')}</b><span>${t('Оценка','Estimate')} ≈ ${liveCost(p.seconds)}</span></div>
  <p>${t('Отдельный счёт OpenAI API. Пауза закрывает соединение. Минимум 15 секунд при каждом подключении.','Separate OpenAI API billing. Pause disconnects the call. Each connection has a 15-second minimum.')}</p></div>
@@ -224,7 +221,6 @@ function liveSettings(){
  ${input('budget',t('Месячный лимит на голос для всех учеников, $','Monthly voice budget for all learners, $'),p.budget,'type="number" min="1" max="100" step="1"')}
  <small>${t('Приложение оценивает расход за календарный месяц. При достижении лимита оно переключится на голос браузера, если подключён ChatGPT.','Estimated for this calendar month. At the limit the app switches to browser voice if ChatGPT is connected.')}</small>
  ${has?check('enabled',t('Использовать платный голос Live','Use paid Live voice'),p.enabled)+check('remove',t('Удалить ключ Live с компьютера','Remove the Live key from this PC'),false):''}
- ${speech?`<div class="speechChoice" ${has?'':'hidden'}>${check('speech',tracks,speech.enabled)}</div>`:''}
  <small>${notes}</small>`,has?saveLabel():t('Подключить Live','Enable Live'),async data=>{
    const btn=dialog.querySelector('[type=submit]')
    btn.disabled=true
@@ -234,14 +230,12 @@ function liveSettings(){
     liveUnavailable=''
     demoIssue=''
     info.live=settings
-    if(speech&&!data.remove&&!!data.speech!==!!speech.enabled)info.speech=await api('speech/settings',{enabled:!!data.speech})
+    if(info.speech?.keys)info.speech.keys.openai=settings.configured||!!info.keys?.OpenAI
     dialog.querySelector('[name=liveKey]').value=''
     close();draw()
     notice(settings.enabled?t('Live включён. Оплата начнётся при запуске разговора.','Live enabled. Billing starts when you start talking.'):t('Live выключен.','Live disabled.'))
    }finally{btn.disabled=false}
  })
- const choice=dialog.querySelector('.speechChoice'),keyField=dialog.querySelector('[name=liveKey]')
- if(choice&&!has)keyField.addEventListener('input',()=>{choice.hidden=!keyField.value.trim()})
  dialog.addEventListener('close',()=>{const key=dialog.querySelector('[name=liveKey]');if(key)key.value=''},{once:true})
 }
 

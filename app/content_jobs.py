@@ -7,14 +7,32 @@ import content_engine as engine
 from providers import Problem
 
 OUTPUT_LIMIT = 24_000
-TIMEOUT = 240
+TIMEOUT = 240  # the plan of a long programme may take twice as long
 PARALLEL = 3
 RETENTION = 30 * 86400
 RUNNING = set()  # (job id, step) of the requests this process is waiting for
 
 
 def budget(job):
-    return 2*len(engine.steps(job))
+    return 2*len(engine.steps(job))+job.get('extra', 0)
+
+
+def added_lessons(job):
+    everything = range(1, len(job['slots'])+1) if job['state'] == 'published' else ()  # drafts of an earlier version have no list
+    return job.get('published') or list(everything)
+
+
+def finished_lessons(job):
+    """Lessons that can enter the course now, although others are still being written."""
+    if job['state'] != 'draft':
+        return []
+    return [n for n in range(1, len(job['slots'])+1) if n not in added_lessons(job) and engine.lesson_ready(job, n)]
+
+
+def urgency(step):
+    """The first lesson comes first. Only the word lists run one lesson ahead, because the next lessons wait for them."""
+    n, name = engine.split_step(step)
+    return n-(name == 'words'), name != 'words'
 
 
 def rule_files(job, step):
@@ -27,10 +45,11 @@ def view(job):
     done = sum(state == 'done' for state in states.values())
     following = [step for step, state in states.items() if state in ('ready', 'failed') and job['state'] == 'draft']
     if job['mode'] != 'web':  # every word list makes other sections possible
-        following.sort(key=lambda step: not step.endswith('-words'))
+        following.sort(key=urgency)
     return {**engine.pick(job, 'id', 'cid', 'mode', 'provider', 'model', 'topic', 'custom', 'replace', 'state', 'revision', 'created',
                           'sources', 'prompts'),
-            'titles': [row['title'] for row in job['rows']], 'count': len(job['slots']),
+            'titles': [row['title'] for row in job['rows']], 'count': len(job['slots']), 'length': job.get('length', ''),
+            'added': added_lessons(job), 'finished': finished_lessons(job),
             'steps': [dict(id=step, state=state) for step, state in states.items()], 'done': done, 'total': len(states), 'next': following,
             'parallel': 1 if job['mode'] == 'web' else PARALLEL, 'used': len(job['attempts']), 'budget': budget(job),
             'outputLimit': OUTPUT_LIMIT if job['mode'] == 'api' else 0, 'ready': job['state'] == 'draft' and done == len(states),
@@ -79,8 +98,8 @@ def follow_settings(app, state, job):
 
 
 def require_current(course, job):
-    engine.require(engine.signature(course, not job['custom'] and not job['replace']) == job['signature'],
-                   'the course settings or lessons have changed since this draft was started. Start a new draft')
+    engine.require(engine.same_course(course, job),
+                   'the language or level of the course has changed since this draft was started. Change it back or start a new draft')
 
 
 def prompt_record(job, step):
@@ -106,7 +125,7 @@ def begin(app, state, course, job, step):
     key = app.ai.key(app.get('keys', {}), job['provider']) if job['mode'] == 'api' else ''
     if job['mode'] == 'api' and not key:
         raise Problem('KEY')
-    engine.require(len(job['attempts']) < budget(job), f'all {budget(job)} requests of this draft are used. Start a new draft')
+    engine.require(len(job['attempts']) < budget(job), f'all {budget(job)} requests of this draft are used. Continue the draft to allow more')
     if (job['id'], step) in RUNNING or sum(ident == job['id'] for ident, _ in RUNNING) >= PARALLEL:
         raise Problem('BUSY')
     record, now = prompt_record(job, step), engine.timestamp()
@@ -128,8 +147,8 @@ def finish(app, cid, ident, step, raw, error):
             job['failures'][step] = str(error)
             attempt['status'] = 'unconfirmed' if str(error) == 'NETWORK' else 'failed'
             raise error
-        attempt['status'] = 'late' if job['state'] != 'draft' else 'rejected'
-        if job['state'] == 'draft':
+        attempt['status'] = 'late' if job['state'] not in ('draft', 'cancelled') else 'rejected'
+        if attempt['status'] == 'rejected':  # a stopped draft keeps the sections that were still on their way
             engine.accept(job, step, raw)
             attempt['status'] = 'accepted'
     finally:
@@ -142,11 +161,12 @@ def finish(app, cid, ident, step, raw, error):
 def run(app, cid, job, step, prompt, key):
     """Wait for the reply without holding the lock. There is no second try and no change of provider here."""
     raw = error = None
+    timeout = TIMEOUT*2 if step in ('outline', 'plan') and len(job['slots']) > 4 else TIMEOUT
     try:
         if job['mode'] == 'plan':
-            raw, usage = app.plan.complete(prompt, timeout=TIMEOUT)
+            raw, usage = app.plan.complete(prompt, timeout=timeout)
         else:
-            raw, usage = app.ai.completion(job['provider'], job['model'], key, prompt, max_output=OUTPUT_LIMIT, timeout=TIMEOUT)
+            raw, usage = app.ai.completion(job['provider'], job['model'], key, prompt, max_output=OUTPUT_LIMIT, timeout=timeout)
         app.bill(cid, {**usage, 'purpose': 'lesson generation', 'job': job['id'], 'section': step})
     except Problem as exc:
         error = exc
@@ -158,22 +178,25 @@ def run(app, cid, job, step, prompt, key):
 
 
 def publish(app, rev, state, course, job, known):
-    """All lessons enter the course in one transaction. A repeated call changes nothing."""
-    if job['state'] != 'published':
-        engine.require(view(job)['ready'], 'the draft is not complete')
+    """The finished lessons enter the course in one transaction, the others follow later. A repeated call changes nothing."""
+    numbers, added = finished_lessons(job), added_lessons(job)
+    if numbers or not added:
+        engine.require(numbers, 'the draft is not complete')
         require_current(course, job)
         if known != rev:
             raise Problem('CONFLICT')
-        engine.insert(course, job)
+        engine.insert(course, job, numbers)
         app.validate_course(course)
-        job['state'] = 'published'
+        job['published'] = added = sorted([*added, *numbers])
+        if len(added) == len(job['slots']):
+            job['state'] = 'published'
         with app.connect() as db:
             db.execute('INSERT INTO history VALUES (?,?)', (rev+1, json.dumps(state, ensure_ascii=False)))
             db.execute('DELETE FROM history WHERE rev<?', (rev-12,))
             store(db, job)
         rev += 1
         app.schedule()
-    return dict(rev=rev, state=state, lessonIds=[slot['id'] for slot in job['slots']])
+    return dict(rev=rev, state=state, lessonIds=[job['slots'][n-1]['id'] for n in added])
 
 
 def show_rules():
@@ -195,23 +218,29 @@ def route(app, action, data):
         if action == 'start':
             job = engine.new_job(course, data, connection(app, state))
             with app.connect() as db:
-                db.execute("DELETE FROM content_jobs WHERE state<>'published' AND touched<?", (time.time()-RETENTION,))
+                db.execute("DELETE FROM content_jobs WHERE state<>'published' AND touched<? AND payload NOT GLOB '*\"published\": [[][0-9]*'", (time.time()-RETENTION,))
             return save(app, job)
         if action == 'list':
-            return [engine.pick(view(job), 'id', 'topic', 'custom', 'replace', 'mode', 'state', 'created', 'titles', 'count', 'done', 'total')
-                    for job in read_jobs(app, "cid=? AND state<>'published'", cid)[:12]]
+            return [engine.pick(view(job), 'id', 'topic', 'custom', 'replace', 'mode', 'state', 'created', 'titles', 'count', 'done', 'total',
+                                'length', 'added', 'ready')
+                    for job in read_jobs(app, "cid=? AND state NOT IN ('published','dropped')", cid)[:12]]
         if action == 'audit':
-            jobs = read_jobs(app, "cid=? AND state='published'", cid)
-            return next((view(job) for job in jobs if any(slot['id'] == data['lid'] for slot in job['slots'])), {})
+            return next((view(job) for job in read_jobs(app, 'cid=?', cid)
+                         if any(job['slots'][n-1]['id'] == data['lid'] for n in added_lessons(job))), {})
         job = find_job(app, cid, data['job'])
         if action == 'status':
             return view(job)
+        if action == 'drop':
+            job['state'] = 'dropped' if job['state'] != 'published' else job['state']
+            return save(app, job)
         if action == 'cancel':
             job['state'] = 'cancelled' if job['state'] == 'draft' else job['state']
             return save(app, job)
         if action == 'resume':
             job['state'] = 'draft' if job['state'] == 'cancelled' else job['state']
             follow_settings(app, state, job)
+            # The limit protects from endless automatic requests. Whoever continues a draft allows two more for every open section.
+            job['extra'] = job.get('extra', 0)+max(0, len(job['attempts'])+2*sum(not engine.finished(job, name) for name in engine.steps(job))-budget(job))
             return save(app, job)
         if action == 'publish':
             return publish(app, rev, state, course, job, data.get('rev'))

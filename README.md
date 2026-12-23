@@ -14,11 +14,11 @@ The power button in the top bar saves everything and closes the application.
 
 ## What a lesson contains
 
-A full lesson has six stages: words and warm-up, grammar, listening, role play, reading and writing, and a final task. It starts with the list of words, marked new or review. Grammar has ten items to choose from, ten to form, and an independent task. Listening, role play, reading and writing, and the final task have two rounds with different texts or situations.
+A full lesson has six stages: words and warm-up, grammar, listening, role play, reading and writing, and a final task. It starts with the list of words, marked new or review. Grammar opens with a chart: the idea in one sentence, a timeline or steps, a table of forms, a comparison and a typical mistake. The full explanation opens on request. It has ten items to choose from, ten to form, and an independent task. Listening, role play, reading and writing, and the final task have two rounds with different texts or situations.
 
 The first round of each stage and the first part of the grammar take about 60 minutes. The second round and the remaining items extend the lesson to about 90 minutes. The starter lessons for complete beginners are shorter and take about 60 minutes with both rounds. Each stage also offers ten extra grammar or vocabulary exercises on request. The short demo uses five exercises.
 
-The app includes 32 English lessons at B1 and four starter lessons each for English and French from zero. English lessons 1 to 4 and the starter lessons have the full format. Lessons 5 to 32 still have the earlier, shorter format. Open one and choose **Update lesson materials** to have your AI write it in the full format. In a course at another level, lessons 1 to 4 offer to write the same topic for that level. **Build a course** asks your AI for more lessons, one section at a time, and checks every reply before it is saved.
+The app includes 32 English lessons at B1 and four starter lessons each for English and French from zero. English lessons 1 to 4 and the starter lessons have the full format. Lessons 5 to 32 still have the earlier, shorter format. Open one and choose **Update lesson materials** to have your AI write it in the full format. In a course at another level, lessons 1 to 4 offer to write the same topic for that level. **Build a course** asks your AI for a full programme (12 lessons), a recap (6) or a thematic programme (4), one section at a time, and checks every reply before it is saved. Each finished lesson joins the course at once, and an interrupted programme can be continued from the Course page. **Course actions → Save or load a programme** keeps lessons in a file without your answers.
 
 Live writing supports written practice, and the questions journal keeps questions for review. The conversation trainer offers short dialogues and a review after three answers.
 
@@ -30,7 +30,7 @@ The prompts, level requirements and lengths are plain text files in `app/content
 
 Sign in to ChatGPT in the app. Configure paid Live voice separately with an API key and check the spending limit on each PC. Allow microphone access for voice practice. Pause Live to stop the paid connection.
 
-Listening tasks have a player with pause, rewind, speed and transcript. By default they use the free natural voices of Microsoft Edge, which need an internet connection. Windows voices are the fallback. OpenAI voices are optional, paid and off by default. They are recorded once and AI-generated.
+Listening tasks have a player with pause, rewind, speed and transcript. By default they use the free natural voices of Microsoft Edge, which need an internet connection. Windows voices are the fallback. **Voices** under the player offers Google Gemini, which acts out the whole conversation, or OpenAI. Both need your own key, are off by default and record each track once. All voices are AI-generated.
 
 ## Portable setup
 

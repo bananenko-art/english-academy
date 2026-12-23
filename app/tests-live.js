@@ -11,7 +11,7 @@ async function run(){
   const errors=[],requests=[],meter=[],tours=[],lessonIds=[]
   let rev=0,state=null,enabled=false,quota=false,seconds=0,busyCalls=0
   const clients=[],tracks=[],speechPosts=[]
-  let speech={available:true,enabled:false,model:'test-tts',rate:.08}
+  let speech={source:'browser',keys:{gemini:false,openai:true},rates:{gemini:.014,openai:.08}}
   const languagePolicies=Object.fromEntries(['A1-zero','A1','A2','B1','B2','C1','C2'].map((level,i)=>[level,'Speak mostly '+(i<3?'{base}':'{target}')+' at level '+level+'.']))
   // Half a second of silence stands in for a recorded track.
   const wav=Buffer.alloc(44+8000)
@@ -54,7 +54,7 @@ async function run(){
      if(d.finish&&d.confirmed)seconds+=d.seconds
      return json({stop:false})
     case 'recording':tracks.push(d);return route.fulfill({body:wav,contentType:'audio/wav'})
-    case 'speech/settings':speechPosts.push(d);speech={...speech,enabled:d.enabled};return json(speech)
+    case 'speech/settings':speechPosts.push(d);speech={...speech,source:d.source};return json(status())
     case 'ask':
      requests.push(d.action)
      if(d.action==='trainer_topic')return json(await p.evaluate(()=>localTrainer()))
@@ -616,18 +616,19 @@ async function run(){
   await p.evaluate(()=>missedTurn(voice))
   assert.deepEqual(await p.evaluate(()=>[spoken.at(-1).text,spoken.at(-1).lang]),['Извините, повторите, пожалуйста.','ru-RU'])
   await p.evaluate(()=>stopVoice())
-  // Recording voices: offered once a key exists or is being typed.
+  // Listening voices: one dialog, a key is needed for the paid ones.
   await p.reload()
   await p.waitForSelector('.hero')
-  await p.evaluate(()=>{info.live.configured=false;liveSettings()})
-  assert.equal(await p.locator('dialog [name=speech]').isVisible(),false)
-  await p.fill('dialog [name=liveKey]','sk-only-for-testing')
-  assert.equal(await p.locator('dialog [name=speech]').isVisible(),true)
-  await p.evaluate(()=>{close();info.live.configured=true;liveSettings()})
-  await p.locator('dialog [name=speech]').check()
+  await p.evaluate(()=>voiceSettings())
+  assert.equal(await p.locator('dialog [name=geminiKey]').isVisible(),false)
+  await p.check('dialog [value=gemini]')
   await p.click('dialog button[type=submit]')
-  await p.waitForFunction(()=>!dialog.open&&info.speech.enabled)
-  assert.deepEqual(speechPosts,[{enabled:true}])
+  await p.waitForSelector('#modalMsg:not(:empty)')
+  assert.equal(speechPosts.length,0)
+  await p.fill('dialog [name=geminiKey]','only-for-testing')
+  await p.click('dialog button[type=submit]')
+  await p.waitForFunction(()=>!dialog.open&&info.speech.source==='gemini')
+  assert.deepEqual(speechPosts,[{source:'gemini',key:'only-for-testing'}])
   assert.deepEqual(errors,[])
   console.log('Local WebRTC OK. Welcome, single-session lesson start, separate progress, speech, delegation, review, pause, resume and fallback.')
  }finally{await browser.close()}

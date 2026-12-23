@@ -51,6 +51,17 @@ const seed=[
 function lesson(x,kind='course'){
  return {...x,id:id(),kind,index:0,seconds:0,done:false,chat:[],question:x.tasks[0].ask,draft:'',hint:false}
 }
+// How long a new programme is, and topics to start from.
+const programmeLengths=[
+ ['full','Полная программа · 12 уроков','Full programme · 12 lessons'],
+ ['recap','Краткий обзор уровня · 6 уроков','Comprehensive recap · 6 lessons'],
+ ['topic','Тематическая · 4 урока','Thematic · 4 lessons']]
+const topicExamples=[
+ ['Путешествия — аэропорт, отель, непредвиденные ситуации','Travel — airports, hotels and unexpected problems'],
+ ['Собеседование и первые недели на новой работе','A job interview and the first weeks in a new job'],
+ ['Аренда жилья и общение с соседями','Renting a home and talking to neighbours'],
+ ['Деловые письма и встречи','Business emails and meetings'],
+ ['У врача и в аптеке','At the doctor’s and the pharmacy']]
 function starterLessons(){
  return seed.map(a=>lesson({title:a[0],goal:a[1],goalEN:a[2],sample:true,homework:a[17],
   words:a[18].map(([term,meaning,example])=>({term,meaning,example})),
@@ -826,7 +837,18 @@ function legacyLesson(l){
  return !!l&&!l.done&&['course','extra'].includes(l.kind)&&!!l.plan&&(l.contentVersion?otherLevel(l):!builtinReplacement(l)||!!l.keepOld)
 }
 
+// Copies of built-in lessons saved before there were charts. Nothing else in the lesson changes.
+async function addChart(l){
+ if(l?.contentVersion!==2||!l.plan||l.plan.visual||!/^(builtin|starter)/.test(l.contentRevision||''))return
+ for(const set of ['en-b1','en-a1','fr-a1']){
+  const list=await builtinLessons(set,count=>Array.from({length:count},(_,n)=>n+1))
+  const same=list?.find(x=>x.plan.rule===l.plan.rule&&x.contentLanguages.locale.split('-')[0]===l.contentLanguages?.locale?.split('-')[0])
+  if(same?.plan.visual){l.plan.visual=same.plan.visual;return}
+ }
+}
+
 async function refreshLesson(l){
+ await addChart(l)
  if(!l||l.done||l.contentVersion||l.keepOld||l.kind!=='course'||!builtinReplacement(l))return false
  const next=(await builtinLessons('en-b1',()=>[l.unit]))?.[0]
  if(!next)return false

@@ -1,7 +1,9 @@
 let contentDialog=null
 
 const contentApi=(action,data={})=>api('content/'+action,{cid:C.id,...data})
-const contentAction=(action,job,data={})=>contentApi(action,{job:job.id,...data})
+const contentAction=(action,job,data={})=>contentApi(action,{job:job.id,...job.cid?{cid:job.cid}:{},...data})
+const builds=new Map() // drafts whose sections this page is requesting now, with or without the window
+let drafts={cid:'',list:[]},retryPause=8000
 
 function showPrompt(record,field='contentPrompt'){
  const delivery=record.sent?.length
@@ -23,6 +25,7 @@ const contentParts={
 const contentPart=part=>contentParts[part]?t(...contentParts[part]):part
 function contentStepName(step){
  if(step==='outline')return t('План уроков','Lesson outline')
+ if(step==='plan')return t('Проверка плана','Plan check')
  const [n,part]=step.split('-')
  return t('Урок ','Lesson ')+n+' · '+contentPart(part)
 }
@@ -49,6 +52,16 @@ function contentSourceCard(source){
  </details>`
 }
 
+const draftTitle=job=>job.replace?t('Обновление урока','Update lesson'):job.custom?t('Урок на свою тему','Custom lesson'):
+ job.length?programmeLabel(job):t('Создание программы','Build a course')
+
+// The lesson to begin a new programme with, until any of its lessons has been opened.
+function firstLesson(job){
+ const own=job.added?.includes(1)&&(job.cid||C.id)===C.id?C.lessons.filter(l=>l.programme?.id===job.id):[]
+ return own.some(l=>l.started||l.done)?null:own[0]
+}
+const beginButton=job=>firstLesson(job)?B('start:'+firstLesson(job).id,t('Начать урок','Start lesson'),'Play','outline'):''
+
 async function openContentGeneration(custom){
  if(webMode()&&C.exchange)return webReturn()
  const jobs=await contentApi('list')
@@ -56,50 +69,76 @@ async function openContentGeneration(custom){
  const title=custom?t('Урок на свою тему','Custom lesson'):t('Составить программу','Build a course')
  const course=C.lessons.filter(l=>l.kind==='course')
  const zero=!custom&&C.level==='A1'&&!course.some(l=>l.done)&&course.filter(l=>l.zeroStart).length<4
- modal(title,`<p>${custom?t('Дополнительное занятие сохранится отдельно.','Add a separate practice lesson.'):t('Добавьте четыре урока в текущую программу.','Append four lessons to your course.')}</p>
- ${box('topic',custom?t('Тема','Topic'):t('Цели программы','Course goals'),custom?'':C.goals,800)}
+ modal(title,`<p>${custom?t('Дополнительное занятие сохранится отдельно.','Add a separate practice lesson.'):
+  t('Уроки создаются по одному. Каждый готовый урок сразу появляется в курсе.','Lessons are created one by one. Each finished lesson appears in your course at once.')}</p>
+ ${custom?'':`<label>${t('Объём программы','Programme length')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select></label>`}
+ <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели программы','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':C.goals)}</textarea></label>
+ <div id="topicExamples"></div>
  ${zero?check('zero',t('Начать с нуля: первые слова и фразы','Start from zero: first words and phrases'),true):''}
  ${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
- ${webMode()?'':check('review',t('Проверить готовые уроки вторым проходом ИИ','Check finished lessons with a second AI pass'),true)}
+ ${webMode()?'':check('review',t('Проверять уроки вторым проходом ИИ. Ошибок меньше, ждать примерно вдвое дольше','Check lessons with a second AI pass. Fewer mistakes, about twice the wait'),true)}
  <small>${h(C.language)} · ${h(C.level)} · ${h(tutorName())}</small>
  ${drafts.length?`<details class="transfer"><summary>${t('Черновики','Drafts')}</summary>${drafts.map(job=>B('content-resume:'+job.id,h(job.topic)+' · '+(job.done??job.accepted??0)+'/'+(job.total??job.count),'History','smallbtn')).join('')}</details>`:''}`,
  t('Подготовить','Prepare'),async data=>{
   if(data.zero&&await addStarterLessons(C)){
    await save();close();await go('course')
-   return notice(t('Добавлены четыре готовых урока для начинающих. Запросы к ИИ не понадобились.','Added four ready-made starter lessons. No AI request was needed.'))
+   return notice(t('Добавлены четыре готовых урока для начинающих, запросы к ИИ не понадобились. Продолжение можно составить в любой момент.',
+    'Added four ready-made starter lessons without any AI request. You can build the next part at any time.'))
   }
+  if(!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
   await save()
-  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero}))
+  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...custom?{}:{length:data.length}}))
  })
+ const length=dialog.querySelector('[name=length]'),topic=dialog.querySelector('[name=topic]')
+ if(!length)return
+ let other='' // the goals and the topic are kept apart while the learner compares the lengths
+ let thematic=false
+ length.onchange=()=>{
+  if(thematic===(length.value==='topic'))return
+  thematic=!thematic;[topic.value,other]=[other,topic.value]
+  $('#topicName').textContent=thematic?t('Тема программы','Programme topic'):t('Цели программы','Course goals')
+  $('#topicExamples').innerHTML=thematic?`<small>${t('Впишите свою тему или выберите пример','Write your own topic or pick an example')}</small>
+  <div class="row wrap">${topicExamples.map(([ru,en],n)=>B('content-example:'+n,t(ru,en),'','smallbtn')).join('')}</div>`:''
+ }
 }
 
+function buildStatus(build){
+ const {job,running,stop}=build
+ return (stop?t('Останавливаю, текущие части сохранятся','Stopping, the current sections will be kept'):t('Создаю уроки','Creating lessons'))+' · '+job.done+t(' из ',' of ')+job.total+
+  (running.size?' · '+[...running.keys()].map(contentStepName).join(', '):'')
+}
+const lessonTitles=job=>job.titles?.length?`<ol>${job.titles.map((item,n)=>`<li>${h(item)}${job.added?.includes(n+1)?` <small class="green">${t('в курсе','in your course')}</small>`:''}</li>`).join('')}</ol>${beginButton(job)}`:''
+
 async function renderContentGeneration(job,current=()=>true){
+ const building=builds.get(job.id)
+ if(building)job=building.job
  const ready=!!job.ready,web=job.mode==='web'
- const step=ready?'':job.next[0]||''
+ const step=ready||building?'':job.next[0]||''
  const record=step?await contentAction('preview',job,{step}):null
  if(!current())return
  const records=(record?.prompts||job.prompts||[]).filter(r=>!(r.step===step&&r.prompt===record.prompt))
  contentDialog={job,record,step,records}
- const title=job.replace?t('Обновление урока','Update lesson'):job.custom?t('Урок на свою тему','Custom lesson'):t('Создание программы','Build a course')
- const status=ready?t('Готово к публикации','Ready to add to course'):step?
+ const status=building?buildStatus(building):ready?t('Готово к публикации','Ready to add to course'):step?
   t('Далее — ','Next: ')+contentStepName(step)+' · '+job.done+t(' из ',' of ')+job.total:t('Запрос выполняется.','A request is still running.')
  const cost=web?t('Перенос через браузер','Browser handoff'):job.mode==='plan'?t('По подписке ChatGPT','ChatGPT plan'):t('Запросы API оплачиваются отдельно','Billable API requests')
- const failures=Object.entries(job.failures||{})
+ const failures=building?[]:Object.entries(job.failures||{})
  const fix=web&&job.failures?.[step]?.startsWith('CONTENT:')?
   'Your reply was rejected. Fix only these problems and return the complete JSON object again, with the same "request" value:\n'+job.failures[step].slice(8).trim():''
- modal(title,`<p class="green" role="status">${h(status)}</p>
+ modal(h(draftTitle(job)),`<p class="green" role="status">${h(status)}</p>
  <small>${h(job.provider)} · ${h(job.model)} · ${cost}${web?'':` · ${job.used}/${job.budget} ${t('запросов','requests')}`}${job.mode==='api'?` · ${job.outputLimit} ${t('токенов на ответ','output tokens per request')}`:''}</small>
- ${job.titles?.length?`<ol>${job.titles.map(item=>`<li>${h(item)}</li>`).join('')}</ol>`:''}
+ <div id="lessonTitles">${lessonTitles(job)}</div>
+ ${building?`<p>${job.custom||job.replace?t('Окно можно закрыть и заниматься дальше.','You can close this window and go on studying.'):
+  t('Окно можно закрыть и заниматься: готовые уроки сами появятся в курсе. Первый обычно готов минут через десять.','You can close this window and study: finished lessons appear in your course by themselves. The first one usually takes about ten minutes.')}
+ ${t('Приложение и эту вкладку оставьте открытыми. Если что-то прервётся, готовые части сохранятся.','Keep the app and this tab open. If anything is interrupted, the finished sections are kept.')}</p>`:''}
  ${failures.map(([id,text])=>`<p class="error">${h(contentStepName(id))} — ${h(message(text))}</p>`).join('')}
  ${fix?`<label>${t('Сообщение для чата об ошибке','Correction message for the chat')}<textarea id="contentFix" rows="4" readonly>${h(fix)}</textarea></label>${B('content-copy:contentFix',t('Копировать сообщение','Copy message'),'FileText','smallbtn')}`:''}
  ${record?showPrompt(record):''}
  ${web&&step?`<p>${t('Откройте чат, вставьте запрос, затем перенесите весь ответ сюда.','Paste the prompt into chat, then bring the whole reply back here.')}</p>
  ${B('content-open',t('Копировать и открыть чат','Copy and open chat'),'ArrowUpRight','outline')}
  <label>${t('Ответ чата','Chat response')}<textarea id="contentResult" maxlength="72000" rows="5"></textarea></label>`:''}
- ${job.review?.length?`<details class="transfer"><summary>${t('Замечания проверки','Review findings')} · ${job.review.length}</summary>${job.review.map(item=>`<p><b>${h(contentStepName(item.lesson+'-'+item.part))}</b> · ${h(item.item)} · ${h(item.severity)} · <b>${item.state==='fixed'?t('исправлено','fixed'):t('открыто','open')}</b><br>${h(item.problem)} — ${h(item.fix)}</p>`).join('')}</details>`:''}
- ${job.sources?.map(contentSourceCard).join('')||''}
- ${contentHistory(records)}
- <div class="row wrap">${!ready&&!step?B('content-refresh',t('Обновить','Refresh'),'RefreshCw','smallbtn'):''}
+ ${!building&&job.review?.length?`<details class="transfer"><summary>${t('Замечания проверки','Review findings')} · ${job.review.length}</summary>${job.review.map(item=>`<p><b>${h(contentStepName(item.lesson+'-'+item.part))}</b> · ${h(item.item)} · ${h(item.severity)} · <b>${item.state==='fixed'?t('исправлено','fixed'):t('открыто','open')}</b><br>${h(item.problem)} — ${h(item.fix)}</p>`).join('')}</details>`:''}
+ ${building?'':(job.sources?.map(contentSourceCard).join('')||'')+contentHistory(records)}
+ <div class="row wrap">${!ready&&!step&&!building?B('content-refresh',t('Обновить','Refresh'),'RefreshCw','smallbtn'):''}
  ${B('content-cancel',t('Остановить и сохранить черновик','Stop and keep draft'),'X','smallbtn')}</div>`,
  ready?t('Добавить в курс','Add to course'):!step?'':web?t('Проверить ответ','Validate response'):job.done?t('Продолжить','Continue'):t('Создать','Generate'),async()=>{
   const state=contentDialog
@@ -109,11 +148,20 @@ async function renderContentGeneration(job,current=()=>true){
   submit.disabled=true
   try{
    if(ready)return await publishContent(job)
-   let failure=''
-   if(web)await contentAction('submit',job,{step,raw})
-   else failure=await runContentSteps(state,live)
-   if(live())await renderContentGeneration(await contentAction('status',state.job),live)
-   if(failure&&dialog.open)notice(message(failure),true)
+   if(!web){
+    const open=await contentAction('resume',job)
+    if(!live())return
+    buildLessons(open).catch(fail)
+    return await renderContentGeneration(open,live)
+   }
+   await contentAction('submit',job,{step,raw})
+   let next=await contentAction('status',job)
+   if(addsItself(next)){
+    await addLessons(next)
+    next=await contentAction('status',job)
+    if(next.state==='published')return await programmeReady(live())
+   }
+   if(live())await renderContentGeneration(next,live)
   }catch(err){
    if(live()){
     await renderContentGeneration(await contentAction('status',job),live)
@@ -124,48 +172,187 @@ async function renderContentGeneration(job,current=()=>true){
  })
 }
 
-// Runs independent sections side by side. Only a rejected reply is repeated, twice at most.
-async function runContentSteps(state,live){
- const running=new Map(),done=new Set(),tries={},again=[]
- let failure=''
- const show=()=>{
-  const status=live()&&dialog.querySelector('[role=status]')
-  if(status)status.textContent=t('Создаю уроки','Creating lessons')+' · '+state.job.done+t(' из ',' of ')+state.job.total+
-   ' · '+[...running.keys()].map(contentStepName).join(', ')
- }
- const run=step=>running.set(step,contentAction('run',state.job,{step}).then(view=>{
+// Requests the open sections, several at a time, until the draft is complete. Closing the window does not stop it.
+// A rejected reply is asked for again, twice at most. With the ChatGPT plan a lost connection is tried again as well,
+// a paid service is never called again without the learner. Every section is stored on arrival, so any end is only a pause.
+async function buildLessons(job){
+ if(builds.has(job.id))return
+ const running=new Map(),build={job,running,stop:false,failure:''}
+ builds.set(job.id,build)
+ const done=new Set(),given=new Set(),tries={},again=[],pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+ let last=''
+ const run=step=>running.set(step,contentAction('run',job,{step}).then(view=>{
   done.add(step)
   view.next.forEach(name=>done.delete(name)) // the second pass has sent a section back
-  if(view.done>=state.job.done||step.endsWith('-review'))state.job=view
- },err=>{
+  if(view.done>=build.job.done||step.endsWith('-review'))build.job=view
+ },async err=>{
   tries[step]=(tries[step]||0)+1
-  if(err.message.startsWith('CONTENT:')&&tries[step]<3)again.push(step)
-  else failure||=err.message
+  if(err.message.startsWith('CONTENT:')){
+   if(tries[step]<3)again.push(step)
+   else{given.add(step);last=err.message}
+  }else if(job.mode==='plan'&&tries[step]<4&&(err instanceof TypeError||['NETWORK','BUSY'].includes(err.message))){
+   await pause(retryPause*tries[step])
+   again.push(step)
+  }else build.failure||=err.message
  }).finally(()=>running.delete(step)))
- const waiting=()=>[...new Set([...again,...state.job.next])].filter(step=>!running.has(step)&&!done.has(step))
- while(live()){
-  while(!failure&&running.size<(state.job.parallel||1)&&waiting().length){
-   const step=waiting()[0],n=again.indexOf(step)
-   if(n>=0)again.splice(n,1)
-   run(step)
-  }
-  show()
-  if(running.size){await Promise.race(running.values());continue}
-  if(failure||state.job.ready)break
-  state.job=await contentAction('status',state.job)
-  if(!waiting().length)break
+ const waiting=()=>[...new Set([...again,...build.job.next])].filter(step=>!running.has(step)&&!done.has(step)&&!given.has(step))
+ const add=async()=>{
+  if(!addsItself(build.job))return
+  const waited=!build.job.added.includes(1)
+  try{
+   await addLessons(build.job)
+   build.job=await contentAction('status',job)
+   if(C.id===job.cid&&(screen==='course'||screen==='home'&&!main.contains(document.activeElement)))draw()
+   if(waited&&!build.stop)offerFirst(build.job)
+  }catch(err){build.failure||=err.message}
  }
- return failure
+ try{
+  while(!build.stop){
+   while(!build.failure&&running.size<(build.job.parallel||1)&&waiting().length){
+    const step=waiting()[0],n=again.indexOf(step)
+    if(n>=0)again.splice(n,1)
+    run(step)
+   }
+   showBuild(build)
+   if(running.size){await Promise.race(running.values());await add();continue}
+   if(build.failure||build.job.ready)break
+   build.job=await contentAction('status',job)
+   await add()
+   if(waiting().length)continue
+   if(!build.job.steps.some(step=>step.state==='running'))break
+   await pause(4000) // requested before this page was reloaded
+  }
+  await Promise.all(running.values())
+  await add()
+  build.job=await contentAction('status',job)
+ }catch(err){build.failure||=err.message}
+ finally{builds.delete(job.id)}
+ const open=dialog.open&&contentDialog?.job.id===job.id,failure=build.failure||last
+ if(build.failure==='CONFLICT')return fail(Error('CONFLICT'))
+ if(build.job.state==='published')return programmeReady(open)
+ if(open)await renderContentGeneration(build.job)
+ await loadDrafts()
+ if(build.stop)return
+ if(failure)notice((open?'':t('Создание уроков приостановлено, готовые части сохранены. ','Lesson creation is paused, the finished sections are kept. '))+message(failure),true)
+ else if(!open&&build.job.ready)notice(t('Урок готов. Добавьте его на странице «Мой курс».','The lesson is ready. Add it on the Course page.'),true)
+}
+
+function showBuild(build){
+ if(dialog.open&&contentDialog?.job.id===build.job.id){
+  const status=dialog.querySelector('[role=status]')
+  if(status)status.textContent=buildStatus(build)
+  if($('#lessonTitles'))$('#lessonTitles').innerHTML=lessonTitles(build.job)
+ }
+ paintDrafts()
+}
+
+// The learner need not wait for the rest of the programme. An open lesson or window is not interrupted.
+function offerFirst(job){
+ const lesson=firstLesson(job)
+ if(!lesson||dialog.open)return
+ if(screen==='lesson')return notice(t('Первый урок новой программы готов. Он ждёт на странице «Мой курс».','The first lesson of your new programme is ready on the Course page.'))
+ modal(t('Первый урок готов','Your first lesson is ready'),`<p><b>${h(lesson.title)}</b><br>${h(trGoal(lesson))}</p>
+ <p>${job.state==='published'?'':t('Остальные уроки создаются в фоне и появятся в курсе сами.','The other lessons are being created in the background and will appear in your course.')}</p>`,
+ t('Начать урок','Start lesson'),()=>{close();return start(lesson)})
+}
+
+async function programmeReady(open){
+ if(open){contentDialog=null;close();await go('course')}else await loadDrafts()
+ notice(t('Все уроки программы готовы и добавлены в курс.','All lessons of the programme are ready and in your course.'),true)
+}
+
+// Unfinished drafts on the course page.
+async function loadDrafts(){
+ const cid=C.id
+ try{
+  const list=await contentApi('list')
+  if(C.id===cid)drafts={cid,list}
+ }catch{return}
+ paintDrafts()
+}
+function paintDrafts(){if($('#courseDrafts'))$('#courseDrafts').innerHTML=draftRows()}
+function draftRows(){
+ if(drafts.cid!==C.id)return ''
+ return drafts.list.filter(job=>job.done||builds.has(job.id)).map(item=>{
+  const build=builds.get(item.id),job=build?.job||item,several=job.count>1
+  const state=build?t('Создаётся','In progress'):job.ready?t('Готово','Ready'):t('Приостановлено','Paused')
+  return `<div class="note spread wrap mt"><div class="fill"><b>${h(draftTitle(job))}</b><br><small>${state} · ${several?t('готово уроков ','lessons ready ')+(job.added?.length||0)+t(' из ',' of ')+job.count+' · ':''}${
+   t('части ','sections ')+job.done+t(' из ',' of ')+job.total}</small></div>
+  ${beginButton(job)}${build?B('content-show:'+job.id,t('Открыть','Open'),'','smallbtn'):B('content-resume:'+job.id,job.ready?t('Открыть','Open'):t('Продолжить','Continue'),'Play','smallbtn')+
+   iconBtn('content-drop:'+job.id,'Trash2',t('Удалить черновик','Delete draft'))}</div>`
+ }).join('')
+}
+
+// A programme grows by itself. A single lesson, above all one that replaces another, waits for the learner.
+const addsItself=job=>!job.custom&&!job.replace&&!!job.finished?.length
+
+// Puts the finished lessons into the course without touching anything the learner is doing in the others.
+async function addLessons(job){
+ let result,saved=true
+ const op=queue.catch(()=>{saved=false}).then(async()=>{
+  if(conflict)throw Error('CONFLICT')
+  result=await contentAction('publish',job,{rev})
+  rev=result.rev
+  const fresh=result.state.courses.find(c=>c.id===job.cid),own=S.courses.find(c=>c.id===job.cid)
+  if(fresh&&own){
+   const mine=new Map(own.lessons.map(l=>[l.id,l])),known=new Set(fresh.lessons.map(l=>l.id))
+   own.lessons=[...fresh.lessons.map(l=>l.id!==job.replace&&mine.get(l.id)||l),...own.lessons.filter(l=>!known.has(l.id))]
+   additions++
+  }
+  if(saved&&queue===tail)dirty=false
+ }),tail=op.catch(()=>{})
+ queue=tail
+ await op
+ footer()
+ return result
 }
 
 async function publishContent(job){
- await queue
- const result=await contentAction('publish',job,{rev})
- rev=result.rev;S=result.state;C=S.courses.find(course=>course.id===S.cid)
+ const result=await addLessons(job)
  contentDialog=null;close()
  const lesson=C.lessons.find(l=>l.id===(job.replace||result.lessonIds[0]))
  if(job.replace){stopVoice();stopSound();L=null;clearDraft(lesson);lesson.words.forEach(wordsAdd)}
  if(job.replace||job.custom)await start(lesson);else await go('course')
+}
+
+// A programme as a file, without answers and results.
+function programmeFile(){
+ const lessons=C.lessons.filter(l=>['course','extra'].includes(l.kind))
+ const parts=[...new Map(lessons.filter(l=>l.programme).map(l=>[l.programme.id,programmeLabel(l.programme)]))]
+ modal(t('Программа в файле','Programme file'),`<p>${t('В файл попадают уроки со всеми заданиями, но без ваших ответов и результатов. Его можно загрузить в другой курс этого языка или на другом компьютере. Записи голосов в файл не входят.',
+  'The file holds the lessons with all exercises, without your answers and results. Load it into another course in the same language or on another PC. Voice recordings are not included.')}</p>
+ <label>${t('Загрузить из файла','Load from a file')}<input type="file" id="programmeInput" accept=".json,application/json"></label>
+ ${lessons.length?`<label>${t('Сохранить в файл','Save to a file')}<select name="part"><option value="">${t('Все уроки курса','All lessons of the course')} · ${lessons.length}</option>${
+  parts.map(([key,name])=>`<option value="${h(key)}">${h(name)} · ${lessons.filter(l=>l.programme?.id===key).length}</option>`).join('')}</select></label>`:''}`,
+ lessons.length?t('Сохранить в файл','Save to a file'):'',async data=>{
+  await save()
+  const chosen=lessons.filter(l=>!data.part||l.programme?.id===data.part)
+  const file=await api('programme/save',{cid:C.id,lessons:chosen.map(l=>l.id)})
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:'application/json'}))
+  link.download=['English Academy',C.language,C.level,dateKey()].join(' ').replace(/[\\/:*?"<>|]/g,'')+'.json'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+  close();notice(t('Файл сохранён в папку загрузок браузера.','The file is in your browser’s downloads folder.'))
+ })
+ $('#programmeInput').onchange=e=>loadProgramme(e.target).catch(fail)
+}
+async function loadProgramme(field){
+ const file=field.files[0],course=C
+ if(!file)return
+ if(file.size>3e7)throw Error('PROGRAMME')
+ const data=await api('programme/load',{cid:C.id,text:await file.text()})
+ field.value=''
+ if(C!==course||!dialog.open)return
+ if(data.language.toLowerCase()!==C.language.toLowerCase())return notice(t('В файле программа для другого языка: ','This programme is for another language: ')+data.language+'. '+
+  t('Сначала выберите или добавьте такой курс.','Select or add that course first.'))
+ const base=C.baseLanguage||'Russian'
+ if(!confirm(t('Добавить уроки в текущий курс?','Add these lessons to the current course?')+'\n\n'+data.language+' · '+data.level+' · '+t('уроков: ','lessons: ')+data.lessons.length+
+  (data.level!==C.level?'\n'+t('Уровень вашего курса — ','Your course level is ')+C.level:'')+
+  (data.baseLanguage!==base?'\n'+t('Язык объяснений в файле — ','Explanations in the file are in ')+data.baseLanguage:'')))return
+ C.lessons.push(...data.lessons)
+ await save();close();await go('course')
+ notice(t('Уроки добавлены в конец программы.','The lessons are at the end of your programme.'))
 }
 
 async function upgradeLesson(l){
@@ -192,11 +379,27 @@ async function handleContent(kind,value){
   const rules=await contentApi('rules')
   return notice(t('Папка правил','Rules folder')+' · '+rules.folder)
  }
+ if(kind==='content-show')return builds.has(value)&&renderContentGeneration(builds.get(value).job)
+ if(kind==='content-example'){
+  dialog.querySelector('[name=topic]').value=t(...topicExamples[value])
+  return
+ }
+ if(kind==='content-drop'){
+  const job=drafts.list.find(item=>item.id===value)
+  if(!job||!confirm(t('Удалить черновик? Уроки, которые уже в курсе, останутся.','Delete this draft? Lessons already in your course stay.')))return
+  await contentAction('drop',job)
+  return loadDrafts()
+ }
  const state=contentDialog
  if(!state)return
  const {job,step}=state
+ if(kind==='content-cancel'&&builds.has(job.id)){
+  const build=builds.get(job.id)
+  build.stop=true;showBuild(build)
+  return
+ }
  if(kind==='content-cancel'){
-  contentDialog=null;close();await contentAction('cancel',job);return
+  contentDialog=null;close();await contentAction('cancel',job);return loadDrafts()
  }
  if(kind==='content-refresh')return renderContentGeneration(await contentAction('status',job))
  if(kind==='content-record'){
@@ -221,13 +424,16 @@ async function handleContent(kind,value){
  }
 }
 
+// Next to the lesson goal. A word opens with its example.
 function lessonWords(l){
  if(l.index===5||!l.words.length)return ''
- const levels={new:t('новое','new'),review:t('повторение','review')}
  const recalled=Object.values(l.activityWork?.['0']?.lexical||{}).some(a=>a.feedback)
- return `<details class="wordHelp" data-words ${l.index===0&&!recalled?'open':''}><summary>${t('Слова урока','Words for this lesson')} · ${l.words.length}</summary>
- ${l.words.map(w=>`<p><b>${h(w.term)}</b> — ${h(w.meaning)}${levels[w.status]?` <small>· ${levels[w.status]}</small>`:''}<br>
- ${h(w.example)}<br><small>${h(w.translation||'')}</small></p>`).join('')}</details>`
+ const locale=h(l.contentLanguages?.locale||C.locale)
+ const list=(words,title)=>words.length?`${title?`<h4>${title} · ${words.length}</h4>`:''}${words.map(w=>`<details><summary><b lang="${locale}">${h(w.term)}</b><span>${h(w.meaning)}</span></summary>
+ <p><span lang="${locale}">${h(w.example)}</span>${w.translation?`<small>${h(w.translation)}</small>`:''}</p></details>`).join('')}`:''
+ const review=l.words.filter(w=>w.status==='review'),fresh=l.words.filter(w=>w.status!=='review')
+ return `<details class="lessonWords" data-words ${l.index===0&&!recalled?'open':''}><summary>${t('Слова урока','Words for this lesson')} · ${l.words.length}</summary>
+ <div>${list(fresh,review.length?t('Новые','New'):'')}${list(review,t('Повторение','Review'))}</div></details>`
 }
 
 function savedActivity(l,key,id){
@@ -348,7 +554,10 @@ function independentWorkbook(l){
  if(!task)return ''
  const work=l.transferWork||{}
  return `<details class="wordHelp" ${work.draft||work.feedback||practiceCount(l)===l.exercises.length?'open':''}>
- <summary>${t('Самостоятельная практика','Independent application')}</summary><p>${h(task.prompt)}</p>
+ <summary>${t('Напишите свой текст с этой грамматикой','Write your own text with this grammar')}</summary>
+ <small>${t('В упражнениях вы выбирали готовые формы, здесь применяете их сами. Преподаватель проверит текст по пунктам под заданием. Этот шаг можно пропустить.',
+  'The exercises gave you the sentences, here you make your own. Your tutor checks the text against the points below the task. You can skip this step.')}</small>
+ <p>${h(task.prompt)}</p>
  <ul>${task.criteria.map(item=>`<li>${h(item)}</li>`).join('')}</ul>
  <label>${t('Ваш ответ','Your reply')}<textarea id="transferDraft" maxlength="6000" rows="3">${h(work.draft??work.answer)}</textarea></label>
  ${B('check-transfer',cfg()?t('Проверить ответ','Check reply'):t('Сохранить ответ','Save reply'),'Check','outline')}
@@ -386,18 +595,49 @@ function speakScaffold(l,speed=.85,end=()=>{}){
  speak(s.phrase,speed,()=>speak(s.meaning,speed,()=>speak(s.response,speed,()=>speak(s.guided,speed,end,target),target),baseLocale()),target)
 }
 
+// The grammar chart of a lesson. The AI supplies the words, the drawing is always the same.
+function grammarChart(plan){
+ const {idea,picture,table,compare,mistake}=plan.visual,lang=`lang="${h(L.contentLanguages?.locale||C.locale)}"`
+ const marked=text=>`<span ${lang}>${h(text).replace(/\*\*(.+?)\*\*/g,'<mark>$1</mark>')}</span>`
+ const note=text=>text?`<small>${h(text)}</small>`:''
+ const at=x=>Math.min(100,Math.max(0,x*10))
+ const time=row=>{
+  const from=at(row.from),to=at(row.to),width=to-from
+  const shape=row.mark==='point'?`<i class="moment" style="left:${from}%"></i>`:
+   row.mark==='repeat'?[0,1,2,3].map(n=>`<i class="moment" style="left:${from+width*n/3}%"></i>`).join(''):
+   `<i class="stretch" style="left:${from}%;width:${width}%"></i>`
+  return `<div class="timeRow"><p>${marked(row.text)}${note(row.note)}</p><div class="track">${shape}<b></b></div></div>`
+ }
+ const pictures={
+  timeline:rows=>`<div class="timeline">${rows.map(time).join('')}<div class="timeAxis"><span>${t('раньше','past')}</span><b>${t('сейчас','now')}</b><span>${t('позже','future')}</span></div></div>`,
+  scale:rows=>`<div class="scale">${rows.map(row=>`<div><p>${marked(row.text)}${note(row.note)}</p><div class="track"><i class="stretch" style="left:0;width:${Math.max(2,row.level)}%"></i></div></div>`).join('')}</div>`,
+  steps:rows=>`<ol class="steps">${rows.map(row=>`<li><small>${h(row.when)}</small><p>${marked(row.text)}</p>${note(row.note)}</li>`).join('')}</ol>`
+ }
+ return `<div class="grammarChart"><p class="idea">${h(idea)}</p>
+ ${picture?pictures[picture.kind]?.(picture.rows)||'':''}
+ ${table?`<div class="tableWrap"><table><thead><tr>${table.head.map((x,n)=>`<th scope="col" ${n===table.key?'class="key"':''}>${h(x)}</th>`).join('')}</tr></thead>
+ <tbody>${table.rows.map(row=>`<tr>${row.map((x,n)=>`<td ${n===table.key?'class="key"':''}>${h(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+ ${compare.length?`<div class="compare">${compare.map(x=>`<div><b>${h(x.form)}</b><small>${h(x.when)}</small><p>${marked(x.text)}</p></div>`).join('')}</div>`:''}
+ <div class="mistake"><p class="no">${I('X',17)}<s ${lang}>${h(mistake.wrong)}</s></p><p class="yes">${I('Check',17)}${marked(mistake.right)}</p>${note(mistake.why)}</div>
+ <details><summary>${t('Подробное объяснение','Full explanation')}</summary><p>${h(plan.rule||plan.ruleEN)}</p><div class="exampleLine" ${lang}>${h(plan.example)}</div></details></div>`
+}
+
 // Listening tracks. A track keeps its position, speed and waveform while the app is open; nothing here is saved.
 const tracks={},trackBars=150
 let recordingPlayback=null
 const trackKey=l=>l.id+':'+l.index+':'+roundAt(l)
 const naturalVoice=v=>/Natural|Online|Google/.test(v.name)
+// The newer multilingual voices sound like conversation and leave a shorter silence after each line.
+const talkingVoice=v=>/Multiling/.test(v.name)
 const manVoice=/(?:^| )(Ryan|Thomas|Guy|Christopher|Eric|Roger|Steffan|Andrew|Brian|William|Liam|Connor|Mitchell|Henri|Remy|Antoine|Jean|Conrad|Killian|Florian|Alvaro|Jorge|Diego|Giuseppe|Antonio|Duarte|Dmitry|Yunxi|Yunjian|Yunyang|Keita|InJoon|Hyunsu|Hamed|Madhur|Male|David|Mark|George|Paul|Claude|Rémy|인준|Дмитрий|Pavel)/
 const childVoice=/\b(Ana|Maisie|Eloise|Gisela)\b/
 function voicesFor(locale){
  const tag=v=>v.lang.replace('_','-').toLowerCase(),wanted=locale.toLowerCase()
  const all=(window.speechSynthesis?.getVoices()||[]).filter(v=>!childVoice.test(v.name))
  const same=all.filter(v=>tag(v)===wanted),near=all.filter(v=>tag(v).split('-')[0]===wanted.split('-')[0]&&tag(v)!==wanted)
- return [...same.filter(naturalVoice),...near.filter(naturalVoice),...(same.length?same:near).filter(v=>!naturalVoice(v))]
+ const natural=[...same,...near].filter(naturalVoice)
+ const usual=v=>tag(v)===wanted?0:tag(v)==='en-us'?1:2
+ return [...natural.filter(talkingVoice).sort((a,b)=>usual(a)-usual(b)),...natural.filter(v=>!talkingVoice(v)),...(same.length?same:near).filter(v=>!naturalVoice(v))]
 }
 // Edge delivers its voice list a moment after the page has loaded.
 const voiceList=()=>new Promise(done=>{
@@ -591,7 +831,7 @@ async function playRecording(l,rate,end){
    if(!response.ok)throw Error((await response.json()).error||'TTS')
    const raw=await response.blob()
    if(!active()||recordingPlayback!==playing)return
-   if(response.headers.get('X-Recording-Note')==='fallback')notice(t('Голоса OpenAI недоступны, звучит голос Windows.','OpenAI voices are unavailable; using a Windows voice.'))
+   if(response.headers.get('X-Recording-Note')==='fallback')notice(t('Выбранные голоса недоступны, звучит голос Windows.','The chosen voices are unavailable; using a Windows voice.'))
    await readWave(track,raw)
    if(!active()||recordingPlayback!==playing)return
    track.source=response.headers.get('X-Recording');track.url=URL.createObjectURL(raw)
@@ -600,7 +840,8 @@ async function playRecording(l,rate,end){
  }catch(err){
   if(err.name==='AbortError'||recordingPlayback!==playing||playing.paused||!active())return
   haltTrack(playing);playing.player=null
-  if(err.message!=='NATURAL')notice(info.speech?.enabled?t('Голоса OpenAI недоступны, звучит голос браузера.','OpenAI voices are unavailable; using a browser voice.'):
+  const maker={gemini:'Gemini',openai:'OpenAI'}[info.speech?.source]
+  if(err.message!=='NATURAL')notice(maker?t('Голоса '+maker+' недоступны, звучит голос браузера. ',maker+' voices are unavailable; using a browser voice. ')+message(err.message):
    t('Запись недоступна, звучит голос браузера.','The recording is unavailable; using a browser voice.'))
   browser()
  }
@@ -608,12 +849,13 @@ async function playRecording(l,rate,end){
 
 // The player. The picture is flat until a recording is loaded; browser voices leave no recording to draw.
 function trackNote(track){
- if(track.source==='openai')return t('Голос ИИ','AI voice')
+ if(['gemini','openai'].includes(track.source))return t('Голос ИИ','AI voice')
  if(track.source==='windows'||track.source==='browser'&&!voicesFor(track.locale).some(naturalVoice))
-  return t('Это механический голос Windows. Естественные голоса есть в Microsoft Edge или в настройках Live (OpenAI).','This is a mechanical Windows voice. Natural voices come with Microsoft Edge or from the Live settings (OpenAI).')
+  return t('Это механический голос Windows. Откройте приложение в Microsoft Edge или выберите другие голоса.','This is a mechanical Windows voice. Open the app in Microsoft Edge or choose other voices.')
  return ''
 }
-const clockLabel=track=>fmt(Math.floor(track.time))+' / '+(track.peaks||track.url?'':'≈ ')+fmt(Math.round(track.duration))
+const recordingNow=track=>recordingPlayback?.track===track&&!recordingPlayback.player&&!recordingPlayback.utterance
+const clockLabel=track=>recordingNow(track)?(info.speech?.source!=='browser'&&track.key.split(':').at(-2)==='2'?t('Записываю…','Recording…'):t('Загрузка…','Loading…')):fmt(Math.floor(track.time))+' / '+(track.peaks||track.url?'':'≈ ')+fmt(Math.round(track.duration))
 function listenControls(l,task){
  if(!task?.audio&&!task?.listening)return ''
  const track=trackOf(l,task),text=task.listening?task.listening.turns.map(turn=>`<p><b>${h(turn.speaker)}</b> · ${h(turn.text)}</p>`).join(''):h(task.audio)
@@ -627,7 +869,7 @@ function listenControls(l,task){
  <span class="playerTime">${clockLabel(track)}</span>
  <select data-rate aria-label="${t('Скорость','Speed')}">${[.6,.75,.85,1,1.25].map(x=>`<option value="${x}" ${x===(track.rate||1)?'selected':''}>${x}×</option>`).join('')}</select>
  ${B('script',t('Текст записи','Transcript')+I('ChevronDown',15),'','smallbtn',`aria-expanded="${!!l.script}"`)}</div>
- <small data-track="${h(track.key)}" ${note?'':'hidden'}>${h(note)}</small>
+ <div class="playerNote"><small data-track="${h(track.key)}" ${note?'':'hidden'}>${h(note)}</small>${info?.speech?.keys?B('voices',t('Голоса','Voices'),'AudioLines','smallbtn'):''}</div>
  ${l.script?`<div class="note mt" lang="${h(track.locale)}">${text}</div>`:''}</section>`
 }
 function paintPlayer(track){
@@ -647,6 +889,26 @@ function paintPlayer(track){
   const small=box.querySelector('[data-track]'),note=trackNote(track)
   small.hidden=!note;small.textContent=note
  }
+}
+// Who reads the listening tracks.
+function voiceSettings(){
+ const {source,keys,rates}=info.speech,price=x=>t('около $'+String(x).replace('.',',')+' за минуту','about $'+x+' per minute')
+ const choice=(value,name,text)=>`<label class="voiceChoice"><input type="radio" name="source" value="${value}" ${source===value?'checked':''}><span><b>${name}</b><small>${text}</small></span></label>`
+ modal(t('Голоса аудирования','Listening voices'),`<div class="stack">
+ ${choice('gemini',t('Google Gemini · играет сцену','Google Gemini · acts the scene'),t('Весь диалог записывается сразу, с интонацией для каждой реплики. Есть бесплатный лимит, дальше ','The whole conversation is recorded at once, with acting for every line. There is a free allowance, then ')+price(rates.gemini)+'.')}
+ <div id="geminiKey" ${source==='gemini'?'':'hidden'}>${input('geminiKey',t('Ключ Google Gemini','Google Gemini key'),'','type="password" maxlength="500" spellcheck="false" autocomplete="off" placeholder="'+(keys.gemini?t('Ключ сохранён в Windows','Key saved in Windows'):'API Key')+'"',false)}
+ <small><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">${t('Получить ключ','Get a key')} ↗</a> · ${t('Google получает текст записи. При бесплатном доступе он может использовать его для улучшения своих продуктов.','Google receives the text of the recording. With free access it may use the text to improve its products.')}</small></div>
+ ${choice('openai','OpenAI',t('По одной реплике, ','One line at a time, ')+price(rates.openai)+'. '+(keys.openai?t('Используется сохранённый ключ OpenAI.','Uses your saved OpenAI key.'):t('Сначала добавьте ключ OpenAI в настройках Live.','Add an OpenAI key in the Live settings first.')))}
+ ${choice('browser',t('Голоса браузера','Browser voices'),t('Бесплатно и сразу, но это чтение вслух, без игры. Лучше всего звучат в Microsoft Edge.','Free and immediate, but they read aloud and do not act. Best in Microsoft Edge.'))}
+ <small>${t('Каждая запись делается один раз и сохраняется на этом компьютере. Все голоса созданы ИИ.','Each track is recorded once and saved on this PC. All voices are AI-generated.')}</small></div>`,saveLabel(),async d=>{
+  if(d.source==='gemini'&&!keys.gemini&&!d.geminiKey.trim())throw Error('KEY')
+  if(d.source==='openai'&&!keys.openai)throw Error('KEY')
+  info=await api('speech/settings',{source:d.source,key:d.source==='gemini'?d.geminiKey:''})
+  stopRecordingPlayback()
+  for(const [key,track] of Object.entries(tracks)){if(track.url)URL.revokeObjectURL(track.url);delete tracks[key]}
+  close();draw()
+ })
+ dialog.querySelector('.stack').onchange=e=>{if(e.target.name==='source')dialog.querySelector('#geminiKey').hidden=e.target.value!=='gemini'}
 }
 const replayRow=(l,item)=>{
  const turn=item.evidence?.turn

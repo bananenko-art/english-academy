@@ -456,10 +456,14 @@ class AcademyTest(unittest.TestCase):
                     with patch('recordings.get_recording',side_effect=providers.Problem('TTS')),patch('speech.client',return_value=None):
                         self.assertEqual(json.loads(call('POST','/api/recording',body)[2]),{'error':'TTS'})
                     with patch('providers.key',return_value=''):
-                        reply=json.loads(call('POST','/api/speech/settings',dict(enabled=True))[2])
-                        self.assertEqual(set(reply),{'available','enabled','model','rate'})
-                        self.assertTrue(reply['enabled'])
-                        self.assertTrue(academy.route('status',{})['speech']['enabled'])
+                        reply=json.loads(call('POST','/api/speech/settings',dict(source='openai'))[2])
+                        self.assertEqual(set(reply['speech']),{'source','keys','rates'})
+                        self.assertEqual(academy.route('status',{})['speech']['source'],'openai')
+                    with patch('providers.protect',side_effect=lambda v,*a:'sealed-'+v[::-1]):
+                        raw=call('POST','/api/speech/settings',dict(source='gemini',key=' new-key '))[2]
+                        self.assertNotIn(b'new-key',raw)
+                        self.assertEqual(academy.get('keys')['Gemini'],'sealed-yek-wen')
+                    self.assertEqual(json.loads(call('POST','/api/speech/settings',dict(source='other'))[2]),{'error':'CONFIG'})
             finally:
                 server.shutdown()
                 thread.join(2)
