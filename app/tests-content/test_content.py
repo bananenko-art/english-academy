@@ -945,7 +945,7 @@ class RequestTests(JobCase):
         self.enterContext(patch.object(academy.plan, 'complete', side_effect=AssertionError('Another service')))
         with patch.object(providers, 'key', return_value='') as key, patch.object(providers, 'completion') as remote:
             view = self.begin(mode='api')
-            self.assertEqual((view['provider'], view['model'], view['outputLimit']), ('OpenAI', providers.MODELS['OpenAI'], 24_000))
+            self.assertEqual((view['provider'], view['model'], view['outputLimit']), ('OpenAI', providers.MODELS['OpenAI'], 48_000))
             self.refused('^KEY$', 'run', step='outline')
             self.assertEqual(self.action('status')['used'], 0)
             key.return_value = 'dummy-only'
@@ -953,7 +953,7 @@ class RequestTests(JobCase):
             usage = dict(provider='OpenAI', model=view['model'], inp=15, out=12)
             remote.return_value = ('{"request":', usage)
             self.refused('CONTENT:the reply is cut off', 'run', step='outline')
-            remote.assert_called_once_with('OpenAI', view['model'], 'dummy-only', prompt, max_output=24_000, timeout=240)
+            remote.assert_called_once_with('OpenAI', view['model'], 'dummy-only', prompt, max_output=48_000, timeout=480)
             self.assertEqual(len(academy.charges(self.cid)), 1)  # a useless reply is paid for as well
             self.assertNotIn('dummy-only', json.dumps(self.action('status')))
             remote.side_effect = lambda *args, **options: (reply(args[3]), usage)
@@ -963,6 +963,49 @@ class RequestTests(JobCase):
             self.assertEqual(self.action('resume')['model'], 'another-model')
             self.action('run', step='1-words')
             self.assertEqual(remote.call_args.args[1], 'another-model')
+
+    def test_selected_model_writes_the_lessons(self):
+        import writers
+        status = dict(connected=True, models=[dict(id='gpt-6.2-sol', name='Sol'), dict(id='gpt-6.3-astra', name='Astra'), dict(id='new-name', name='New')])
+        remote = self.connect(lambda prompt, **options: (reply(prompt), self.usage()))
+        self.enterContext(patch.object(academy.plan, 'status', return_value=status))
+        view = self.begin(mode='plan')
+        self.assertNotIn('writer', view)
+        listing = academy.route('writers', {})
+        self.assertEqual([(m['name'], m['best']) for m in listing['models']], [('Astra', True), ('Sol', False), ('New', False)])
+        self.assertEqual((listing['selected'], listing['claude']), ('plan|ChatGPT|gpt-6.3-astra', False))
+        claude = [dict(id=i, display_name=i) for i in ('claude-haiku-4-5-20251001', 'claude-opus-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2',
+                                                      'claude-sonnet-5-6', 'claude-mythos-5-2')]
+        with patch.object(providers, 'post', side_effect=providers.Problem('KEY')):
+            with self.assertRaisesRegex(providers.Problem, '^KEY$'):
+                academy.route('connect', dict(provider='Claude', key='sk-wrong'))
+        self.assertNotIn('Claude', academy.get('keys', {}))
+        with patch.object(providers, 'post', return_value=json.dumps(dict(data=claude))) as post, patch.object(providers, 'protect', side_effect=lambda v, d=False: v):
+            self.assertTrue(academy.route('connect', dict(provider='Claude', key='sk-test'))['keys']['Claude'])
+            listing = academy.route('writers', {})
+            self.assertEqual(post.call_count, 1)  # the list is kept for a day
+            self.assertEqual([m['value'].split('|')[2] for m in listing['models'] if m['provider'] == 'Claude'],
+                             ['claude-fable-5-2', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-haiku-4-5'])
+            self.assertEqual([m['name'] for m in listing['models'] if m['best']], ['Astra', 'claude-fable-5-2'])
+            self.assertEqual(listing['selected'], 'plan|ChatGPT|gpt-6.3-astra')  # nothing paid without a choice
+            view = self.action('writer', writer='api|Claude|claude-fable-5-2')
+            self.assertEqual((view['mode'], view['provider'], view['model']), ('api', 'Claude', 'claude-fable-5-2'))
+            self.assertNotIn('sk-test', json.dumps(view))
+            with patch.object(providers, 'completion', side_effect=lambda *args, **options: (reply(args[3]), self.usage())) as paid:
+                self.action('run', step='outline')
+                self.assertEqual(paid.call_args.args[:3], ('Claude', 'claude-fable-5-2', 'sk-test'))
+            self.assertEqual(remote.call_count, 0)
+            self.assertEqual(academy.route('writers', {})['selected'], 'api|Claude|claude-fable-5-2')
+            # The same draft goes on with the plan.
+            self.action('writer', writer='plan|ChatGPT|gpt-6.2-sol')
+            self.action('run', step='1-words')
+            self.assertEqual(remote.call_args.kwargs['model'], 'gpt-6.2-sol')
+            for wrong in ('plan|ChatGPT|unknown', 'api|Other|x', 'web', 'api|Claude|bad name'):
+                self.refused('^CONFIG$', 'writer', writer=wrong)
+            self.action('writer', writer='api|Claude|claude-opus-5-6')
+            academy.route('connect', dict(provider='Claude', remove=True))
+            self.assertEqual((academy.get('writer', ''), academy.route('writers', {})['selected']), ('', 'plan|ChatGPT|gpt-6.3-astra'))
+            self.refused('^KEY$', 'run', step='1-grammar')
 
     def test_no_repetition_and_no_other_service_after_an_error(self):
         remote = self.connect(providers.Problem('NETWORK'))

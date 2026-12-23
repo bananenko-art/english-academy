@@ -246,6 +246,13 @@ def route(path,d):
         import content_jobs
         return content_jobs.route(sys.modules[__name__],path[8:],d)
     if path=='recording': return recording(d)
+    if path=='writers':
+        import writers
+        return writers.options(sys.modules[__name__],current()[1] or {})
+    if path=='connect':
+        import writers
+        writers.connect(sys.modules[__name__],d)
+        return info()
     if path in ('programme/save','programme/load'):
         import programmes
         c=next(c for c in current()[1]['courses'] if c['id']==d['cid'])
@@ -290,16 +297,19 @@ def route(path,d):
         keys=get('keys',{})
         models={}
         rates={}
+        lists=get('catalogue',{})
         for p in ai.MODELS:
             val=d['keys'].get(p,'').strip()
             if val:
                 if len(val)>500 or not val.isascii() or not val.isprintable(): raise Problem('KEY')
                 keys[p]=ai.protect(val)
+                lists.pop(p,None)
             if p in d.get('remove',[]): keys.pop(p,None)
             models[p]=ai.valid_model(d['models'][p])
             rates[p]={k:min(max(float(v or 0),0),100000) for k,v in d['rates'][p].items()}
         put('liveModel',ai.valid_model(d['liveModel']))
         put('keys',keys)
+        put('catalogue',lists)
         put('models',models)
         put('rates',rates)
         return info()

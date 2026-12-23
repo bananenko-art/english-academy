@@ -212,11 +212,12 @@ class Plan:
             self.write({k:s[k] for k in ('sub','client_id') if k in s})
             return {'revoked':revoked}
 
-    def complete(self,prompt,timeout=100):
+    def complete(self,prompt,timeout=100,model=None):
         with guard:
             s=self.ready()
             if not s.get('model'): self.catalogue(s)
-        body=dict(model=s['model'],input=[dict(role='user',content=prompt)],stream=True,store=False)
+        model=model or s['model']
+        body=dict(model=model,input=[dict(role='user',content=prompt)],stream=True,store=False)
         text,usage=request(RESOURCE+'/responses',token=s['access_token'],body=body,timeout=timeout)
-        return text,dict(provider='ChatGPT',model=s['model'],inp=usage.get('input_tokens',0),out=usage.get('output_tokens',0))
+        return text,dict(provider='ChatGPT',model=model,inp=usage.get('input_tokens',0),out=usage.get('output_tokens',0))
 

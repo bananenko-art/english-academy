@@ -14,7 +14,7 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 
 ## Map
 
-- `app/academy.py`: server and routes. `tutor.py`: tutor prompts and reply checks. `live.py`: paid voice. `plan.py`: ChatGPT sign-in. `providers.py`: APIs. `office.py`: Word and Excel export.
+- `app/academy.py`: server and routes. `tutor.py`: tutor prompts and reply checks. `live.py`: paid voice. `plan.py`: ChatGPT sign-in. `providers.py`: APIs. `writers.py`: the models that can write lessons, their tiers and the Claude key. `office.py`: Word and Excel export.
 - `app/content/`: lesson prompts and level requirements, see its `README.md`. `content_engine.py` builds requests and checks replies. `content_jobs.py` keeps drafts and publishes them lesson by lesson. `programmes.py` saves and loads lessons as a file.
 - `recordings.py`, `speech.py`, `recording.ps1`: saved listening tracks. Gemini and OpenAI voices are in `speech.py`, acting notes in `content/tones.json` or `listening.tones` of a new lesson.
 - `app/web/`: `main.js` screens and answer checking, `content.js` lesson materials and generation, `live.js` and `voice.js` speech, `seed.js` old sample lessons and migration of saved data, `lessons/*.json` built-in lessons.

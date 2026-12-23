@@ -152,6 +152,7 @@ async function materials(browser){
   if(action==='state')return r.fulfill({json:{...status,rev,state}})
   if(action==='status')return r.fulfill({json:status})
   if(action==='save'){state=d.state;return r.fulfill({json:{rev:++rev,status:'off'}})}
+  if(action==='writers')return r.fulfill({json:{claude:false,selected:'plan|ChatGPT|test',models:[{value:'plan|ChatGPT|test',mode:'plan',provider:'ChatGPT',name:'Top',tier:4,best:true}]}})
   if(action.startsWith('content/'))return r.fulfill(await server.route(action.slice(8),d))
   if(action==='ask'){checks.push(d);return r.fulfill({json:{success:false,feedback:'Not quite.'}})}
   if(action==='recording'){
@@ -349,6 +350,7 @@ async function test(){
    }
    const d=r.request().postDataJSON()
    const status={folder:'',backup:{status:'off'},keys:{},plan:{connected,models:[]}}
+   if(resource==='api/writers')return r.fulfill({json:{claude:false,selected:'',models:[]}})
    if(resource.startsWith('api/content/')){
     assert.ok(connected||!resource.endsWith('/run'))
     return r.fulfill(await server.route(resource.slice(12),d))

@@ -1,4 +1,4 @@
-import json, os, re, secrets, urllib.request, urllib.error, ctypes, base64
+import json, os, re, secrets, time, urllib.request, urllib.error, ctypes, base64
 from ctypes import wintypes as wt
 
 MODELS = {'OpenAI':'gpt-5.4-mini', 'Claude':'claude-haiku-4-5', 'Gemini':'gemini-helium'}
@@ -30,6 +30,12 @@ def key(store, p):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a): return None
 
+def refused(e):
+    try: text=e.read(4000)
+    except Exception: text=b''
+    if e.code==402 or b'credit balance' in text: return Problem('CREDIT')
+    return Problem({401:'KEY',403:'DENIED',429:'LIMIT',400:'CONFIG',404:'CONFIG',503:'BUSY',529:'BUSY'}.get(e.code,'NETWORK'))
+
 def post(url, headers, body, ct='application/json', timeout=85):
     if isinstance(body,dict): body=json.dumps(body,ensure_ascii=False).encode()
     try:
@@ -37,7 +43,7 @@ def post(url, headers, body, ct='application/json', timeout=85):
         with urllib.request.build_opener(NoRedirect).open(req,timeout=timeout) as r:
             return r.read(3_000_000).decode()
     except urllib.error.HTTPError as e:
-        raise Problem({401:'KEY',403:'DENIED',429:'LIMIT',400:'CONFIG',404:'CONFIG',503:'BUSY'}.get(e.code,'NETWORK'))
+        raise refused(e)
     except (OSError,TimeoutError): raise Problem('NETWORK')
 
 def valid_model(model):
@@ -47,6 +53,45 @@ def valid_model(model):
 def complete(reason):
     # A reply cut off by the output limit is half a document.
     if reason in ('incomplete','max_tokens','budget_exceeded'): raise Problem('FORMAT')
+    if reason=='refusal': raise Problem('REFUSED')
+
+def claude_body(model,prompt,limit):
+    body=dict(model=model,max_tokens=limit,messages=[{'role':'user','content':prompt}])
+    # These models always think first. The strongest keeps its own default effort.
+    if re.match(r'claude-(opus|sonnet|haiku)-5',model): body['output_config']={'effort':'medium'}
+    return body
+
+def claude_stream(k,body,timeout):
+    """A long reply as it is written. Without the stream the connection would wait silently for minutes."""
+    headers={'Content-Type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01'}
+    # If a safety filter stops a harmless lesson, the service lets another Claude model finish the same request.
+    if re.fullmatch(r'claude-(fable-5-[12]|opus-5(-[56])?|sonnet-5-[56])',body['model']):
+        headers['anthropic-beta']='server-side-fallback-2026-07-01'
+        body={**body,'fallbacks':'default'}
+    try:
+        req=urllib.request.Request('https://api.anthropic.com/v1/messages',json.dumps({**body,'stream':True},ensure_ascii=False).encode(),headers)
+        with urllib.request.build_opener(NoRedirect).open(req,timeout=90) as res: return claude_events(res,time.monotonic()+timeout)
+    except urllib.error.HTTPError as e: raise refused(e)
+    except (OSError,ValueError): raise Problem('NETWORK')
+
+def claude_events(stream,deadline):
+    text,usage,reason,ended=[],{},None,False
+    for line in stream:
+        if time.monotonic()>deadline: raise Problem('NETWORK')
+        if not line.startswith(b'data:'): continue
+        event=json.loads(line[5:])
+        kind=event.get('type')
+        if kind=='message_start': usage.update(event['message'].get('usage') or {})
+        elif kind=='content_block_start' and event['content_block'].get('type')=='text': text.append(event['content_block'].get('text',''))
+        elif kind=='content_block_delta' and event['delta'].get('type')=='text_delta': text.append(event['delta']['text'])
+        elif kind=='message_delta':
+            reason=event['delta'].get('stop_reason') or reason
+            usage.update({name:n for name,n in (event.get('usage') or {}).items() if n is not None})
+        elif kind=='error':
+            raise Problem({'overloaded_error':'BUSY','rate_limit_error':'LIMIT'}.get((event.get('error') or {}).get('type'),'NETWORK'))
+        elif kind=='message_stop': ended=True
+    if not ended: raise Problem('NETWORK')
+    return dict(content=[dict(type='text',text=''.join(text))],usage=usage,stop_reason=reason)
 
 def completion(p,model,k,prompt,*,max_output=None,timeout=85):
     if not k: raise Problem('KEY')
@@ -59,8 +104,9 @@ def completion(p,model,k,prompt,*,max_output=None,timeout=85):
         content=''.join(part['text'] for item in data['output'] if item['type']=='message'
                         for part in item['content'] if part['type']=='output_text')
     elif p=='Claude':
-        data=json.loads(post('https://api.anthropic.com/v1/messages',{'x-api-key':k,'anthropic-version':'2023-06-01'},
-            dict(model=model,max_tokens=max_output or 6500,messages=[{'role':'user','content':prompt}]),timeout=timeout))
+        if max_output: data=claude_stream(k,claude_body(model,prompt,max_output),timeout)
+        else: data=json.loads(post('https://api.anthropic.com/v1/messages',{'x-api-key':k,'anthropic-version':'2023-06-01'},
+            claude_body(model,prompt,16000),timeout=timeout))
         complete(data.get('stop_reason'))
         content=''.join(x['text'] for x in data['content'] if x['type']=='text')
     else:

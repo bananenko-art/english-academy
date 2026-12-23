@@ -30,7 +30,7 @@ The prompts, level requirements and lengths are plain text files in `app/content
 
 ## Voice and sign-in
 
-Sign in to ChatGPT in the app. Configure paid Live voice separately with an API key and check the spending limit on each PC. Allow microphone access for voice practice. Pause Live to stop the paid connection.
+Sign in to ChatGPT in the app. Lessons can also be written by Claude: select Connect Claude in Settings and add an API key from the Claude Console. Claude subscriptions cannot be used for signing in. When you build a course, choose the model that writes it; the strongest one is marked as recommended. Configure paid Live voice separately with an API key and check the spending limit on each PC. Allow microphone access for voice practice. Pause Live to stop the paid connection.
 
 Listening tasks have a player with pause, rewind, speed and transcript. By default they use the free natural voices of Microsoft Edge, which need an internet connection. Windows voices are the fallback. **Voices** under the player offers Google Gemini, which acts out the whole conversation, or OpenAI. Both need your own key, are off by default and record each track once. All voices are AI-generated.
 

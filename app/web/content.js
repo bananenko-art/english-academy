@@ -62,9 +62,56 @@ function firstLesson(job){
 }
 const beginButton=job=>firstLesson(job)?B('start:'+firstLesson(job).id,t('Начать урок','Start lesson'),'Play','outline'):''
 
-async function openContentGeneration(custom){
+// The lessons can be written by another model than the tutor: any that the connected services offer.
+const loadWriters=()=>webMode()?null:api('writers').catch(()=>null)
+function writerHint(x){
+ if(!x)return ''
+ const level=x.best?t('Рекомендуем: самая сильная модель сервиса, ошибок в уроках меньше.','Recommended: the strongest model of this service, fewest mistakes in lessons.'):
+  x.tier>2?t('Сильная модель. Обычно быстрее и дешевле самой старшей.','A strong model, usually faster and cheaper than the top one.'):
+  x.tier?t('Облегчённая модель. Для программы лучше взять модель уровнем выше.','A lighter model. For a programme, a higher tier is the better choice.'):''
+ return level+' '+(x.mode==='plan'?t('Расходует лимит подписки ChatGPT.','Uses your ChatGPT plan allowance.'):
+  t('Запросы оплачиваются через ваш API-ключ, старшие модели стоят дороже.','Requests are billed to your API key, higher tiers cost more.'))
+}
+function writerField(list,selected=list?.selected){
+ if(!list)return ''
+ const groups=[...new Set(list.models.map(x=>x.provider+'|'+x.mode))],now=list.models.find(x=>x.value===selected)
+ return `${list.models.length?`<label>${t('Модель для создания уроков','Model that writes the lessons')}<select name="writer" required>${now?'':`<option value="">${t('Выберите модель','Choose a model')}</option>`}
+ ${groups.map(g=>`<optgroup label="${g.split('|')[0]} · ${g.endsWith('plan')?t('по подписке','your plan'):t('платный API','paid API')}">${list.models.filter(x=>x.provider+'|'+x.mode===g).map(x=>
+  `<option value="${h(x.value)}" ${x===now?'selected':''}>${h(x.name)}${x.best?' ★ '+t('рекомендуем','recommended'):''}</option>`).join('')}</optgroup>`).join('')}</select></label>
+ <small id="writerHint">${writerHint(now)}</small>`:''}${list.claude?'':`<div>${B('content-claude',t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`}`
+}
+function watchWriter(list,changed=()=>{}){
+ const field=dialog.querySelector('[name=writer]')
+ if(field)field.onchange=()=>{$('#writerHint').textContent=writerHint(list.models.find(x=>x.value===field.value));changed(field.value)}
+}
+const claudeRow=()=>`<div class="spread wrap"><span>Claude · ${info.keys?.Claude?t('подключён для создания уроков','connected for writing lessons'):t('не подключён','not connected')}</span>
+ ${B('content-claude',info.keys?.Claude?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`
+let generationCustom=false,claudeBack=null
+function connectClaude(){
+ const form=dialog.open&&dialog.querySelector('form'),writer=form?.querySelector('[name=writer]'),state=contentDialog
+ if(form?.querySelector('[name=topic]')){
+  const kept=new FormData(form),custom=generationCustom
+  claudeBack=()=>openContentGeneration(custom,kept)
+ }else claudeBack=writer&&state?()=>renderContentGeneration(state.job):()=>settings()
+ modal(t('Подключить Claude','Connect Claude'),`<p>${t('Claude сможет создавать программы и уроки. Нужен API-ключ из кабинета Claude Console, запросы оплачиваются там.','Claude can then write programmes and lessons. You need an API key from the Claude Console, where requests are billed.')}</p>
+ <a class="green" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">${t('Создать ключ в Claude Console','Create a key in the Claude Console')} ↗</a>
+ ${input('key','API Key','',`type="password" autocomplete="off" maxlength="500" placeholder="${info.keys?.Claude?'••••••••':'sk-ant-…'}"`)}
+ <small>${t('Войти с подпиской Claude нельзя: Anthropic не разрешает это другим приложениям. В планы Max, Ultra и Team входят ежемесячные кредиты API, их можно получить на claude.ai в разделе Settings → Billing.','Signing in with a Claude subscription is not possible: Anthropic does not allow it in other apps. The Max, Ultra and Team plans include monthly API credits, which you can claim on claude.ai under Settings → Billing.')}
+ ${t('Ключ хранится в зашифрованном виде на этом компьютере. Проверка ключа бесплатна.','The key is stored encrypted on this computer. Checking it is free.')}</small>
+ ${info.keys?.Claude?B('content-claude-remove',t('Удалить ключ','Remove key'),'Trash2','smallbtn'):''}`,t('Подключить','Connect'),async d=>{
+  $('#modalMsg').textContent=t('Проверяю ключ…','Checking the key…')
+  try{info=await api('connect',{provider:'Claude',key:d.key})}
+  catch(err){
+   if(err.message!=='KEY')throw err
+   return notice(t('Claude не принял этот ключ. Скопируйте его ещё раз целиком.','Claude did not accept this key. Copy the whole key again.'))
+  }
+  await claudeBack()
+ })
+}
+async function openContentGeneration(custom,kept){
  if(webMode()&&C.exchange)return webReturn()
- const jobs=await contentApi('list')
+ const [jobs,list]=await Promise.all([contentApi('list'),loadWriters()])
+ generationCustom=custom
  const drafts=jobs.filter(job=>job.custom===custom)
  const title=custom?t('Урок на свою тему','Custom lesson'):t('Составить программу','Build a course')
  const course=C.lessons.filter(l=>l.kind==='course')
@@ -77,7 +124,8 @@ async function openContentGeneration(custom){
  ${zero?check('zero',t('Начать с нуля: первые слова и фразы','Start from zero: first words and phrases'),true):''}
  ${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
  ${webMode()?'':check('review',t('Проверять уроки вторым проходом ИИ. Ошибок меньше, ждать примерно вдвое дольше','Check lessons with a second AI pass. Fewer mistakes, about twice the wait'),true)}
- <small>${h(C.language)} · ${h(C.level)} · ${h(tutorName())}</small>
+ ${writerField(list)}
+ <small>${h(C.language)} · ${h(C.level)}${list?.models.length?'':' · '+h(tutorName())}</small>
  ${drafts.length?`<details class="transfer"><summary>${t('Черновики','Drafts')}</summary>${drafts.map(job=>B('content-resume:'+job.id,h(job.topic)+' · '+(job.done??job.accepted??0)+'/'+(job.total??job.count),'History','smallbtn')).join('')}</details>`:''}`,
  t('Подготовить','Prepare'),async data=>{
   if(data.zero&&await addStarterLessons(C)){
@@ -87,10 +135,17 @@ async function openContentGeneration(custom){
   }
   if(!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
   await save()
-  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...custom?{}:{length:data.length}}))
+  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,...data.writer?{writer:data.writer}:{},catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...custom?{}:{length:data.length}}))
  })
+ watchWriter(list)
  const length=dialog.querySelector('[name=length]'),topic=dialog.querySelector('[name=topic]')
- if(!length)return
+ const restore=()=>{ // what was typed before Claude was connected
+  if(!kept)return
+  if(length){length.value=kept.get('length');length.onchange()}
+  topic.value=kept.get('topic')
+  dialog.querySelectorAll('form [type=checkbox]').forEach(x=>{x.checked=kept.has(x.name)})
+ }
+ if(!length)return restore()
  let other='' // the goals and the topic are kept apart while the learner compares the lengths
  let thematic=false
  length.onchange=()=>{
@@ -100,6 +155,7 @@ async function openContentGeneration(custom){
   $('#topicExamples').innerHTML=thematic?`<small>${t('Впишите свою тему или выберите пример','Write your own topic or pick an example')}</small>
   <div class="row wrap">${topicExamples.map(([ru,en],n)=>B('content-example:'+n,t(ru,en),'','smallbtn')).join('')}</div>`:''
  }
+ restore()
 }
 
 function buildStatus(build){
@@ -114,7 +170,7 @@ async function renderContentGeneration(job,current=()=>true){
  if(building)job=building.job
  const ready=!!job.ready,web=job.mode==='web'
  const step=ready||building?'':job.next[0]||''
- const record=step?await contentAction('preview',job,{step}):null
+ const [record,list]=await Promise.all([step?contentAction('preview',job,{step}):null,step&&!web?loadWriters():null])
  if(!current())return
  const records=(record?.prompts||job.prompts||[]).filter(r=>!(r.step===step&&r.prompt===record.prompt))
  contentDialog={job,record,step,records}
@@ -126,6 +182,7 @@ async function renderContentGeneration(job,current=()=>true){
   'Your reply was rejected. Fix only these problems and return the complete JSON object again, with the same "request" value:\n'+job.failures[step].slice(8).trim():''
  modal(h(draftTitle(job)),`<p class="green" role="status">${h(status)}</p>
  <small>${h(job.provider)} · ${h(job.model)} · ${cost}${web?'':` · ${job.used}/${job.budget} ${t('запросов','requests')}`}${job.mode==='api'?` · ${job.outputLimit} ${t('токенов на ответ','output tokens per request')}`:''}</small>
+ ${writerField(list,job.writer||[job.mode,job.provider,job.model].join('|'))}
  <div id="lessonTitles">${lessonTitles(job)}</div>
  ${building?`<p>${job.custom||job.replace?t('Окно можно закрыть и заниматься дальше.','You can close this window and go on studying.'):
   t('Окно можно закрыть и заниматься: готовые уроки сами появятся в курсе. Первый обычно готов минут через десять.','You can close this window and study: finished lessons appear in your course by themselves. The first one usually takes about ten minutes.')}
@@ -170,6 +227,10 @@ async function renderContentGeneration(job,current=()=>true){
    }
   }finally{submit.disabled=false}
  })
+ watchWriter(list,async writer=>{
+  if(writer)await renderContentGeneration(await contentAction('writer',job,{writer}),()=>contentDialog===state&&dialog.open).catch(fail)
+ })
+ const state=contentDialog
 }
 
 // Requests the open sections, several at a time, until the draft is complete. Closing the window does not stop it.
@@ -374,6 +435,12 @@ async function upgradeLesson(l){
 
 async function handleContent(kind,value){
  if(kind==='content-upgrade')return upgradeLesson(L)
+ if(kind==='content-claude')return connectClaude()
+ if(kind==='content-claude-remove'){
+  if(!confirm(t('Удалить ключ Claude с этого компьютера?','Remove the Claude key from this computer?')))return
+  info=await api('connect',{provider:'Claude',remove:true})
+  return claudeBack()
+ }
  if(kind==='content-resume')return renderContentGeneration(await contentAction('resume',{id:value}))
  if(kind==='content-rules'){
   const rules=await contentApi('rules')

@@ -503,6 +503,29 @@ class AcademyTest(unittest.TestCase):
         with patch('providers.post',return_value='v=0') as send:
             self.assertEqual(providers.rtc('dummy',providers.VOICE,'ask one question','v=0'),'v=0')
             self.assertIn(b'ask one question',send.call_args.args[2])
+    def test_claude_stream(self):
+        row=lambda **data:b'data: '+json.dumps(data).encode()+b'\n'
+        start=row(type='message_start',message=dict(usage=dict(input_tokens=7,output_tokens=1)))
+        block=row(type='content_block_start',index=1,content_block=dict(type='text',text=''))
+        thought=row(type='content_block_delta',index=0,delta=dict(type='thinking_delta',thinking='secret'))
+        text=row(type='content_block_delta',index=1,delta=dict(type='text_delta',text='ok'))
+        ending=lambda reason:[row(type='message_delta',delta=dict(stop_reason=reason),usage=dict(output_tokens=9)),row(type='message_stop')]
+        def run(model,lines):
+            with patch('urllib.request.OpenerDirector.open') as send:
+                send.return_value.__enter__.return_value=lines
+                return providers.completion('Claude',model,'dummy','test',max_output=48000,timeout=60),send.call_args.args[0]
+        (content,usage),req=run('claude-fable-5-2',[b'event: ping\n',start,thought,block,text,text,*ending('end_turn')])
+        self.assertEqual((content,usage),('okok',dict(provider='Claude',model='claude-fable-5-2',inp=7,out=9)))
+        body=json.loads(req.data)
+        self.assertEqual((body['stream'],body['fallbacks'],body['max_tokens'],'output_config' in body),(True,'default',48000,False))
+        self.assertEqual(req.get_header('Anthropic-beta'),'server-side-fallback-2026-07-01')
+        body=json.loads(run('claude-opus-5-6',[start,block,text,*ending('end_turn')])[1].data)
+        self.assertEqual(body['output_config'],dict(effort='medium'))
+        req=run('claude-haiku-4-5',[start,block,text,*ending('end_turn')])[1]
+        self.assertEqual((set(json.loads(req.data)),req.get_header('Anthropic-beta')),({'model','max_tokens','messages','stream'},None))
+        for lines,code in [([start,block,text],'NETWORK'),([start,*ending('refusal')],'REFUSED'),([start,text,*ending('max_tokens')],'FORMAT'),
+                           ([start,row(type='error',error=dict(type='overloaded_error'))],'BUSY')]:
+            with self.assertRaisesRegex(providers.Problem,code): run('claude-opus-5-6',lines)
     def test_chatgpt_stream(self):
         data=[b'data: {"type":"response.output_text.delta","delta":"ok"}\n']
         with self.assertRaises(providers.Problem): plan.consume(data)

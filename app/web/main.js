@@ -69,6 +69,8 @@ function message(code){
  KEY:['Подключите API-ключ в настройках или проверьте его.','Add or check the API key in Settings.'],
  CONFIG:['Сервис отклонил запрос. Проверьте название модели и её возможности.','Request rejected. Check the model ID and capabilities.'],
  DENIED:['Нет доступа к модели или сервису.','Model or service unavailable for your account.'],
+ CREDIT:['На балансе API закончились средства. Пополните его в кабинете сервиса.','The API balance is empty. Top it up in the service’s console.'],
+ REFUSED:['Модель отказалась выполнить запрос. Повторите или выберите другую модель.','The model declined this request. Try again or choose another model.'],
  LIMIT:['Лимит запросов или баланса исчерпан.','Rate or spending limit reached.'],
  NETWORK:['Нет ответа от сервиса. Проверьте соединение.','Service unavailable. Check your connection.'],
  FORMAT:['Не удалось проверить данные. Прогресс сохранён без изменений.','Invalid data. Your previous progress is safe.'],
@@ -1623,6 +1625,7 @@ function planSettings(renew=false){
  `<p>${t('Разрешите English Academy использовать лимит вашей подписки ChatGPT. После входа вы вернётесь сюда.','Allow English Academy to use your ChatGPT plan. You will return here after sign-in.')}</p>
  ${signinButton()}${p.email?B('plan-other',t('Другой аккаунт','Another account'),'UserRound','smallbtn'):''}`
  modal(connected?t('Настройки','Settings'):t('Подключение ChatGPT','Connect ChatGPT'),account+`
+ ${claudeRow()}
  ${liveLink()}
  <a href="/guide.docx" download="Getting started.docx" class="green">${t('Как начать урок · Word','Getting started · Word')}</a>
  <small>${t('Подключение общее для всех учеников на этом компьютере. ChatGPT получает имя, контекст урока и текст ответов. Браузер может отправлять звук на распознавание онлайн.','All learners on this PC share this connection. ChatGPT receives the name, lesson context and transcripts. The browser may process audio online.')}</small>

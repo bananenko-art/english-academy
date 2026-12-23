@@ -5,8 +5,9 @@ import time
 
 import content_engine as engine
 from providers import Problem
+import writers
 
-OUTPUT_LIMIT = 24_000
+OUTPUT_LIMIT = 48_000  # the thinking of the strong models counts as well
 TIMEOUT = 240  # the plan of a long programme may take twice as long
 PARALLEL = 3
 RETENTION = 30 * 86400
@@ -46,7 +47,7 @@ def view(job):
     following = [step for step, state in states.items() if state in ('ready', 'failed') and job['state'] == 'draft']
     if job['mode'] != 'web':  # every word list makes other sections possible
         following.sort(key=urgency)
-    return {**engine.pick(job, 'id', 'cid', 'mode', 'provider', 'model', 'topic', 'custom', 'replace', 'state', 'revision', 'created',
+    return {**engine.pick(job, 'id', 'cid', 'mode', 'provider', 'model', 'writer', 'topic', 'custom', 'replace', 'state', 'revision', 'created',
                           'sources', 'prompts'),
             'titles': [row['title'] for row in job['rows']], 'count': len(job['slots']), 'length': job.get('length', ''),
             'added': added_lessons(job), 'finished': finished_lessons(job),
@@ -89,8 +90,17 @@ def connection(app, state):
     return dict(mode=mode, provider=provider, model=app.get('models', app.ai.MODELS)[provider] if mode == 'api' else 'Browser')
 
 
+def select_writer(app, state, job, writer):
+    """The model that writes this draft, independent of the tutor. It stays selected for the next draft."""
+    engine.require(job['mode'] != 'web' and state.get('mode') != 'web', 'this draft is made in the browser')
+    job.update(writers.chosen(app, writer), writer=writer)
+    app.put('writer', writer)
+
+
 def follow_settings(app, state, job):
     """A draft may continue with another model, but it never changes from the plan or the browser to a paid service by itself."""
+    if job.get('writer'):
+        return True
     selected = connection(app, state)
     if selected['mode'] == job['mode']:
         job.update(selected)
@@ -164,9 +174,9 @@ def run(app, cid, job, step, prompt, key):
     timeout = TIMEOUT*2 if step in ('outline', 'plan') and len(job['slots']) > 4 else TIMEOUT
     try:
         if job['mode'] == 'plan':
-            raw, usage = app.plan.complete(prompt, timeout=timeout)
+            raw, usage = app.plan.complete(prompt, timeout=timeout, **({'model': job['model']} if job.get('writer') else {}))
         else:
-            raw, usage = app.ai.completion(job['provider'], job['model'], key, prompt, max_output=OUTPUT_LIMIT, timeout=timeout)
+            raw, usage = app.ai.completion(job['provider'], job['model'], key, prompt, max_output=OUTPUT_LIMIT, timeout=TIMEOUT*2)
         app.bill(cid, {**usage, 'purpose': 'lesson generation', 'job': job['id'], 'section': step})
     except Problem as exc:
         error = exc
@@ -216,7 +226,14 @@ def route(app, action, data):
         course = next((item for item in (state or {}).get('courses', []) if item['id'] == cid), None)
         engine.require(course, 'unknown course')
         if action == 'start':
+            writer = data.get('writer') or app.get('writer', '')
             job = engine.new_job(course, data, connection(app, state))
+            if writer and job['mode'] != 'web':
+                try:
+                    select_writer(app, state, job, writer)
+                except Problem:
+                    if data.get('writer'):
+                        raise  # an earlier choice that is gone falls back to the settings
             with app.connect() as db:
                 db.execute("DELETE FROM content_jobs WHERE state<>'published' AND touched<? AND payload NOT GLOB '*\"published\": [[][0-9]*'", (time.time()-RETENTION,))
             return save(app, job)
@@ -235,6 +252,10 @@ def route(app, action, data):
             return save(app, job)
         if action == 'cancel':
             job['state'] = 'cancelled' if job['state'] == 'draft' else job['state']
+            return save(app, job)
+        if action == 'writer':
+            engine.require(not any(ident == job['id'] for ident, _ in RUNNING), 'a request is still running')
+            select_writer(app, state, job, data['writer'])
             return save(app, job)
         if action == 'resume':
             job['state'] = 'draft' if job['state'] == 'cancelled' else job['state']
