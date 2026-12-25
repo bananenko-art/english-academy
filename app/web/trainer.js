@@ -62,8 +62,8 @@ async function newTrainer(){
  const name=$('#intro input')?.value.trim()
  if(name)renameLearner(name)
  trainerLoading=true
- const btn=$('[data-do=trainer-new]')
- if(btn){btn.disabled=true;btn.textContent=t('Придумываю ситуацию…','Creating a scenario…')}
+ const btn=$('main [data-do=trainer-new], [data-do=trainer-new]'),label=btn?.querySelector('.fill')||btn,before=label?.innerHTML
+ if(btn){btn.disabled=true;label.textContent=t('Придумываю ситуацию…','Creating a scenario…')}
  try{
   let scene
   if(cfg()){
@@ -87,7 +87,7 @@ async function newTrainer(){
   await save();draw();scrollTo(0,0)
  }finally{
   trainerLoading=false
-  if(btn?.isConnected){btn.disabled=false;btn.textContent=live?t('Начать диалог · Live','Start dialogue · Live'):t('Начать диалог','Start dialogue')}
+  if(btn?.isConnected){btn.disabled=false;label.innerHTML=before}
  }
 }
 const trainerCount=l=>t('Ответов','Replies')+' · '+l.turns+' / 3'
@@ -126,9 +126,7 @@ function trainerHistory(){
 }
 function trainerRoom(l){
  const answered=l.chat.some(m=>m.role==='me')
- return `<div class="classbar row mb">${iconBtn('home','Home',t('На главную','Home'))}<h2 class="fill">${h(l.title)}</h2>
- <span class="inline timer">${I('Clock3',17)}<span id="timer">${fmt(l.seconds)}</span></span></div>
- <div class="callLayout"><section class="card stack trainerLog"><div class="spread wrap"><span class="pill">${l.done?t('Диалог завершён','Complete'):paused?t('На паузе','Paused'):t('Разговорный тренажёр','Conversation practice')}</span>
+ const room=`<section class="card stack trainerLog"><div class="spread wrap"><span class="pill">${l.done?t('Диалог завершён','Complete'):paused?t('На паузе','Paused'):t('Разговорный тренажёр','Conversation practice')}</span>
  <small>${h(trainerStyleLabel(l))}</small></div>
  ${l.done?`<h3>${t('Разбор диалога','Feedback')}</h3><p>${h(l.summary||(!answered?t('Ответов пока нет.','No answers yet.'):busy?t('Проверяю ответы…','Reviewing…'):t('Разбор пока недоступен. Диалог сохранён.','Review unavailable. Conversation saved.')))}</p>
  ${(l.corrections||[]).map(e=>`<div class="note"><s>${h(e.original)}</s> → <b>${h(e.better)}</b><p>${h(e.why)}</p></div>`).join('')}
@@ -142,7 +140,8 @@ function trainerRoom(l){
  (paused&&cfg()?B('trainer-type',t('Ответить текстом','Type a reply'),'Send','outline'):'')+
  B('trainer-finish',t('Завершить диалог','End dialogue'),'Check','outline')}</div>
  ${!l.done&&!readyLive()?liveLink():''}
- </section>${trainerBoard(l)}</div>`
+ </section>`
+ return bookView()?spread(pageBody(trainerBoard(l)),pageBody(room)):`<div class="callLayout">${room}${trainerBoard(l)}</div>`
 }
 async function trainerText(){
  const l=L,answer=l.draft.trim()

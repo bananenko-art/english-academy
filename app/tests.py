@@ -669,7 +669,7 @@ class AcademyTest(unittest.TestCase):
         self.assertIn(visit['button'],visit['closing'])
         self.c['lessons']=[]
         academy.route('save',dict(state=self.state,rev=2))
-        self.assertEqual(academy.route('welcome',dict(cid=self.c['id']))['button'],'Build a course')
+        self.assertEqual(academy.route('welcome',dict(cid=self.c['id']))['button'],'New course')
 
     def test_live_personas(self):
         catalogue=academy.route('state',{})['voiceOptions']

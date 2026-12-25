@@ -53,9 +53,9 @@ function lesson(x,kind='course'){
 }
 // How long a new programme is, and topics to start from.
 const programmeLengths=[
- ['full','Полная программа · 12 уроков','Full programme · 12 lessons'],
- ['recap','Краткий обзор уровня · 6 уроков','Comprehensive recap · 6 lessons'],
- ['topic','Тематическая · 4 урока','Thematic · 4 lessons']]
+ ['full','Полный курс · 12 уроков','Full course · 12 lessons'],
+ ['recap','Краткий обзор уровня · 6 уроков','Level recap · 6 lessons'],
+ ['topic','Тематический курс · 4 урока','Thematic course · 4 lessons']]
 const topicExamples=[
  ['Путешествия — аэропорт, отель, непредвиденные ситуации','Travel — airports, hotels and unexpected problems'],
  ['Собеседование и первые недели на новой работе','A job interview and the first weeks in a new job'],

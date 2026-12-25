@@ -7,7 +7,7 @@ Local Windows language tutor for one user. Python 3.12 `http.server` on 127.0.0.
 `python` and `node` may be missing from PATH. Use `.runtime\Scripts\python.exe` or `app\runtime\python.exe`, always with `-B`.
 
 - Python: `app\tests.py`, `app\tests-content\test_content.py`, `app\tests-content\test_audio.py`
-- Node: `app/tests-answers.js`, `app/tests-letters.js`, `app/tests-web.js`, `app/tests-call.js`, `app/tests-live.js` (the last two use Playwright and Edge)
+- Node: `app/tests-answers.js`, `app/tests-letters.js`, `app/tests-web.js`, `app/tests-call.js`, `app/tests-live.js`, `app/tests-views.js` (the last three use Playwright and Edge)
 - Package: `build_portable.py`, then `test_portable.py`
 
 Tests are offline. Do not call a model, use real keys or touch the user's running app on port 18743. For a second copy set `ACADEMY_HOME` and `ACADEMY_PORT`. Python changes need a restart of the app, web files and lesson rules do not.
@@ -17,11 +17,15 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 - `app/academy.py`: server and routes. `tutor.py`: tutor prompts and reply checks. `live.py`: paid voice. `plan.py`: ChatGPT sign-in. `providers.py`: APIs. `writers.py`: the models that can write lessons, their tiers and the Claude key. `office.py`: Word and Excel export.
 - `app/content/`: lesson prompts and level requirements, see its `README.md`. `content_engine.py` builds requests and checks replies. `content_jobs.py` keeps drafts and publishes them lesson by lesson. `programmes.py` saves and loads lessons as a file.
 - `recordings.py`, `speech.py`, `recording.ps1`: saved listening tracks. Gemini and OpenAI voices are in `speech.py`, acting notes in `content/tones.json` or `listening.tones` of a new lesson.
-- `app/web/`: `main.js` screens and answer checking, `content.js` lesson materials and generation, `live.js` and `voice.js` speech, `seed.js` old sample lessons and migration of saved data, `lessons/*.json` built-in lessons.
+- `app/web/`: `main.js` screens, both page layouts and answer checking, `content.js` lesson materials and generation, `live.js` and `voice.js` speech, `seed.js` old sample lessons and migration of saved data, `lessons/*.json` built-in lessons.
 
 ## Rules
 
-- Keep the design. Reuse existing classes and components, and keep new interface elements to a minimum.
+- Two page layouts, chosen by the switch in `#look`: `S.view` is `side` (menu at the side) or `book` (`spread(left, right)`). Both take the four accents in `S.accent`. `#look` holds language, settings, exit, learner, switch and colour in the same top right corner of both layouts, and stays there while the page scrolls. `measureLook` gives the headings beside it their room (`--look`, `--clear`). Every function must be reachable in both. `tests-views.js` checks this, the fit at five window sizes and the contrast.
+- Low windows on sharp screens (the user's own is about 1354×630) show the page at `zoom:.8`. Inside it count window heights with `calc(N*var(--vh))`, not `vh`.
+- `courseMenu` (New course) is the one place for the three kinds of course and saving or loading. The lesson name opens `aboutLesson` with difficulty and history.
+- Sam and his speech bubble (`samCard`) open Warm-up and Challenge in both layouts. On the home page he is a button (`samButton`) that opens the introduction and the demo lesson, and nothing else leads there. Letters and sounds stands next to the vocabulary.
+- Keep the design. Reuse existing classes and components, and keep new interface elements to a minimum. Colours come from the variables at the top of `style.css`; an accent sets only those.
 - Interface text is bilingual: `t('Русский','English')`. Escape all content with `h()`.
 - To improve lessons, change the rule files, not single lessons. An edited built-in lesson must pass `content_engine.check_lesson`.
 - Grammar charts are data in `plan.visual`: the AI fills them in (`content/grammar.txt`), `grammarChart` in `web/content.js` draws them. No generated images.

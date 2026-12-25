@@ -110,7 +110,8 @@ async function run(){
    }
    Object.defineProperty(navigator,'clipboard',{value:{writeText(){throw Error('clipboard')},readText(){throw Error('clipboard')}}})
   })
-  const click=k=>p.locator('[data-do="'+k+'"]').first().click()
+  // Sam on the home page opens the introduction and the demo lesson.
+  const click=async k=>{if(['welcome','demo'].includes(k)&&!await p.locator('dialog[open]').count())await p.locator('[data-do=sam]').click();await p.locator('[data-do="'+k+'"]').first().click()}
   const pic=async name=>{if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,name+'.png'),fullPage:true})}
   await p.goto(origin)
   await p.waitForSelector('.hero')
@@ -122,7 +123,7 @@ async function run(){
   await pic('liveHome')
   await click('demo')
   await p.waitForSelector('.demoNote')
-  assert.equal(await p.locator('.lessonClock .lessonState').innerText(),'Урок начат')
+  assert.equal(await p.locator('.lessonClock .lessonState').count(),0)
   assert.ok(await p.evaluate(()=>!voice&&!window.browserRead&&!window.testMic))
   const firstGreeting=await p.evaluate(()=>demoGreeting(L))
   await click('demo-backup')
@@ -143,7 +144,8 @@ async function run(){
   if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,'demoHomeNew.png')})
   const mainState=()=>JSON.stringify({...state.courses[0],demo:undefined})
   const courseBefore=mainState()
-  assert.equal(await p.locator('.demoButton .welcomeLive').innerText(),'Live')
+  await click('sam')
+  assert.equal(await p.locator('[data-do=demo] .welcomeLive').innerText(),'Live')
   await p.evaluate(()=>window.denyMic=true)
   await click('demo')
   await p.waitForSelector('.demoNote[role=status]')
@@ -161,7 +163,7 @@ async function run(){
   const thirdGreeting=await p.evaluate(()=>demoGreeting(L))
   assert.equal(new Set([firstGreeting,secondGreeting,thirdGreeting]).size,3)
   await p.waitForFunction(()=>commands.some(x=>x.content?.includes(demoGreeting(L))))
-  assert.equal(await p.locator('.lessonClock .lessonState').innerText(),'Урок начат')
+  assert.equal(await p.locator('.lessonClock .lessonState').count(),0)
   assert.ok(await p.evaluate(()=>voice.stream.getAudioTracks()[0].enabled&&voice.player.srcObject.getAudioTracks()[0].readyState==='live'))
   await p.evaluate(()=>emitTeacher({type:'session.output_transcript.delta',delta:'Hi! What was the best part of your morning?',start_ms:0,end_ms:1200}))
   await p.waitForFunction(()=>L.chat.length===1)
@@ -199,7 +201,7 @@ async function run(){
   assert.equal(seconds,62)
   await click('resume')
   await p.waitForFunction(n=>voice?.ready&&L.index===1&&practiceCount(L)===n,workbook.length)
-  assert.equal(await p.locator('.lessonClock .lessonState').innerText(),'Урок начат')
+  assert.equal(await p.locator('.lessonClock .lessonState').count(),0)
   await p.evaluate(()=>emitTeacher({type:'error',error:{code:'insufficient_quota'}}))
   await p.waitForSelector('[data-do=demo-backup]')
   await p.evaluate(()=>Promise.all([closingLive,queue]))
@@ -355,7 +357,7 @@ async function run(){
   await p.waitForFunction(()=>!dialog.open&&C.strictness===5)
   await p.reload()
   await p.waitForSelector('.hero')
-  await p.locator('.hero .white').click()
+  await p.locator('.hero [data-do^="start:"]').click()
   await p.waitForSelector('main [name=strictness]')
   assert.equal(await strict.inputValue(),'5')
   await pic('strictLesson')
@@ -376,9 +378,9 @@ async function run(){
   await choose('persona','mia')
   await choose('accent','uk')
   assert.equal(lessonIds.length,calls)
-  // The voice menus never cover the lesson plan, wherever the page is scrolled.
+  // Nothing covers the lesson menu, wherever the page is scrolled.
   assert.ok(await p.evaluate(()=>{
-   const plan=document.querySelector('.lessonPlan')
+   const plan=document.querySelector('header .lessonBar')
    return [...plan.querySelectorAll('button,summary')].filter(x=>x.offsetWidth).every(x=>{
     x.scrollIntoView({block:'start'})
     const r=x.getBoundingClientRect()

@@ -53,7 +53,7 @@ function contentSourceCard(source){
 }
 
 const draftTitle=job=>job.replace?t('Обновление урока','Update lesson'):job.custom?t('Урок на свою тему','Custom lesson'):
- job.length?programmeLabel(job):t('Создание программы','Build a course')
+ job.length?programmeLabel(job):t('Новый курс','New course')
 
 // The lesson to begin a new programme with, until any of its lessons has been opened.
 function firstLesson(job){
@@ -108,18 +108,18 @@ function connectClaude(){
   await claudeBack()
  })
 }
-async function openContentGeneration(custom,kept){
+async function openContentGeneration(custom,kept,size){
  if(webMode()&&C.exchange)return webReturn()
  const [jobs,list]=await Promise.all([contentApi('list'),loadWriters()])
  generationCustom=custom
  const drafts=jobs.filter(job=>job.custom===custom)
- const title=custom?t('Урок на свою тему','Custom lesson'):t('Составить программу','Build a course')
+ const title=custom?t('Урок на свою тему','Custom lesson'):t('Новый курс','New course')
  const course=C.lessons.filter(l=>l.kind==='course')
  const zero=!custom&&C.level==='A1'&&!course.some(l=>l.done)&&course.filter(l=>l.zeroStart).length<4
  modal(title,`<p>${custom?t('Дополнительное занятие сохранится отдельно.','Add a separate practice lesson.'):
   t('Уроки создаются по одному. Каждый готовый урок сразу появляется в курсе.','Lessons are created one by one. Each finished lesson appears in your course at once.')}</p>
- ${custom?'':`<label>${t('Объём программы','Programme length')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select></label>`}
- <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели программы','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':C.goals)}</textarea></label>
+ ${custom?'':`<label>${t('Вид курса','Kind of course')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select></label>`}
+ <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели курса','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':C.goals)}</textarea></label>
  <div id="topicExamples"></div>
  ${zero?check('zero',t('Начать с нуля: первые слова и фразы','Start from zero: first words and phrases'),true):''}
  ${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
@@ -146,15 +146,17 @@ async function openContentGeneration(custom,kept){
   dialog.querySelectorAll('form [type=checkbox]').forEach(x=>{x.checked=kept.has(x.name)})
  }
  if(!length)return restore()
+ if(size)length.value=size
  let other='' // the goals and the topic are kept apart while the learner compares the lengths
  let thematic=false
  length.onchange=()=>{
   if(thematic===(length.value==='topic'))return
   thematic=!thematic;[topic.value,other]=[other,topic.value]
-  $('#topicName').textContent=thematic?t('Тема программы','Programme topic'):t('Цели программы','Course goals')
+  $('#topicName').textContent=thematic?t('Тема курса','Course topic'):t('Цели курса','Course goals')
   $('#topicExamples').innerHTML=thematic?`<small>${t('Впишите свою тему или выберите пример','Write your own topic or pick an example')}</small>
   <div class="row wrap">${topicExamples.map(([ru,en],n)=>B('content-example:'+n,t(ru,en),'','smallbtn')).join('')}</div>`:''
  }
+ length.onchange()
  restore()
 }
 
@@ -535,22 +537,23 @@ function stepsView(task){
  return task?.steps?.length?`<ul>${task.steps.map(step=>`<li>${h(step)}</li>`).join('')}</ul>`:''
 }
 
-function structuredMaterials(l,task){
+// What the learner reads or hears, the questions about it, and what to do with it.
+function structuredParts(l,task){
  if(task.reading){
   const {title,paragraphs,questions,writing}=task.reading
-  return `<section class="lessonRule"><h3>${h(title)}</h3>
-  ${paragraphs.map(text=>`<p lang="${h(l.contentLanguages?.locale||C.locale)}">${h(text)}</p>`).join('')}</section>
-  ${listenControls(l,task)}${structuredQuestions(l,questions,'reading')}
-  <section class="lessonRule"><h3>${t('Напишите ответ','Write a reply')}</h3><p>${h(writing.prompt)}</p>
+  return {source:`<section class="lessonRule article"><h3>${h(title)}</h3>
+  ${paragraphs.map(text=>`<p lang="${h(l.contentLanguages?.locale||C.locale)}">${h(text)}</p>`).join('')}</section>${listenControls(l,task)}`,
+  questions:structuredQuestions(l,questions,'reading'),
+  brief:`<section class="lessonRule"><h3>${t('Напишите ответ','Write a reply')}</h3><p>${h(writing.prompt)}</p>
   <small>${t('Кому','To')} · ${h(writing.audience)}<br>${t('Цель','Purpose')} · ${h(writing.purpose)}
   ${writing.words?`<br>${t('Объём','Length')} · ${h(writing.words.join('–'))} ${t('слов','words')}`:''}</small>
   <ul>${writing.criteria.map(text=>`<li>${h(text)}</li>`).join('')}</ul>
-  ${writing.useful?.length?`<p><small>${t('Полезные фразы','Useful phrases')}</small><br>${writing.useful.map(h).join(' · ')}</p>`:''}</section>${stepsView(task)}`
+  ${writing.useful?.length?`<p><small>${t('Полезные фразы','Useful phrases')}</small><br>${writing.useful.map(h).join(' · ')}</p>`:''}</section>${stepsView(task)}`}
  }
  const questions=task.listening?structuredQuestions(l,task.listening.questions,'listening'):
   task.lexical?structuredQuestions(l,task.lexical,'lexical'):''
  const spelling=task.listening?[]:spellingItems(l)
- return listenControls(l,task)+questions+(spelling.length?structuredQuestions(l,spelling,'spelling'):'')+stepsView(task)
+ return {source:listenControls(l,task),questions:questions+(spelling.length?structuredQuestions(l,spelling,'spelling'):''),brief:stepsView(task)}
 }
 
 function setActivity(l,key,item,text){
@@ -602,7 +605,9 @@ function redrawQuestions(l,items,key,item,choice){
  const answers=items.map(q=>savedActivity(l,key,q.id))
  if(key==='lexical'&&answers.filter(a=>a.feedback).length===1&&choice!=='show')$('[data-words]')?.removeAttribute('open')
  row.closest('section').outerHTML=structuredQuestions(l,items,key)
- window.scrollBy(0,find(item).getBoundingClientRect().top-top)
+ // A page of the book scrolls on its own, the other layout scrolls the window.
+ const page=find(item).closest('[data-scroll]'),scale=page?.currentCSSZoom||1
+ ;(page&&page.scrollHeight>page.clientHeight?page:window).scrollBy(0,(find(item).getBoundingClientRect().top-top)/scale)
  const at=items.findIndex(q=>q.id===item)
  const open=choice!=='show'&&savedActivity(l,key,item).ok!==false&&
   [...items.slice(at+1),...items.slice(0,at)].find(q=>!savedActivity(l,key,q.id).feedback)

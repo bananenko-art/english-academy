@@ -173,7 +173,7 @@ function freshDemo(l){
  return l.kind==='demo'&&!l.index&&!l.stageWork&&!l.practice&&!l.chat.some(m=>['teacher','me'].includes(m.role))
 }
 async function openDemo(){
- if(screen!=='home'||busy||L||voice||conflict)return
+ if(busy||L||voice||conflict)return
  if(!demoGreetings.length)return notice(t('Работает старый сервер. Перезагрузите Windows и запустите новую копию English Academy.','An older server is running. Restart Windows and launch the new copy of English Academy.'))
  clearTimeout(noticeTimer);$('#notice').className=''
  const name=$('#intro input')?.value.trim()
@@ -261,16 +261,16 @@ function welcomeSummary(){
  </section>`
 }
 async function meetTutor(){
- if(openingWelcome||busy||L||voice||screen!=='home')return
+ if(openingWelcome||busy||L||voice)return
  clearTimeout(noticeTimer);$('#notice').className=''
- const course=C,epoch=uiEpoch
+ const course=C,epoch=uiEpoch,from=screen
  openingWelcome=true
  try{
   const name=$('#intro input')?.value.trim()
   if(name){renameLearner(name);await save()}
   await queue
   const guide=await api('welcome',{cid:course.id})
-  if(C!==course||epoch!==uiEpoch||screen!=='home'||voice||L)return
+  if(C!==course||epoch!==uiEpoch||screen!==from||voice||L)return
   L={kind:'intro',id:guide.target,guide,chat:[],seconds:0,index:0,question:'',title:t('Знакомство с преподавателем','Meet your tutor')}
   screen='lesson';paused=false;resumeCall=''
   await resumeWelcome()

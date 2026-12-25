@@ -19,7 +19,7 @@ PROGRAMME
 DATA.programme tells what kind of programme this is. Without it the lessons simply continue the course.
 - "full": a complete stage of the level. Cover its most important grammar and the widest range of situations, from the simplest point to the most demanding one.
 - "recap": a short, dense programme. Choose only the points of the level that learners need most often. Points from DATA.taught may return in new situations and combinations. Say in "link" what is consolidated.
-- "topic": every lesson serves DATA.topic, each one a different practical situation within it. Vary the situations inside the topic, not the areas of life. Choose the grammar that these situations need.
+- "topic": every lesson serves DATA.topic, each one a different practical situation within it. Vary the situations inside the topic, not the areas of life. Vocabulary is the main gain of this programme: choose the lexis first, then the grammar that these situations need.
 
 REVIEW LESSONS
 A slot with "review": true tests the lessons listed in it. Teach nothing new. Combine their grammar and words in a situation that none of them used. Name their grammar points briefly in "grammar" and start it with the word for "Review" in the explanation language.

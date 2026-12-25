@@ -1,0 +1,357 @@
+// The two page layouts in headless Edge: side menu and book. Offline, all requests are answered here.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path')
+const voiceOptions=require('./voices.json')
+const web=path.join(__dirname,'web'),origin='http://127.0.0.1:18748'
+const sizes=[[1440,900],[1366,650],[1040,760],[820,900],[390,844]]
+
+async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFactor=1){
+ const p=await browser.newPage({viewport:{width:size[0],height:size[1]},deviceScaleFactor}),errors=[]
+ p.setDefaultTimeout(7000)
+ p.on('pageerror',e=>errors.push(String(e)))
+ await p.route('**/*',async r=>{
+  const url=new URL(r.request().url())
+  if(url.origin!==origin)return r.abort()
+  const name=url.pathname.slice(1)||'index.html',file=path.join(web,name)
+  if(!name.startsWith('api/'))return fs.existsSync(file)?r.fulfill({path:file}):r.fulfill({status:404,body:''})
+  const status={folder:'',backup:{status:'off'},keys:{},plan:{connected:false,models:[]}}
+  if(name==='api/state')return r.fulfill({json:{...status,rev:box.rev,state:box.state,voiceOptions,version:'1.5',build:'0123456789'}})
+  if(name==='api/status')return r.fulfill({json:status})
+  if(name==='api/save'){if(box.slow)await new Promise(done=>setTimeout(done,box.slow));box.state=r.request().postDataJSON().state;return r.fulfill({json:{rev:++box.rev,status:'off'}})}
+  if(name==='api/usage')return r.fulfill({json:[]})
+  if(name==='api/content/list')return r.fulfill({json:[]})
+  errors.push(name);return r.abort()
+ })
+ await p.goto(origin)
+ await p.waitForSelector('.hero')
+ await p.addStyleTag({content:'*{transition:none!important;animation:none!important}'})
+ return Object.assign(p,{box,errors})
+}
+
+// A learner in the middle of the first built-in lesson, with paid voice switched on but never called.
+async function learner(p,{view='side',ui='en',accent='green'}={}){
+ await p.evaluate(async([view,ui,accent])=>{
+  Object.assign(S,{view,ui,accent})
+  info.live={configured:true,enabled:true,budget:100,month:'2026-12',seconds:840,minimum:15,left:90000,model:'gpt-live-1.2'}
+  info.plan={connected:true,models:[],email:''}
+  const l=regular()[0]
+  await refreshLesson(l)
+  C.name='Alex';C.words=l.words.slice(0,14).map((w,i)=>({...w,due:i<6?1:2,hits:0}))
+  C.activity[dateKey()]=1900
+  C.errors=[{original:'He work in York',better:'He works in York',why:'Third person -s.',date:dateKey(),critical:true}]
+  Object.assign(l,{started:true,seconds:760,index:1,question:l.tasks[1].ask,stageWork:{0:{}},practice:{index:7,items:{}}})
+  for(let i=0;i<7;i++)l.practice.items[i]={text:l.exercises[i].answers[0],ok:true}
+  C.current=l.id
+  await save();draw()
+ },[view,ui,accent])
+}
+const stage=(p,i)=>p.evaluate(async i=>{if(L!==regular()[0])await start(regular()[0]);if(L.index!==i)await selectStage(i)},i)
+const screens={
+ home:p=>p.evaluate(()=>go('home')),course:p=>p.evaluate(()=>go('course')),words:p=>p.evaluate(()=>go('words')),
+ cards:p=>p.evaluate(async()=>{await go('words');await handle('cards');await handle('show')}),
+ progress:p=>p.evaluate(()=>go('progress')),
+ letters:p=>p.evaluate(async()=>{const level=C.level;C.level='A1';await go('letters');C.level=level}),
+ ...Object.fromEntries([0,1,2,3,4,5].map(i=>['stage'+i,p=>stage(p,i)])),
+ pause:p=>p.evaluate(()=>handle('pause')),
+ call:async p=>{await stage(p,3);await p.evaluate(()=>{paused=false;voice={kind:'duplex',ready:true,phase:'listen',status:'',cid:C.id,lesson:L,lines:{teacher:{text:'So how are you finding Larkhill Road?'}},limit:100,spent:0,budget:100,since:0};draw()})},
+ intro:p=>p.evaluate(()=>{voice=null;L={kind:'intro',id:'w',guide:{target:'w',details:['The timer runs only during a lesson.','Your answers stay on this computer.']},chat:[],seconds:0,index:0,question:'',title:'Meet your tutor'};screen='lesson';paused=false;draw()}),
+ trainer:p=>p.evaluate(()=>{const l=lesson({...localTrainer(),level:C.level,homework:'',turns:0,when:lessonTime(),liveStyle:randomVoice()},'trainer');l.initialStyle={...l.liveStyle};C.lessons.push(l);L=l;draw()}),
+ done:p=>p.evaluate(async()=>{const l=C.lessons.pop()&&regular()[0];Object.assign(l,{done:true,summary:'Good work.',homework:'Write five sentences.',chat:[{role:'teacher',text:'How did you meet?'},{role:'me',text:'At work.'}]});await start(l)}),
+}
+
+// Buttons whose words are cut off, or that stick out of the page or its scrolling part.
+const cut=()=>[...document.querySelectorAll('button,select,h1,h2,.task')].filter(x=>x.offsetWidth&&!x.closest('dialog')).filter(x=>{
+ const r=x.getBoundingClientRect(),part=x.closest('.page,.help')?.getBoundingClientRect(),right=Math.min(innerWidth,part?.right||innerWidth)
+ return r.right>right+1||r.left<-1||x.tagName==='BUTTON'&&x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).fontSize!=='0px'
+}).map(x=>(x.dataset.do||x.tagName)+': '+x.textContent.trim().slice(0,30))
+// Text with less contrast than 4.5:1 against what is really behind it.
+const pale=()=>{
+ const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+ const rgba=c=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=c;ctx.fillRect(0,0,1,1);const d=ctx.getImageData(0,0,1,1).data;return [d[0],d[1],d[2],d[3]/255]}
+ const over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1)
+ const behind=x=>{const list=[];for(;x;x=x.parentElement){const c=rgba(getComputedStyle(x).backgroundColor);list.push(c);if(c[3]>.99)break}return list.reverse().reduce((b,c)=>over(c,b),[255,255,255,1])}
+ const light=c=>c.slice(0,3).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0)
+ const found=new Set(),walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
+ for(let n;n=walk.nextNode();){
+  const x=n.parentElement
+  if(!n.data.trim()||!x.offsetWidth||x.closest('svg,script,option,dialog:not([open]),:disabled,#notice')||getComputedStyle(x).fontSize==='0px')continue
+  const back=behind(x),front=over(rgba(getComputedStyle(x).color),back),[a,b]=[light(front),light(back)].sort((m,n)=>n-m),ratio=(a+.05)/(b+.05)
+  if(ratio<4.5)found.add(ratio.toFixed(2)+' '+(x.className||x.tagName)+': '+n.data.trim().slice(0,30))
+ }
+ return [...found]
+}
+
+const checks={
+ async 'the switch and the colours are saved'(browser){
+  const p=await open(browser),root=name=>p.evaluate(n=>document.documentElement.dataset[n],name)
+  assert.equal(await root('view'),'side')
+  assert.equal(await p.locator('#palette').isVisible(),false)
+  await p.click('.colourButton')
+  assert.equal(await p.locator('#palette button').count(),4)
+  assert.ok(await p.locator('footer .version').isVisible())
+  const tone=()=>p.evaluate(()=>getComputedStyle(document.querySelector('header')).backgroundColor),tones=new Set([await tone()])
+  for(const name of ['blue','plum','graphite']){
+   await p.click('#palette .'+name) // the palette stays open to compare
+   assert.equal(await root('accent'),name)
+   assert.equal(await p.locator('#palette [aria-pressed=true]').getAttribute('data-do'),'accent:'+name)
+   tones.add(await tone())
+  }
+  assert.equal(tones.size,4)
+  await p.keyboard.press('Escape')
+  assert.equal(await p.locator('#palette').isVisible(),false)
+  await p.click('#look [data-do="view:book"]')
+  assert.equal(await root('view'),'book')
+  // The book takes the same colours.
+  const paper=()=>p.evaluate(()=>getComputedStyle(document.body).backgroundColor),papers=new Set
+  await p.click('.colourButton')
+  for(const name of ['green','blue','plum','graphite']){await p.click('#palette .'+name);papers.add(await paper())}
+  assert.equal(papers.size,4)
+  await p.keyboard.press('Escape')
+  assert.equal(await p.locator('.book .page').count(),2)
+  await p.evaluate(()=>queue)
+  assert.deepEqual([p.box.state.view,p.box.state.accent],['book','graphite'])
+  await p.reload();await p.waitForSelector('.book')
+  // The page of the book that the side menu does not have.
+  await p.click('.tabs [data-do=speaking]')
+  assert.ok(await p.locator('.rightPage [data-do=trainer-new], .rightPage [data-do^=trainer]').count())
+  await p.click('#look [data-do="view:side"]')
+  assert.equal(await p.evaluate(()=>screen),'home')
+  assert.equal(await root('accent'),'graphite')
+  // An unknown value in the saved data falls back to the default.
+  await p.evaluate(()=>{S.view='x';S.accent='toString';draw()})
+  assert.deepEqual([await root('view'),await root('accent')],['side','green'])
+  return p
+ },
+ async 'Sam opens the warm-up and the challenge'(browser){
+  const p=await open(browser);await learner(p)
+  for(const [w,h] of [[1440,900],[1366,650]])for(const view of ['side','book']){
+   await p.setViewportSize({width:w,height:h})
+   await p.evaluate(v=>{S.view=v;draw()},view)
+   for(const i of [0,5]){
+    await stage(p,i)
+    const fox=await p.locator('.samCard .teacherPic').boundingBox(),at=[view,i,w,h].join()
+    assert.ok(fox.width>=90&&fox.height>=70&&fox.y>=0&&fox.y+fox.height<=h,at)
+    assert.ok((await p.locator('.samBubble').innerText()).includes(await p.evaluate(()=>L.question)),at)
+    assert.equal(await p.locator('.samCard [data-do=voice]').count(),1,at)
+    assert.equal(await p.locator('#voice').count(),1,at)
+   }
+   for(const i of [1,2,3,4]){await stage(p,i);assert.ok(await p.locator('.tutorPanel .face').isVisible(),view+i);assert.equal(await p.locator('.samCard').count(),0)}
+   await p.evaluate(()=>go('home'))
+  }
+  // The learner can still switch the fox off in the settings. His words on the home page remain a button.
+  await p.evaluate(()=>{S.mascot=false;draw()})
+  assert.equal(await p.locator('.illustration').count(),0)
+  await p.click('[data-do=sam]');assert.equal(await p.locator('dialog .speakChoice').count(),2);await p.keyboard.press('Escape')
+  // Beginners find the letters next to the vocabulary.
+  await p.evaluate(async()=>{C.level='A1';S.view='book';await go('words')});assert.ok(await p.locator('.leftPage [data-do=letters]').isVisible())
+  await p.evaluate(()=>{S.view='side';draw()});assert.ok(await p.locator('nav [data-do=words]+[data-do=letters]').isVisible())
+  await p.evaluate(async()=>{C.level='B1';await go('home')});await stage(p,0)
+  assert.equal(await p.locator('.teacherPic').count(),0)
+  assert.ok(await p.locator('.samBubble').isVisible())
+  return p
+ },
+ async 'both layouts offer the same functions'(browser){
+  const p=await open(browser);await learner(p)
+  const acts=async names=>{
+   const all=new Set()
+   for(const name of names){await screens[name](p);for(const a of await p.evaluate(()=>[...document.querySelectorAll('[data-do]')].filter(x=>x.offsetWidth).map(x=>x.dataset.do)))all.add(a)}
+   return all
+  }
+  const main=['plan','topic','free','trainer-new','programme-file','demo','welcome','lang','settings','quit','profiles','storage','cards','word']
+  const step=['home','lang','settings','quit','lesson-about','pause','finish','voice','ask-teacher','dictate','answer','writing-send','previous','skip','hint','translate','say','slow','word','extra-picker','round:1','stage:0','stage:5','listen','provider']
+  const seen={}
+  for(const view of ['side','book']){
+   await p.evaluate(v=>{S.view=v;draw()},view)
+   await screens.home(p)
+   const pages=await acts(['home','course','words','progress'])
+   await screens.home(p);await p.click('[data-do=sam]')
+   for(const a of ['welcome','demo']){assert.ok(await p.locator(`dialog [data-do=${a}]`).isVisible(),view);pages.add(a)}
+   await p.keyboard.press('Escape')
+   if(view==='book'){await p.evaluate(()=>go('speaking'));for(const a of await p.evaluate(()=>[...document.querySelectorAll('[data-do]')].map(x=>x.dataset.do)))pages.add(a)}
+   const steps=await acts(['stage0','stage1','stage2','stage3','stage4','stage5'])
+   seen[view]=[pages,steps]
+   await p.locator('[data-do=lesson-about]').click()
+   assert.ok((await p.locator('dialog').innerText()).length>100)
+   assert.ok(await p.locator('dialog [data-do=difficulty]').isVisible())
+   await p.keyboard.press('Escape')
+   await p.evaluate(()=>go('home'))
+   await p.locator('[data-do=profiles]').click()
+   assert.ok(await p.locator('dialog [data-do=edit]').isVisible())
+   await p.keyboard.press('Escape')
+  }
+  if(process.env.LIST)console.log(seen)
+  for(const [n,wanted] of [main,step].entries())for(const view in seen)assert.deepEqual(wanted.filter(a=>!seen[view][n].has(a)),[],view)
+  return p
+ },
+ // The user's own window is low, on a sharp screen. A plain screen keeps the full size.
+ async 'a low window shows the whole menu'(browser){
+  for(const [size,sharp] of [[[1354,630],2.75],[[1354,630],1],[[1280,560],2],[[1280,560],1]]){
+   const p=await open(browser,undefined,size,sharp),at=size+' x'+sharp;await learner(p,{ui:'ru'})
+   assert.ok(Math.abs(await p.evaluate(()=>document.body.currentCSSZoom)-(sharp>1?.8:1))<.01,at)
+   for(const page of ['home','stage1']){
+    await screens[page](p)
+    const [foot,parts,hidden,top]=await p.evaluate(()=>{
+     const menu=document.querySelector('.menuTop')
+     return [document.querySelector('footer').getBoundingClientRect().top,[...document.querySelectorAll('.menuTop,.clockBox button')].map(x=>x.getBoundingClientRect().bottom),
+      menu.scrollHeight-menu.clientHeight,menu.getBoundingClientRect().height]})
+    assert.ok(parts.length&&parts.every(y=>y<=foot),at+' '+page)
+    if(size[1]===630&&sharp>1)assert.ok(hidden<=0,page+' '+hidden)
+    assert.ok(top>120,at+' '+page+' '+top)
+   }
+   // Parts as high as the window end at its edge.
+   const help=await p.locator('.help').boundingBox()
+   assert.ok(Math.abs(help.y+help.height-size[1])<2,at+' '+help.height)
+   await p.evaluate(()=>handle('view:book'))
+   assert.ok(await p.evaluate(()=>document.querySelector('footer').getBoundingClientRect().bottom<=innerHeight+1||innerHeight<561),at)
+   assert.deepEqual(p.errors,[]);if(at!=='1280,560 x1')await p.close();else return p
+  }
+ },
+ async 'the layout and the colour keep one place'(browser){
+  const p=await open(browser);await learner(p)
+  for(const [width,height] of [[1692,788],[1440,900],[1366,650],[1100,700],[1040,760],[820,900],[390,844]])for(const name of ['home','words','progress','stage0','stage3','call']){
+   await p.setViewportSize({width,height})
+   const spots=[]
+   for(const view of ['side','book']){
+    await p.evaluate(v=>{voice=null;S.view=v;draw()},view);await screens[name](p)
+    const at=[name,width,view].join(),box=await p.locator('#look').boundingBox();spots.push([Math.round(box.x),Math.round(box.y)])
+    assert.ok(box.x>=0&&box.x+box.width<=width&&box.y<20,at)
+    const under=await p.evaluate(()=>{
+     const a=document.querySelector('#look').getBoundingClientRect()
+     return [...document.querySelectorAll('header button,main button,main select,h1,h2,.pill,.timer,.lessonName,.tutorName')].filter(x=>x.offsetWidth).filter(x=>{
+      // A heading is as wide as its row, so its words are measured.
+      const range=document.createRange();range.selectNodeContents(x)
+      const b=/^H/.test(x.tagName)?range.getBoundingClientRect():x.getBoundingClientRect()
+      return b.left<a.right-1&&b.right>a.left+1&&b.top<a.bottom-1&&b.bottom>a.top+1
+     }).map(x=>x.tagName+' '+(x.dataset.do||x.textContent.trim().slice(0,30)))})
+    assert.deepEqual(under,[],at)
+   }
+   assert.deepEqual(spots[0],spots[1],name+width)
+   assert.deepEqual(await p.locator('#look>[data-do]').evaluateAll(all=>all.map(x=>x.dataset.do)),['lang','settings','quit','profiles'])
+  }
+  return p
+ },
+ async 'the corner stays while the page scrolls'(browser){
+  const p=await open(browser,undefined,[1354,630],2.75);await learner(p,{ui:'ru'});await p.evaluate(()=>{C.name='Константин Константинопольский';draw()})
+  for(const name of ['home','course','words','stage3','stage4']){
+   await screens[name](p)
+   const spot=()=>p.locator('#look').boundingBox(),before=await spot()
+   await p.evaluate(()=>scrollTo(0,300));await p.waitForTimeout(60)
+   assert.deepEqual(await spot(),before,name)
+   if(await p.evaluate(()=>scrollY>24))assert.equal(await p.evaluate(()=>getComputedStyle(document.body,'::before').opacity),'1',name)
+   await p.locator('#look [data-do=profiles]').click()
+   assert.ok(await p.locator('dialog [data-do=edit]').isVisible());await p.keyboard.press('Escape')
+  }
+  return p
+ },
+ async 'the course menu makes, saves and loads'(browser){
+  const p=await open(browser,undefined,[1354,630],2);await learner(p)
+  await p.route('**/api/writers',r=>r.fulfill({json:{models:[]}}))
+  for(const view of ['side','book'])for(const kind of ['full','recap','topic']){
+   await p.evaluate(v=>{S.view=v;return go('home')},view)
+   await p.locator('[data-do=plan]').first().click()
+   for(const act of ['programme-file','topic','edit','newlang'])assert.ok(await p.locator('dialog [data-do='+act+']').isVisible(),act)
+   assert.ok(await p.evaluate(()=>dialog.scrollHeight<=dialog.clientHeight+1),'the menu fits')
+   await p.locator('dialog [data-do="plan:'+kind+'"]').click()
+   await p.waitForSelector('dialog [name=length]')
+   assert.equal(await p.locator('dialog [name=length]').inputValue(),kind)
+   assert.equal(await p.locator('dialog [name=topic]').inputValue()==='',kind==='topic')
+   await p.keyboard.press('Escape')
+  }
+  return p
+ },
+ async 'the cards do not wait for saving'(browser){
+  const p=await open(browser);await learner(p,{view:'book'});await screens.cards(p)
+  assert.ok(!(await p.locator('main').innerText()).includes(await p.evaluate(()=>C.words[3].meaning)))
+  p.box.slow=1500
+  const left=()=>p.evaluate(()=>flash.items.length),count=await left()
+  const took=await p.evaluate(async()=>{const from=performance.now();for(const act of ['hit','show','miss','show','hit'])await handle(act);return performance.now()-from})
+  assert.equal(await left(),count-3)
+  assert.ok(took<700,'three cards took '+Math.round(took)+' ms')
+  await p.waitForFunction(()=>!dirty)
+  assert.equal(p.box.state.courses[0].words.filter(w=>w.hits).length,2)
+  return p
+ },
+ async 'switching keeps the answer and the call'(browser){
+  const p=await open(browser);await learner(p);await stage(p,4)
+  await p.fill('#draft','Half a sentence')
+  for(const view of ['book','side']){
+   await p.click('#look [data-do="view:'+view+'"]')
+   assert.deepEqual(await p.evaluate(()=>[S.view,L.index,document.querySelector('#draft').value]),[view,4,'Half a sentence'])
+  }
+  await screens.call(p)
+  for(const view of ['book','side']){
+   await p.click('#look [data-do="view:'+view+'"]')
+   assert.ok(await p.evaluate(()=>voice?.kind==='duplex'&&screen==='lesson'))
+   assert.ok(await p.locator('#callStage [data-do=endvoice]').isVisible())
+   await p.waitForFunction(()=>document.querySelector('.callText').innerText.includes('Larkhill'))
+  }
+  // In a low window the button that ends the call stays in sight.
+  await p.setViewportSize({width:1366,height:620})
+  for(const view of ['book','side']){
+   await p.evaluate(v=>{S.view=v;draw()},view)
+   const stop=await p.locator('#callStage [data-do=endvoice]').boundingBox()
+   assert.ok(stop.y+stop.height<=620,view+' '+(stop.y+stop.height))
+  }
+  return p
+ },
+ async 'the book shows five exercises at a time'(browser){
+  const p=await open(browser);await learner(p,{view:'book'});await stage(p,1)
+  const numbers=()=>p.locator('.setRow .askNumber').allInnerTexts()
+  assert.deepEqual((await numbers()).map(Number),[6,7,8,9,10])
+  const right=await p.evaluate(()=>L.exercises[7].answers[0])
+  await p.locator('.setRow').nth(2).getByRole('button',{name:right,exact:true}).click()
+  await p.waitForFunction(()=>L.practice.items[7]?.ok)
+  // Another exercise of the set is answered without opening it first.
+  const wrong=await p.evaluate(()=>{const n=[8,9].find(n=>L.exercises[n].options);const q=L.exercises[n];return [n,q.options.find(o=>!q.answers.includes(o))]})
+  await p.locator('.setRow').nth(wrong[0]-5).getByRole('button',{name:wrong[1],exact:true}).click()
+  await p.waitForFunction(n=>L.practice.items[n]?.ok===false,wrong[0])
+  await p.locator('.setRow .wrong').waitFor()
+  await p.locator('.numbers button').last().click()
+  assert.deepEqual((await numbers()).map(Number),[16,17,18,19,20])
+  // The side menu shows the same exercise on its own.
+  await p.click('#look [data-do="view:side"]')
+  assert.equal(await p.locator('.setRow').count(),0)
+  assert.equal(await p.locator('.quickCheck .sentence').count(),1)
+  assert.equal(await p.locator('.numbers button').count(),20)
+  return p
+ },
+}
+for(const view of ['side','book'])for(const ui of ['en','ru'])checks[`${view}, ${ui}: everything fits`]=async browser=>{
+ const p=await open(browser),faults=[];await learner(p,{view,ui})
+ for(const name in screens){
+  await p.setViewportSize({width:1440,height:900})
+  await screens[name](p)
+  for(const [width,height] of sizes){
+   await p.setViewportSize({width,height})
+   const wide=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
+   if(wide>0)faults.push(`${name} ${width}: ${wide} px too wide`)
+   for(const x of await p.evaluate(cut))faults.push(`${name} ${width}: ${x}`)
+   if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,[view,ui,name,width].join('-')+'.png')})
+  }
+ }
+ assert.deepEqual(faults,[])
+ return p
+}
+for(const [view,accent] of [['side','green'],['side','blue'],['side','plum'],['side','graphite'],['book','green'],['book','blue'],['book','plum'],['book','graphite']])checks[`${view} ${accent}: text is easy to read`]=async browser=>{
+ const p=await open(browser),faults=[];await learner(p,{view,accent})
+ for(const name in screens){await screens[name](p);for(const x of await p.evaluate(pale))faults.push(name+' '+x)}
+ assert.deepEqual(faults,[])
+ return p
+}
+
+async function test(){
+ const browser=await chromium.launch({channel:'msedge',headless:true}),failed=[]
+ const names=Object.keys(checks).filter(n=>!process.argv[2]||n.includes(process.argv[2])),queue=[...names]
+ await Promise.all(Array.from({length:4},async()=>{
+  for(let name;name=queue.shift();)try{
+   const p=await checks[name](browser)
+   assert.deepEqual(p.errors,[])
+   await p.close()
+  }catch(err){failed.push(name);console.error('FAILED: '+name+'\n'+err.message.slice(0,2500))}
+ }))
+ await browser.close()
+ if(failed.length)process.exit(1)
+ console.log('Layout checks OK · '+names.length)
+}
+test()
