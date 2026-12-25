@@ -18,6 +18,7 @@ These files decide what the app asks the AI to write. Edit them in any text edit
 | Second pass by an editor | `review.txt` |
 | Extra exercises on request | `drills.txt` |
 | Changing the difficulty of one task | `adapt.txt` |
+| Phrases for the course "From zero" | `basics.txt` |
 | One more recording for a lesson that has fewer than `listeningRounds` | `stories.txt` |
 
 Each request consists of `common.txt`, one section file and a block called DATA with the learner's settings, the level requirements, the approved plan and the words taught so far. To read the complete request for a lesson, open the lesson and choose "Lesson generation prompts", or look at "Exact prompt" while a draft is being made.

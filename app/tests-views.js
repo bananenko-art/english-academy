@@ -58,6 +58,12 @@ const screens={
  intro:p=>p.evaluate(()=>{voice=null;L={kind:'intro',id:'w',guide:{target:'w',details:['The timer runs only during a lesson.','Your answers stay on this computer.']},chat:[],seconds:0,index:0,question:'',title:'Meet your tutor'};screen='lesson';paused=false;draw()}),
  trainer:p=>p.evaluate(()=>{const l=lesson({...localTrainer(),level:C.level,homework:'',turns:0,when:lessonTime(),liveStyle:randomVoice()},'trainer');l.initialStyle={...l.liveStyle};C.lessons.push(l);L=l;draw()}),
  done:p=>p.evaluate(async()=>{const l=C.lessons.pop()&&regular()[0];Object.assign(l,{done:true,summary:'Good work.',homework:'Write five sentences.',chat:[{role:'teacher',text:'How did you meet?'},{role:'me',text:'At work.'}]});await start(l)}),
+ // The last ones: a second course, begun from zero.
+ zero:p=>p.evaluate(async()=>{const c=course('Alex','French','fr-FR','A1','','Russian');await addBasics(c);S.courses.push(c);C=c;S.cid=c.id;basicOrder().slice(0,30).forEach((id,i)=>c.basics.words[id]={step:i%5,box:1,due:'2026-01-01'});c.basics.n=12;c.basics.script=true;await go('home');document.querySelector('.basicsBoard details').open=true}),
+ zeroCourse:p=>p.evaluate(()=>go('course')),
+ ...Object.fromEntries(['listen','repeat','ear','gap','say','talk'].map(k=>['zero-'+k,p=>p.evaluate(async k=>{if(!C.basics.run)await startBasics();else await go('basics');const run=C.basics.run;run.steps[run.at]={part:3,k,id:'way-1'};Object.assign(C.basics.words,{'way-1':{step:3,box:0,due:'2026-01-01'}});openStep();
+  if(k==='gap'||k==='ear')await handle('basics-pick:0');else if(k!=='listen')Object.assign(basicNow,{said:'excusez moi gare',tries:3,ok:false,hit:['excusez','moi','gare']});draw()},k)])),
+ zeroEnd:p=>p.evaluate(async()=>{while(C.basics.run)await nextBasic(C.basics.run.at%4>0);draw()}),
 }
 
 // Buttons whose words are cut off, or that stick out of the page or its scrolling part.

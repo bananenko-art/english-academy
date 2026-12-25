@@ -62,7 +62,7 @@ function stopVoice(){
  v.channel?.close();v.pc?.close()
  if(v.player){v.player.pause();v.player.srcObject=null}
  if(v.since)api('time',{cid:v.cid,seconds:Math.round((Date.now()-v.since)/1000)},{keepalive:true}).catch(()=>{})
- stopSound();paintVoice()
+ stopSound();paintVoice();v.closed?.()
  if($('#callStage'))queueMicrotask(()=>{if(!voice&&L&&screen==='lesson'&&$('#callStage'))draw()})
 }
 function toggleMute(){
@@ -188,6 +188,7 @@ const hasVoice=locale=>!!window.speechSynthesis?.getVoices().some(x=>x.lang.repl
 function missedTurn(v){
  if(voice!==v)return
  endRecording(v)
+ if(v.turn){v.closed=null;stopVoice();return v.turn('')}
  if(v.kind==='dictate'){stopVoice();notice(t('Не расслышал ответ.','No speech detected.'));return}
  v.missed=(v.missed||0)+1
  const msg=t('Не расслышал. Повторите, пожалуйста.','I missed that. Please try again.')
@@ -316,6 +317,7 @@ async function translateTurn(v){
 }
 async function acceptSpeech(v,text,retry=false){
  if(voice!==v||v.processing||!text?.trim())return
+ if(v.turn){v.closed=null;stopVoice();return v.turn(text.trim())}
  v.missed=0
  v.processing=true
  endRecording(v)

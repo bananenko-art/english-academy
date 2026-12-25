@@ -3,7 +3,7 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const path=require('node:path')
 const origin='http://127.0.0.1:18747'
-const served=['','main.js','content.js','letters.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js','mic.js']
+const served=['','main.js','content.js','letters.js','basics.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js','mic.js']
 
 // Stand-ins for shared functions of main.js. The application's own declarations replace them.
 function stubs(){
@@ -553,6 +553,21 @@ async function test(){
   await p.locator('dialog [data-do="plan:full"]').click()
   // A thematic programme needs a topic. The goals come back with another length.
   await p.waitForSelector('dialog[open] [name=length]')
+  // Ready-made goals replace the general line, can be combined and taken away, and leave the learner's own words.
+  const field=p.locator('dialog [name=topic]'),general=await field.inputValue(),pressed=()=>p.locator('.goalIdeas [aria-pressed=true]').count()
+  assert.equal(await p.locator('.goalIdeas button').count(),8)
+  assert.equal(await pressed(),0)
+  await tap('goal:1')
+  assert.ok(!(await field.inputValue()).includes(general))
+  await field.fill(await field.inputValue()+'\nMy own goal')
+  for(const n of [0,2,3,4,5,6,7])await tap('goal:'+n)
+  assert.equal(await pressed(),8)
+  assert.ok((await field.inputValue()).length<=800)
+  for(const n of [0,1,3,4,5,6,7])await tap('goal:'+n)
+  assert.equal(await pressed(),1)
+  assert.equal((await field.inputValue()).split('\n').length,2)
+  assert.ok((await field.inputValue()).startsWith('My own goal'))
+  await snapshot('goals')
   const goals=await p.locator('dialog [name=topic]').inputValue()
   await p.locator('dialog [name=length]').selectOption('topic')
   assert.equal(await p.locator('dialog [name=topic]').inputValue(),'')
@@ -560,6 +575,7 @@ async function test(){
   assert.ok((await p.locator('dialog [name=topic]').inputValue()).length>10)
   await p.locator('dialog [name=length]').selectOption('full')
   assert.equal(await p.locator('dialog [name=topic]').inputValue(),goals)
+  assert.equal(await pressed(),1)
   await p.locator('dialog [type=submit]').click()
   const submit=p.locator('dialog [type=submit]')
   const runs=step=>server.calls.filter(c=>c==='run:'+step).length

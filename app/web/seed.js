@@ -68,6 +68,16 @@ function starterLessons(){
   tasks:[3,6,9,11,13,15].map((n,i)=>({ask:a[n],ru:a[n+1],hint:[a[5],a[18][0][2],'Listen for places, times and changes.',a[18][1][2],'Start with a friendly greeting.','Try it on your own.'][i],audio:i===2?a[8]:''}))}))
 }
 const defaultGoals='Everyday communication, grammar, listening comprehension, confident speaking and expressing ideas'
+// Ready-made course goals: the name on the button, then the line it adds. All of them together fit the field.
+const goalIdeas=[
+ ['Общение','Conversation','Свободно говорить на повседневные темы и поддерживать разговор','Talk freely about everyday topics and keep a conversation going'],
+ ['Путешествия','Travel','Справляться в поездках: аэропорт, отель, кафе, непредвиденные ситуации','Manage on trips: airports, hotels, cafés, unexpected problems'],
+ ['Работа','Work','Общаться по работе: встречи, звонки, письма, обсуждение задач','Communicate at work: meetings, calls, emails, discussing tasks'],
+ ['Собеседование','Job interview','Подготовиться к собеседованию: рассказать об опыте и ответить на вопросы','Prepare for an interview: describe my experience and answer questions'],
+ ['Жизнь за границей','Living abroad','Устроиться в другой стране: жильё, документы, врач, соседи','Settle in another country: housing, paperwork, doctors, neighbours'],
+ ['Экзамен','Exam','Подготовиться к языковому экзамену: чтение, аудирование, письмо, речь','Prepare for a language exam: reading, listening, writing, speaking'],
+ ['Фильмы и подкасты','Films and podcasts','Понимать живую речь в фильмах, сериалах и подкастах','Understand natural speech in films, series and podcasts'],
+ ['Грамматика','Grammar','Разобраться в грамматике и избавиться от частых ошибок','Get the grammar clear and stop making frequent mistakes']]
 // Built-in B1 lessons have Russian explanations and are meant for English at B1 and B2.
 function offersB1(c){
  return c.language==='English'&&(c.baseLanguage||'Russian')==='Russian'&&['B1','B2'].includes(c.level)

@@ -226,7 +226,7 @@ function drawPage(){
  page.dataset.screen=screen
  paintLook()
  $('header').innerHTML=screen==='lesson'?lessonMenu(L):bookView()?bookMenu():sideMenu()
- main.innerHTML=({home,course:courseView,lesson:classroom,words:wordView,progress:progress,flash:flashView,letters:lettersPage,speaking:speakingView})[screen]()
+ main.innerHTML=({home,course:courseView,lesson:classroom,words:wordView,progress:progress,flash:flashView,letters:lettersPage,speaking:speakingView,basics:basicsView})[screen]()
  if($('#draft'))$('#draft').value=L.draft
  if(webMode())webLayout()
  const journal=$('main .journal')
@@ -244,13 +244,13 @@ const liveTag=()=>readyLive()?'<span class="welcomeLive">Live</span>':''
 const menuItem=(act,icon,name,extra='',on=false)=>B(act,`<span class="fill">${name}</span>${extra}`,icon,on?'on':'',`title="${name}"${on?' aria-current="page"':''}`)
 const logo=()=>B('home',`<span class="mark">${I('AudioLines',22)}</span><span class="fill">English Academy</span>`,'','logo','title="English Academy"')
 const appTools=()=>B('lang',S.ui==='ru'?'EN':'RU','Languages','',`title="${S.ui==='ru'?'English':'Русский'}"`)+iconBtn('settings','Settings',t('Настройки','Settings'))+iconBtn('quit','Power',t('Закрыть приложение','Close the application'))
-const learnerButton=()=>B('profiles',`<span class="avatar">${h(displayName(C)[0].toUpperCase())}</span><span class="fill"><b>${h(displayName(C).slice(0,24))}</b><small>${h(C.language)} · ${h(C.level)}</small></span>${I('ChevronDown',15)}`,'','learner',`title="${t('Ученики и языки','Learners and languages')}"`)
+const learnerButton=()=>B('profiles',`<span class="avatar">${h(displayName(C)[0].toUpperCase())}</span><span class="fill"><b>${h(displayName(C).slice(0,24))}</b><small>${h(C.language)} · ${h(levelName())}</small></span>${I('ChevronDown',15)}`,'','learner',`title="${t('Ученики и языки','Learners and languages')}"`)
 const courseCount=()=>regular().length?`<small>${num()-1} / ${regular().length}</small>`:''
 const wordCount=()=>C.words.length?`<small>${C.words.length}</small>`:''
 const lettersOffered=()=>letterSet()&&lowLevel(C.level)
 const waitingTrainer=()=>trainers().filter(x=>!x.done).at(-1)
 function sideMenu(){
- const page=screen==='flash'?'words':screen,waiting=waitingTrainer()
+ const page={flash:'words',basics:'home'}[screen]||screen,waiting=waitingTrainer()
  const link=(act,icon,name,extra='')=>menuItem(act,icon,name,extra,page===act)
  return `<div class="bar"><div class="menuTop" data-scroll="menu">${logo()}
  <nav aria-label="${t('Страницы','Pages')}">${link('home','Home',t('Главная','Home'))}${link('course','BookOpen',t('Мой курс','Course'),courseCount())}${link('plan','Plus',t('Новый курс','New course'))}${link('words','Layers3',t('Словарь','Vocabulary'),wordCount())}${lettersOffered()?link('letters','AudioLines',t('Буквы и звуки','Letters and sounds')):''}${link('progress','ChartSpline',t('Прогресс','Progress'))}</nav>
@@ -261,7 +261,7 @@ function sideMenu(){
  ${link('topic','NotebookPen',t('Урок на свою тему','Custom lesson'))}</div></div></div>`
 }
 function bookMenu(){
- const page={flash:'words',letters:'words',course:'home'}[screen]||screen
+ const page={flash:'words',letters:'words',course:'home',basics:'home'}[screen]||screen
  const tab=(act,name,extra='')=>B(act,name+extra,'',page===act?'on':'',page===act?'aria-current="page"':'')
  return `<div class="bar">${logo()}</div>
  <nav class="tabs" aria-label="${t('Страницы','Pages')}">${tab('home',t('Мой курс','Course'))}${tab('words',t('Словарь','Vocabulary'),wordCount())}${tab('progress',t('Прогресс','Progress'))}${tab('speaking',t('Разговор','Speaking'))}</nav>`
@@ -303,6 +303,7 @@ function courseMenu(){
   topic:['MessagesSquare',t('Связанные уроки на одну тему, упор на лексику','Connected lessons on a single topic, mainly vocabulary')]}
  modal(t('Новый курс','New course'),`<p>${h(C.language)} · ${h(C.level)}. ${t('Новые уроки встанут после ваших. Пройденное сохранится.','New lessons are placed after yours. Your progress is kept.')}</p>
  ${programmeLengths.map(([key,ru,en])=>option('plan:'+key,about[key][0],t(ru,en),about[key][1])).join('')}
+ ${option('basics','Ear',t('С нуля · 50 коротких сессий','From zero · 50 short sessions'),t('Для языка, которого вы совсем не знаете: слушаете и говорите','For a language you do not know at all: you listen and speak'))}
  <h3>${t('Другие действия','More')}</h3>
  <div class="grid2">${option('programme-file','FolderOpen',t('Сохранить или загрузить','Save or load'))}
  ${option('topic','NotebookPen',t('Один урок на свою тему','One custom lesson'))}
@@ -452,11 +453,12 @@ function weekCard(){
 }
 function home(){
  const l=actLesson()
- if(!bookView())return `${greeting()}${homeSetup()}${lessonCard(l)}
- <div class="homeGrid">${programmeOverview(l)}<aside class="homeTools">${weekCard()}</aside></div>${homeNote()}`
+ const zero=basicsOn(),card=()=>zero?basicsCard():lessonCard(l)
+ if(!bookView())return `${greeting()}${homeSetup()}${card()}
+ <div class="homeGrid">${zero?basicsBoard():programmeOverview(l)}<aside class="homeTools">${weekCard()}</aside></div>${homeNote()}`
  return spread(pageBody(`<div class="spread wrap contentsHead"><h1>${t('Содержание','Contents')}</h1><div class="row wrap tight">${planButton('smallbtn')}${B('topic',t('Урок на свою тему','Custom lesson'),'NotebookPen','smallbtn')}${fileButton('smallbtn')}</div></div>
- <div id="courseDrafts">${draftRows()}</div>${syllabus()}${missingB1()}${otherLessons()}`),
- pageBody(greeting()+homeSetup()+lessonCard(l)+weekCard()+homeNote()),'contents')
+ <div id="courseDrafts">${draftRows()}</div>${zero?basicsBoard():''}${zero&&!regular().length?'':syllabus()}${missingB1()}${otherLessons()}`),
+ pageBody(greeting()+homeSetup()+card()+weekCard()+homeNote()),'contents')
 }
 const missingB1=()=>offersB1(C)&&regular().filter(l=>l.unit).length<courseSize?B('add-b1',t('Добавить недостающие уроки B1','Add missing B1 lessons'),'Plus','outline mt'):''
 function otherLessons(){
@@ -465,8 +467,8 @@ function otherLessons(){
 }
 function courseView(){
  if(bookView())return home()
- return `<div class="spread mb wrap courseHeader"><div class="fill"><h1>${t('Мой курс','My course')}</h1><small>${t('Пройдено','Completed')} · ${num()-1} / ${regular().length}</small></div><div class="row wrap">${B('edit',h(C.language)+' · '+h(C.level),'SlidersHorizontal','white')}${fileButton('white')}${planButton('primary')}</div></div>
- ${meter()}<div id="courseDrafts">${draftRows()}</div>${moduleBoard()}${missingB1()}${otherLessons()}`
+ return `<div class="spread mb wrap courseHeader"><div class="fill"><h1>${t('Мой курс','My course')}</h1><small>${t('Пройдено','Completed')} · ${num()-1} / ${regular().length}</small></div><div class="row wrap">${B('edit',h(C.language)+' · '+h(levelName()),'SlidersHorizontal','white')}${fileButton('white')}${planButton('primary')}</div></div>
+ ${basicsOn()?'':meter()}<div id="courseDrafts">${draftRows()}</div>${basicsOn()?basicsBoard():''}${basicsOn()&&!regular().length?'':moduleBoard()}${missingB1()}${otherLessons()}`
 }
 function wordView(){
  const asking=screen==='flash' // the list beside the cards must not give the answers away
@@ -962,7 +964,7 @@ const samLeads=l=>l.kind==='free'||!['intro','trainer'].includes(l.kind)&&[0,5].
 function samCard(l,text){
  const name=h(liveName())
  return `<section class="samCard">${S.mascot?'<div class="teacherPic"></div>':''}<div class="samTalk"><div class="samBubble"><b>${name}</b>${text}</div>
- <p class="small">${l.kind==='free'?t('Говорите о чём хотите, вслух или письменно.','Talk about anything you like, aloud or in writing.'):name+t(' разговаривает с вами на этом этапе. Отвечайте вслух или письменно.',' talks with you in this step. Answer aloud or in writing.')}</p>
+ <p class="small">${l.phrases?t('Отвечайте фразами, которые уже знаете. Забыли фразу? Скажите об этом по-своему.','Answer with the phrases you know. If you forget one, say so in your own language.'):l.kind==='free'?t('Говорите о чём хотите, вслух или письменно.','Talk about anything you like, aloud or in writing.'):name+t(' разговаривает с вами на этом этапе. Отвечайте вслух или письменно.',' talks with you in this step. Answer aloud or in writing.')}</p>
  <div id="voice"></div></div></section>`
 }
 function tutorPanel(l,led){
@@ -1169,6 +1171,26 @@ function modal(title,body,ok='',callback=null){
 }
 function close(){if(dialog.open)dialog.close()}
 const input=(k,name,v='',attr='',required=true)=>`<label>${name}<input name="${k}" value="${h(v)}" ${attr} ${required?'required':''}></label>`
+// Buttons under the course goals. Each adds its own line and takes it away again, the learner's own words stay.
+const goalsText=v=>v===defaultGoals?t('Повседневное общение, грамматика, понимание на слух, уверенная речь',defaultGoals):v
+const goalField=()=>dialog.querySelector('[name=goals]')||dialog.querySelector('[name=topic]')
+const goalLines=v=>v.split('\n').map(x=>x.trim()).filter(Boolean)
+const goalPicker=()=>`<small>${t('Выберите готовые цели или впишите свои','Pick ready-made goals or write your own')}</small>
+ <div class="row wrap goalIdeas">${goalIdeas.map(([ru,en],n)=>B('goal:'+n,t(ru,en),'','smallbtn')).join('')}</div>`
+function markGoals(){
+ const lines=goalLines(goalField().value)
+ dialog.querySelectorAll('.goalIdeas button').forEach((x,n)=>x.setAttribute('aria-pressed',goalIdeas[n].slice(2).some(line=>lines.includes(line))))
+}
+function watchGoals(){goalField().addEventListener('input',markGoals);markGoals()}
+function toggleGoal(n){
+ const field=goalField(),own=goalIdeas[n].slice(2),lines=goalLines(field.value),kept=lines.filter(x=>!own.includes(x))
+ if(kept.length===lines.length){
+  const text=[...kept.filter(x=>goalsText(x)===x&&x!==goalsText(defaultGoals)),t(...own)].join('\n')
+  if(text.length>field.maxLength)return notice(t('Слишком длинный текст целей. Сократите его и попробуйте снова.','The goals are too long. Shorten them and try again.'))
+  field.value=text
+ }else field.value=kept.join('\n')
+ markGoals()
+}
 const box=(k,name,v,limit=2000)=>`<label>${name}<textarea name="${k}" maxlength="${limit}" required rows="3">${h(v)}</textarea></label>`
 const pick=(k,name,a,v)=>`<label>${name}<select name="${k}">${options(a,v)}</select></label>`
 const check=(k,name,v)=>`<label class="inline"><input type="checkbox" name="${k}" ${v?'checked':''}>${name}</label>`
@@ -1234,7 +1256,7 @@ function languageLocale(name){
 function baseLocale(c=C){return languageLocale(c.baseLanguage||'Russian')||'ru-RU'}
 function profiles(){
  const label=name=>{const lang=languageChoices.find(([n])=>n===name);return lang?t(lang[2],lang[0]):name}
- modal(t('Ученики и языки','Learners and languages'),`<div>${S.courses.map(c=>`<div class="spread item"><span class="avatar">${h(displayName(c)[0])}</span><div class="fill"><b>${h(displayName(c))}</b><p>${h(label(c.language))} · ${h(c.level)} · ${t('Объяснения','Explanations')} — ${h(label(c.baseLanguage||'Russian'))}</p></div>${c.id===C.id?B('edit',t('Изменить','Edit'),'PencilLine','smallbtn'):B('switch:'+c.id,t('Выбрать','Select'),'ArrowRight','smallbtn')}${iconBtn('delcourse:'+c.id,'Trash2',t('Удалить','Delete'))}</div>`).join('')}</div>
+ modal(t('Ученики и языки','Learners and languages'),`<div>${S.courses.map(c=>`<div class="spread item"><span class="avatar">${h(displayName(c)[0])}</span><div class="fill"><b>${h(displayName(c))}</b><p>${h(label(c.language))} · ${h(levelName(c))} · ${t('Объяснения','Explanations')} — ${h(label(c.baseLanguage||'Russian'))}</p></div>${c.id===C.id?B('edit',t('Изменить','Edit'),'PencilLine','smallbtn'):B('switch:'+c.id,t('Выбрать','Select'),'ArrowRight','smallbtn')}${iconBtn('delcourse:'+c.id,'Trash2',t('Удалить','Delete'))}</div>`).join('')}</div>
  ${B('newuser',t('Добавить ученика','Add learner'),'UserRound','outline')}${B('newlang',t('Добавить язык','Add language'),'Languages','outline')}`)
 }
 async function deleteCourse(c){
@@ -1287,9 +1309,10 @@ function profileEdit(mode){
  <div class="languageFields">${languageSelect('base',t('Язык объяснений','Language for explanations'),base)}
  ${edit?`<div class="note">${t('Изучаемый язык','Language being studied')} · ${h(C.language)}</div>`:languageSelect('target',t('Какой язык изучать?','Language to study'),target)}</div>
  ${edit?`<small>${t('Смена языка объяснений сохранит прежние уроки и историю на исходном языке.','Changing the explanation language keeps existing lessons and history in their original language.')}</small>`:''}
- ${pick('level',t('Уровень','Level'),levels,edit?C.level:'B1')}
+ <label>${t('Уровень','Level')}<select name="level"><option value="zero" ${edit&&basicsOn()?'selected':''}>${t('С нуля: языка совсем не знаю','From zero: I do not know the language at all')}</option>${options(levels,edit?basicsOn()?'':C.level:'B1')}</select></label>
  <details class="profileAdvanced"><summary>${t('Дополнительные настройки','Advanced settings')}</summary>
- ${box('goals',t('Цели','Goals'),edit?C.goals:defaultGoals)}
+ ${box('goals',t('Цели','Goals'),goalsText(edit?C.goals:defaultGoals))}
+ ${goalPicker()}
  ${edit?strictControl():''}
  ${box('prompt',t('Инструкции преподавателю','Tutor prompt'),edit?C.prompt:'Teach through conversation. Give brief corrections and real-life examples.',4500)}</details>
  <small>${t('У каждого курса своя история и программа.','Each course has its own history and programme.')}</small>`,saveLabel(),async d=>{
@@ -1300,16 +1323,21 @@ function profileEdit(mode){
  if(!edit&&learner&&S.courses.some(c=>c.learnerId===learner&&c.language.toLowerCase()===language.toLowerCase()))return notice(t('Этот курс уже существует. Выберите его в списке.','This course already exists. Select it from the list.'))
  if(edit){
  renameLearner(d.name)
- Object.assign(C,{level:d.level,baseLanguage,prompt:d.prompt,goals:d.goals,strictness:Number(d.strictness)})
+ const zero=d.level==='zero'
+ if(!zero&&basicsOn())C.basics.done=dateKey()
+ Object.assign(C,{level:zero?'A1':d.level,baseLanguage,prompt:d.prompt,goals:d.goals,strictness:Number(d.strictness)})
+ if(zero&&!basicsOn())await addBasics(C)
  await save();close();draw()
  }else{
- const c=course((d.name||C.name).trim(),language,languageLocale(language)||'und',d.level,d.prompt,baseLanguage)
+ const c=course((d.name||C.name).trim(),language,languageLocale(language)||'und',d.level==='zero'?'A1':d.level,d.prompt,baseLanguage)
+ if(d.level==='zero')await addBasics(c)
  if(newLang)c.learnerId=C.learnerId
  c.goals=d.goals
  await addStarterLessons(c)
  S.courses.push(c);await switchTo(c)
  }
  })
+ watchGoals()
  for(const key of ['base','target']){
   const select=dialog.querySelector(`[name="${key}"]`),custom=dialog.querySelector(`[name="${key}Custom"]`)
   if(select)select.onchange=()=>{custom.hidden=custom.disabled=select.value!=='__other';if(!custom.disabled)custom.focus()}
@@ -1463,6 +1491,7 @@ async function handle(act){
  if(k==='content-audit')return showLessonAudit(L)
  if(k==='programme-file')return programmeFile()
  if(k.startsWith('letters'))return handleLetters(k,v)
+ if(k.startsWith('basics'))return handleBasics(k,v)
  if(k.startsWith('content-'))return handleContent(k,v)
  if(k.startsWith('trainer-'))return trainerAction(k,v)
  if(k==='current-row'){
@@ -1479,6 +1508,7 @@ async function handle(act){
   return practiceAction('choose',w)
  }
  if(k==='sam')return samMenu()
+ if(k==='goal')return toggleGoal(Number(v))
  if(['welcome','demo'].includes(k))close()
  if(k==='demo')return openDemo()
  if(k==='writing-send')return sendWriting()
@@ -1576,7 +1606,7 @@ async function handle(act){
  case 'topic':await generate(k==='topic',v);break
  case 'free':{
  if(!webMode()&&!cfg()&&!readyLive()&&!(S.mode==='api'&&S.voice==='live'&&info.keys.OpenAI))return connectPrompt()
- let l=C.lessons.find(l=>l.kind==='free'&&!l.done)
+ let l=C.lessons.find(l=>l.kind==='free'&&!l.phrases&&!l.done)
  if(!l){
  const q=C.locale.startsWith('en')?'What’s one thing you’d like to talk about today?':'Start a free conversation in '+C.language+'. Ask me about my day.'
  l=lesson({title:t('Свободный разговор','Free conversation'),goal:'Free conversation · '+C.language,words:[],homework:'',tasks:[{ask:q,ru:'О чём вы хотите поговорить сегодня?',audio:'',hint:''}]},'free')
@@ -1763,6 +1793,7 @@ setInterval(()=>{
   if(L.seconds===3600)notice(t('Прошёл час. Можно завершить урок или продолжить.','One hour complete. Finish or keep going.'))
   if(L.seconds%15===0&&!busy&&!conflict)save()
  }
+ basicTick()
  if(++tick%6===0)api('status').then(r=>{info=r;footer()}).catch(err=>notice(err.message==='STALE'?message('STALE'):t('Нет связи с приложением. Откройте запуск ещё раз.','Server disconnected. Reopen the launcher.')))
 },1000)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&L&&!busy)save()})

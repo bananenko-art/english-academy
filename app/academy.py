@@ -197,6 +197,9 @@ def validate_course(c):
             if m['role'] not in ('me','note','teacher') or not isinstance(m['text'],str): raise Problem('FORMAT')
         if type(l['seconds'])!=int or type(l['done'])!=bool: raise Problem('FORMAT')
     for w in c['words']: tutor.fields(w,'term meaning example')
+    if 'basics' in c:
+        import basics
+        basics.validate(c['basics'])
     for e in c['errors']: tutor.fields(e,'original better why')
     # The Office snapshot must be serializable before a revision is accepted.
     import plistlib
@@ -249,6 +252,9 @@ def route(path,d):
     if path=='writers':
         import writers
         return writers.options(sys.modules[__name__],current()[1] or {})
+    if path=='basics':
+        import basics
+        return basics.route(sys.modules[__name__],d)
     if path=='connect':
         import writers
         writers.connect(sys.modules[__name__],d)
@@ -439,6 +445,7 @@ class Handler(BaseHTTPRequestHandler):
         types['trainer.js']='text/javascript'
         types['content.js']='text/javascript'
         types['letters.js']='text/javascript'
+        types['basics.js']='text/javascript'
         if name not in types:return self.send(404,{})
         self.send(200,(BASE/'web'/name).read_bytes().replace(b'__TOKEN__',TOKEN.encode()),types[name])
     def do_POST(self):

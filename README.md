@@ -22,6 +22,8 @@ The first round of each stage and the first part of the grammar take about 60 mi
 
 The app includes 32 English lessons at B1 and four starter lessons each for English and French from zero. English lessons 1 to 4 and the starter lessons have the full format. Lessons 5 to 32 still have the earlier, shorter format. Open one and choose **Update lesson materials** to have your AI write it in the full format. In a course at another level, lessons 1 to 4 offer to write the same topic for that level. **New course** asks your AI for a full course (12 lessons), a level recap (6) or a thematic course (4, mainly vocabulary), one section at a time, and checks every reply before it is saved. Each finished lesson joins the course at once, and an interrupted programme can be continued from the Course page. **New course → Save or load** keeps lessons in a file without your answers.
 
+**From zero** is a course for a language you do not know at all: 50 spoken sessions of about 15 minutes, 120 phrases, three fixed topics and six of your choice. Phrases for English (explained in Russian) and French (explained in Russian or English) are included for nine topics. Your AI writes other topics and languages.
+
 Live writing supports written practice, and the questions journal keeps questions for review. The conversation trainer offers short dialogues and a review after three answers.
 
 A1 and A2 courses in English, French, Spanish, German, Italian and Portuguese have **Letters and sounds** in the menu (in the book on the **Vocabulary** page), a page with letters, sounds and two short exercises. Lessons at these levels also train special letters by choosing the right spelling. In typed answers a missing accent is never a mistake.

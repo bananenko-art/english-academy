@@ -2,7 +2,7 @@
 import unittest, tempfile, json, sys, subprocess
 from unittest.mock import patch
 from pathlib import Path
-import academy, providers, tutor, office
+import academy, basics, providers, tutor, office
 import plan, live
 import lesson_start
 from uuid import uuid4
@@ -39,6 +39,57 @@ class LauncherTest(unittest.TestCase):
                 finally:
                     server.shutdown()
                     thread.join(2)
+
+class BasicsTest(unittest.TestCase):
+    """The course "From zero": topics written by a model."""
+    def setUp(self):
+        self.course=dict(id='a'*32,language='Spanish',locale='es-ES',baseLanguage='Russian',name='Secret',
+            basics=dict(topics=[*basics.FIXED,'cafe','shop','way','family','time','hotel'],sets={'greet':[dict(text='¡Hola!')]},words={},n=0))
+        self.items=[dict(text=f'Quiero {w}.',meaning=f'Я хочу {w}.',say='кье́ро',cue='¿Qué quiere?',cueMeaning='Что хотите?') for w in 'abcdefghijklmnopq']
+    def reply(self,items): return '```json\n'+json.dumps(dict(phrases=items),ensure_ascii=False)+'\n```'
+    def test_prompt(self):
+        text=basics.prompt(self.course,'hotel')
+        for part in ('"count": 16','¡Hola!','es-ES','Russian','Hotel and housing'): self.assertIn(part,text)
+        self.assertNotIn('Secret',text)
+    def test_accept(self):
+        self.items[0].update(gap='___ a.',options=['Quiero','Quiere','Quieres'],answer='Quiero',own='a')
+        self.items[1].update(gap='___ x.',options=['Quiero','Quiere','Quieres'],answer='Quiero')
+        got=basics.accept(self.course,'hotel',self.reply(self.items))
+        self.assertEqual((len(got),got[0]['answer'],'gap' in got[1]),(16,'Quiero',False))
+        self.assertEqual(len(basics.accept(self.course,'me',self.reply(self.items))),8)
+        for broken in (dict(text='Hola'),dict(meaning=''),dict(text=self.items[4]['text']),dict(meaning=self.items[4]['meaning']),dict(cue=None)):
+            with self.assertRaisesRegex(providers.Problem,'CONTENT'):
+                basics.accept(self.course,'hotel',self.reply([self.items[0],{**self.items[1],**broken},*self.items[2:]]))
+        with self.assertRaisesRegex(providers.Problem,'16'): basics.accept(self.course,'hotel',self.reply(self.items[:15]))
+    def test_saved_course(self):
+        good=dict(self.course['basics'],sets={'hotel':self.items[:16]},words={'hotel-1':dict(step=2,box=0,due='2027-01-01')})
+        basics.validate(good)
+        for broken in (dict(topics=['greet']),dict(n='1'),dict(sets={'hotel':self.items[:3]}),dict(words={'hotel-1':dict(step=9,due='x')})):
+            with self.assertRaises(providers.Problem): basics.validate({**good,**broken})
+    def test_paid_reply_is_kept(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(academy,'ROOT',Path(tmp)):
+            academy.init()
+            state=dict(mode='api',provider='OpenAI',courses=[self.course])
+            answer=(self.reply(self.items),dict(provider='OpenAI',model='m',input=1,output=1))
+            with patch.object(academy.ai,'key',return_value='k'), patch.object(academy.ai,'completion',return_value=answer) as asked, \
+                 patch.object(academy,'bill') as billed, patch.object(academy,'current',return_value=(1,state)):
+                for _ in range(2):
+                    got=academy.route('basics',dict(act='create',cid=self.course['id'],topic='hotel'))
+                    self.assertEqual(len(got['phrases']),16)
+                asked.assert_called_once(); billed.assert_called_once()
+                with self.assertRaises(providers.Problem): academy.route('basics',dict(act='create',cid=self.course['id'],topic='phone'))
+                state['mode']='web'
+                with self.assertRaises(providers.Problem): academy.route('basics',dict(act='create',cid=self.course['id'],topic='shop'))
+                self.assertEqual(len(academy.route('basics',dict(act='accept',cid=self.course['id'],topic='shop',text=answer[0]))['phrases']),16)
+    def test_talk_stays_within_the_phrases(self):
+        course=dict(self.course,level='A1',goals='',prompt='',lessons=[],words=[],errors=[],strictness=3)
+        lesson=dict(id='l',kind='free',zeroStart=True,phrases=['¡Hola!'],title='t',goal='g',index=0,done=False,question='¡Hola!',chat=[],tasks=[dict(ask='¡Hola!',ru='',hint='',audio='')])
+        course['lessons']=[lesson]
+        text=live.teaching(course,lesson)
+        self.assertIn('knows only the phrases',text)
+        self.assertNotIn('Have a natural free conversation',text)
+        self.assertIn('knows only the phrases',tutor.prompt('grade',course,lesson,dict(text='hola')))
+        self.assertNotIn('knows only the phrases',live.teaching(course,{k:v for k,v in lesson.items() if k!='phrases'}))
 
 class AcademyTest(unittest.TestCase):
     def setUp(self):

@@ -119,7 +119,7 @@ async function openContentGeneration(custom,kept,size){
  modal(title,`<p>${custom?t('Дополнительное занятие сохранится отдельно.','Add a separate practice lesson.'):
   t('Уроки создаются по одному. Каждый готовый урок сразу появляется в курсе.','Lessons are created one by one. Each finished lesson appears in your course at once.')}</p>
  ${custom?'':`<label>${t('Вид курса','Kind of course')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select></label>`}
- <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели курса','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':C.goals)}</textarea></label>
+ <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели курса','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':goalsText(C.goals))}</textarea></label>
  <div id="topicExamples"></div>
  ${zero?check('zero',t('Начать с нуля: первые слова и фразы','Start from zero: first words and phrases'),true):''}
  ${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
@@ -143,19 +143,26 @@ async function openContentGeneration(custom,kept,size){
   if(!kept)return
   if(length){length.value=kept.get('length');length.onchange()}
   topic.value=kept.get('topic')
+  if(length&&!thematic)markGoals()
   dialog.querySelectorAll('form [type=checkbox]').forEach(x=>{x.checked=kept.has(x.name)})
  }
  if(!length)return restore()
  if(size)length.value=size
  let other='' // the goals and the topic are kept apart while the learner compares the lengths
  let thematic=false
+ const ideas=()=>{
+  $('#topicName').textContent=thematic?t('Тема курса','Course topic'):t('Цели курса','Course goals')
+  $('#topicExamples').innerHTML=thematic?`<small>${t('Впишите свою тему или выберите пример','Write your own topic or pick an example')}</small>
+  <div class="row wrap">${topicExamples.map(([ru,en],n)=>B('content-example:'+n,t(ru,en),'','smallbtn')).join('')}</div>`:goalPicker()
+  if(!thematic)markGoals()
+ }
+ topic.addEventListener('input',()=>{if(!thematic)markGoals()})
  length.onchange=()=>{
   if(thematic===(length.value==='topic'))return
   thematic=!thematic;[topic.value,other]=[other,topic.value]
-  $('#topicName').textContent=thematic?t('Тема курса','Course topic'):t('Цели курса','Course goals')
-  $('#topicExamples').innerHTML=thematic?`<small>${t('Впишите свою тему или выберите пример','Write your own topic or pick an example')}</small>
-  <div class="row wrap">${topicExamples.map(([ru,en],n)=>B('content-example:'+n,t(ru,en),'','smallbtn')).join('')}</div>`:''
+  ideas()
  }
+ ideas()
  length.onchange()
  restore()
 }
