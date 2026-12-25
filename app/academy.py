@@ -260,10 +260,14 @@ def route(path,d):
         writers.connect(sys.modules[__name__],d)
         return info()
     if path in ('programme/save','programme/load'):
-        import programmes
+        import base64,programmes
         c=next(c for c in current()[1]['courses'] if c['id']==d['cid'])
-        if path=='programme/save': return programmes.pack(c,d['lessons'])
-        return programmes.unpack(d['text'],c,validate_course)
+        if path=='programme/save':
+            data=programmes.pack(c,d['lessons'])
+            return dict(file=base64.b64encode(programmes.word_file(data,current()[1].get('ui'),str(d.get('name') or '')[:120])).decode())
+        try: raw=base64.b64decode(d['file'],validate=True)
+        except (KeyError,TypeError,ValueError): raise Problem('PROGRAMME')
+        return programmes.unpack(programmes.read_file(raw),c,validate_course)
     if path=='speech/settings':
         import speech
         val=str(d.get('key') or '').strip()

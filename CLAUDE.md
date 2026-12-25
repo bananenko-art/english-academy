@@ -15,7 +15,7 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 ## Map
 
 - `app/academy.py`: server and routes. `tutor.py`: tutor prompts and reply checks. `live.py`: paid voice. `plan.py`: ChatGPT sign-in. `providers.py`: APIs. `writers.py`: the models that can write lessons, their tiers and the Claude key. `office.py`: Word and Excel export.
-- `app/content/`: lesson prompts and level requirements, see its `README.md`. `content_engine.py` builds requests and checks replies. `content_jobs.py` keeps drafts and publishes them lesson by lesson. `programmes.py` saves and loads lessons as a file.
+- `app/content/`: lesson prompts and level requirements, see its `README.md`. `content_engine.py` builds requests and checks replies. `content_jobs.py` keeps drafts and publishes them lesson by lesson. `programmes.py` saves lessons as a Word workbook that carries the exact data inside and loads it again (also older JSON files).
 - `recordings.py`, `speech.py`, `recording.ps1`: saved listening tracks. Gemini and OpenAI voices are in `speech.py`, acting notes in `content/tones.json` or `listening.tones` of a new lesson.
 - `app/web/basics.js`: the course "From zero" (`C.basics`): plan of 50 sessions, the session led aloud by Sam (`leadStep`), speech check, the Live session (`L.coach`), topics. Ready phrases are in `web/lessons/basics-en.json`, `basics-fr.json` and `basics-ko.json` (first three topics). `basics.py` and `content/basics.txt` get the other topics from AI.
 - `app/web/`: `main.js` screens, both page layouts and answer checking, `content.js` lesson materials and generation, `live.js` and `voice.js` speech, `seed.js` old sample lessons and migration of saved data, `lessons/*.json` built-in lessons.

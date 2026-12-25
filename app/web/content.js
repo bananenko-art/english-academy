@@ -411,29 +411,31 @@ async function publishContent(job){
 function programmeFile(){
  const lessons=C.lessons.filter(l=>['course','extra'].includes(l.kind))
  const parts=[...new Map(lessons.filter(l=>l.programme).map(l=>[l.programme.id,programmeLabel(l.programme)]))]
- modal(t('Программа в файле','Programme file'),`<p>${t('В файл попадают уроки со всеми заданиями, но без ваших ответов и результатов. Его можно загрузить в другой курс этого языка или на другом компьютере. Записи голосов в файл не входят.',
-  'The file holds the lessons with all exercises, without your answers and results. Load it into another course in the same language or on another PC. Voice recordings are not included.')}</p>
- <label>${t('Загрузить из файла','Load from a file')}<input type="file" id="programmeInput" accept=".json,application/json"></label>
- ${lessons.length?`<label>${t('Сохранить в файл','Save to a file')}<select name="part"><option value="">${t('Все уроки курса','All lessons of the course')} · ${lessons.length}</option>${
+ modal(t('Программа в файле','Programme file'),`<p>${t('Документ Word: уроки, задания и ответы в конце. Его можно читать, распечатать, отправить другому и снова загрузить в приложение. Ваших ответов, результатов и записей голосов в нём нет.',
+  'A Word document with the lessons, the exercises and a key at the end. Read it, print it, share it or load it back into the app. Your answers, your results and voice recordings are not included.')}</p>
+ <label>${t('Загрузить из документа Word','Load from a Word document')}<input type="file" id="programmeInput" accept=".docx,.json"></label>
+ ${lessons.length?`<label>${t('Сохранить в Word','Save as a Word document')}<select name="part"><option value="">${t('Все уроки курса','All lessons of the course')} · ${lessons.length}</option>${
   parts.map(([key,name])=>`<option value="${h(key)}">${h(name)} · ${lessons.filter(l=>l.programme?.id===key).length}</option>`).join('')}</select></label>`:''}`,
- lessons.length?t('Сохранить в файл','Save to a file'):'',async data=>{
+ lessons.length?t('Сохранить в Word','Save as Word'):'',async data=>{
   await save()
   const chosen=lessons.filter(l=>!data.part||l.programme?.id===data.part)
-  const file=await api('programme/save',{cid:C.id,lessons:chosen.map(l=>l.id)})
+  const name=[C.language,C.level,data.part?parts.find(([key])=>key===data.part)[1]:t('все уроки','all lessons')].join(' · ')
+  const {file}=await api('programme/save',{cid:C.id,lessons:chosen.map(l=>l.id),name})
   const link=document.createElement('a')
-  link.href=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:'application/json'}))
-  link.download=['English Academy',C.language,C.level,dateKey()].join(' ').replace(/[\\/:*?"<>|]/g,'')+'.json'
+  link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file),x=>x.charCodeAt(0))],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}))
+  link.download=name.replace(/[\\/:*?"<>|]/g,'').slice(0,90)+'.docx'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),60000)
-  close();notice(t('Файл сохранён в папку загрузок браузера.','The file is in your browser’s downloads folder.'))
+  close();notice(t('Документ в папке загрузок браузера: ','The document is in your browser’s downloads folder: ')+link.download)
  })
  $('#programmeInput').onchange=e=>loadProgramme(e.target).catch(fail)
 }
 async function loadProgramme(field){
  const file=field.files[0],course=C
  if(!file)return
- if(file.size>3e7)throw Error('PROGRAMME')
- const data=await api('programme/load',{cid:C.id,text:await file.text()})
+ if(file.size>2.8e7)throw Error('PROGRAMME')
+ const url=await new Promise((done,no)=>{const r=new FileReader;r.onload=()=>done(r.result);r.onerror=()=>no(Error('PROGRAMME'));r.readAsDataURL(file)})
+ const data=await api('programme/load',{cid:C.id,file:url.slice(url.indexOf(',')+1)})
  field.value=''
  if(C!==course||!dialog.open)return
  if(data.language.toLowerCase()!==C.language.toLowerCase())return notice(t('В файле программа для другого языка: ','This programme is for another language: ')+data.language+'. '+

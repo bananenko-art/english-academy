@@ -1,9 +1,14 @@
-"""A programme as a file: the lessons without the learner's answers, conversations and results."""
+"""A programme as a file: a Word workbook to read and print that the app can load again.
+
+It holds the lessons without the learner's answers, conversations and results. The exact data travels inside the document."""
+import base64
+import io
 import json
 import re
+import zipfile
 from uuid import uuid4
 
-from content_engine import Check, clean, lesson_brief, load_rules
+from content_engine import Check, clean, lesson_brief, load_rules, rounds_of
 from providers import Problem
 
 FORMAT = 'english-academy-programme'
@@ -11,6 +16,10 @@ CONTENT = ('title', 'goal', 'goalEN', 'level', 'zeroStart', 'contentVersion', 'c
            'stageMinutes', 'writingWords', 'plan', 'homework', 'words', 'exercises', 'practiceTransfer', 'tasks', 'sources', 'kind', 'unit',
            'sample', 'keepOld', 'programme')
 IDENT = re.compile('[a-f0-9-]{32,36}')
+LIMIT = 40_000_000
+INSIDE = re.compile(rb'english-academy-programme:([A-Za-z0-9+/=\s]+)')
+STAGES = (('Разминка', 'Warm-up'), ('Грамматика', 'Grammar'), ('Аудирование', 'Listening'), ('Ролевая игра', 'Role play'),
+          ('Чтение и письмо', 'Read & write'), ('Контроль', 'Challenge'))
 
 
 def content(lesson):
@@ -23,6 +32,157 @@ def pack(course, idents):
         raise Problem('PROGRAMME')
     return dict(format=FORMAT, version=1, language=course['language'], locale=course['locale'], level=course['level'],
                 baseLanguage=course.get('baseLanguage') or 'Russian', lessons=lessons)
+
+
+def read_file(raw):
+    """The programme inside a Word file. Word gives the part another name when it saves the document, so every part is looked at.
+    Files made before the Word format are plain JSON."""
+    if not raw.startswith(b'PK'):
+        return raw.decode('utf-8-sig', 'replace')
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as doc:
+            for part in doc.infolist():
+                if part.filename.startswith('customXml/') and part.file_size <= LIMIT:
+                    found = INSIDE.search(doc.read(part))
+                    if found:
+                        return base64.b64decode(found[1]).decode('utf-8')
+    except (zipfile.BadZipFile, ValueError, OSError, RuntimeError, NotImplementedError) as exc:
+        raise Problem('PROGRAMME') from exc
+    raise Problem('PROGRAMME')
+
+
+def word_file(data, ui='en', name=''):
+    """The workbook: contents, lessons, then the answers and the texts of the recordings."""
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Cm, Pt, RGBColor
+    import office
+
+    def t(ru, en):
+        return ru if ui == 'ru' else en
+
+    def own(item, key):  # in English for the English interface, otherwise in the explanation language
+        return item.get(key + 'EN') if ui != 'ru' and item.get(key + 'EN') else item.get(key) or ''
+
+    doc = office.document(name or f"{data['language']} · {data['level']}", dict(name=data['level'], language=data['language']))
+    doc.styles['Normal'].font.size = Pt(11)
+    doc.styles['Heading 3'].font.color.rgb = RGBColor.from_string('23665A')
+    doc.styles['Normal'].paragraph_format.space_after = Pt(6)
+
+    def text(value, style=None, bold=False, italic=False, keep=False):
+        line = doc.add_paragraph(style=style)
+        run = line.add_run(office.safe(value).strip())
+        run.bold, run.italic, line.paragraph_format.keep_with_next = bold, italic, keep
+        return line
+
+    def table(head, rows, widths):
+        grid = doc.add_table(rows=0, cols=len(head), style='Table Grid')
+        grid.autofit = False
+        for n, row in enumerate([head, *rows]):
+            line = grid.add_row()
+            for mark in ('cantSplit', 'tblHeader')[:1 if n else 2]:  # rows stay whole, the heading repeats on the next page
+                line._tr.get_or_add_trPr().append(OxmlElement('w:' + mark))
+            for at, (cell, value, width) in enumerate(zip(line.cells, row, widths)):
+                if not n:
+                    shade = OxmlElement('w:shd')
+                    for field, setting in (('val', 'clear'), ('color', 'auto'), ('fill', 'DCEBE5')):
+                        shade.set(qn('w:' + field), setting)
+                    cell._tc.get_or_add_tcPr().append(shade)
+                cell.width = Cm(width)
+                cell.paragraphs[0].paragraph_format.space_after = Pt(2)
+                run = cell.paragraphs[0].add_run(office.safe(value).replace('**', ''))
+                run.font.size, run.bold = Pt(10), not n or not at
+        doc.add_paragraph().paragraph_format.space_after = Pt(0)
+
+    def questions(items):
+        for n, item in enumerate(items, 1):
+            text(f"{n}. {item['prompt']}", keep=bool(item.get('options')))
+            if item.get('options'):
+                options = [f'{chr(97+k)}) {option}' for k, option in enumerate(item['options'])]
+                text(('     ' if sum(map(len, options)) < 80 else '\n').join(options)).paragraph_format.left_indent = Cm(.7)
+
+    def key(title, items):
+        if items:
+            line = text(title + '.', bold=True)
+            line.add_run(office.safe('   ' + '   '.join(f"{n}. {' / '.join(item['answers'][:3])}" for n, item in enumerate(items, 1)))).bold = False
+
+    def writing(task, criteria=()):
+        text(task)
+        for point in criteria:
+            text(point, 'List Bullet')
+
+    lessons = data['lessons']
+    text(t(f'Уроков: {len(lessons)}. Ответы и тексты записей — в конце документа.',
+           f'Lessons: {len(lessons)}. The answers and the texts of the recordings are at the end.'))
+    text(t('Чтобы заниматься по этой программе в English Academy, откройте «Новый курс», затем «Сохранить или загрузить», и выберите этот файл.',
+           'To study this programme in English Academy, open New course, then Save or load, and choose this file.'))
+    table(['№', t('Урок', 'Lesson'), t('Грамматика', 'Grammar'), t('Лексика', 'Vocabulary')],
+          [[n, l['title'], own(l.get('plan') or {}, 'grammar'), own(l.get('plan') or {}, 'lexis')] for n, l in enumerate(lessons, 1)], [1, 5, 5.3, 5.3])
+    for number, lesson in enumerate(lessons, 1):
+        doc.add_heading(office.safe(f"{number}. {lesson['title']}"), 1).paragraph_format.page_break_before = True
+        text(own(lesson, 'goal'), italic=True)
+        plan = lesson.get('plan') or {}
+        if lesson.get('words'):
+            doc.add_heading(t('Слова урока', 'Words'), 2)
+            table([t('Слово', 'Word'), t('Значение', 'Meaning'), t('Пример', 'Example')],
+                  [[w['term'], '\n'.join(filter(None, (w['meaning'], w.get('nuance')))), w.get('example', '')] for w in lesson['words']], [4.3, 5.8, 6.5])
+        for at, task in enumerate(lesson['tasks']):
+            doc.add_heading(t(*STAGES[at]), 2)
+            if at == 1 and plan:
+                text(own(plan, 'grammar'), bold=True, keep=True)
+                text(own(plan, 'rule'))
+                text(plan.get('example', ''), italic=True)
+                chart = (plan.get('visual') or {}).get('table')
+                if chart:
+                    table(chart['head'], chart['rows'], [16.6/len(chart['head'])]*len(chart['head']))
+                questions(lesson.get('exercises') or [])
+                if lesson.get('practiceTransfer'):
+                    writing(lesson['practiceTransfer']['prompt'], lesson['practiceTransfer'].get('criteria') or ())
+            for turn, part in enumerate(rounds_of(task)):
+                if turn:
+                    doc.add_heading(f"{t('Задание', 'Task')} {turn+1}", 3)
+                text(part['ask'], bold=True)
+                for step in part.get('steps') or ():
+                    text(step, 'List Bullet')
+                if part.get('audio'):
+                    text(t('Запись звучит в приложении. Её текст — в конце документа.', 'The recording plays in the app. Its text is at the end.'), italic=True)
+                questions(part.get('lexical') or [])
+                questions((part.get('listening') or {}).get('questions') or [])
+                reading = part.get('reading')
+                if reading:
+                    doc.add_heading(office.safe(reading['title']), 3)
+                    for paragraph in reading['paragraphs']:
+                        text(paragraph)
+                    questions(reading['questions'])
+                    size = reading['writing'].get('words') or lesson.get('writingWords')
+                    writing(reading['writing']['prompt'] + (f" ({size[0]}–{size[1]} {t('слов', 'words')})" if size else ''), reading['writing']['criteria'])
+        if lesson.get('homework'):
+            doc.add_heading(t('Домашнее задание', 'Homework'), 2)
+            text(lesson['homework'])
+    doc.add_heading(t('Ответы и тексты записей', 'Answers and texts of the recordings'), 1).paragraph_format.page_break_before = True
+    for number, lesson in enumerate(lessons, 1):
+        doc.add_heading(office.safe(f"{number}. {lesson['title']}"), 2)
+        for at, task in enumerate(lesson['tasks']):
+            if at == 1:
+                key(t(*STAGES[1]), lesson.get('exercises'))
+            for turn, part in enumerate(rounds_of(task), 1):
+                title = t(*STAGES[at]) + (f' {turn}' if task.get('followup') else '')
+                key(title, part.get('lexical'))
+                key(title, (part.get('listening') or {}).get('questions'))
+                key(title, (part.get('reading') or {}).get('questions'))
+                if part.get('audio'):
+                    text(f"{title} · {t('текст записи', 'text of the recording')}", bold=True, keep=True)
+                    text(part['audio'])
+    inside = base64.b64encode(json.dumps(data, ensure_ascii=False).encode())
+    part = Part(PackURI('/customXml/academy.xml'), 'application/xml',
+                b'<?xml version="1.0" encoding="UTF-8"?><academy xmlns="urn:english-academy">english-academy-programme:' + inside + b'</academy>', doc.part.package)
+    doc.part.relate_to(part, RT.CUSTOM_XML)
+    stream = io.BytesIO()
+    doc.save(stream)
+    return stream.getvalue()
 
 
 def unpack(text, course, validate):

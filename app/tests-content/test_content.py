@@ -1,6 +1,8 @@
 """Lesson generation. Offline: replies come from a writer, providers are replaced by stubs."""
 from concurrent.futures import ThreadPoolExecutor
+import base64
 from copy import deepcopy
+import io
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,7 @@ import sys
 import tempfile
 from threading import Event
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -17,6 +20,7 @@ from support import (OfflineCase, academy, brief, complete, engine, material, ne
                      prompt_data, providers, reply)
 import content_jobs
 import office
+import programmes
 import recordings
 import tutor
 
@@ -1339,10 +1343,26 @@ class ProgrammeFileTests(OfflineCase):
         source['lessons'][0].update(chat=[dict(role='me', text='Private')], draft='Private', done=True, seconds=50, activityWork=dict(a='Private'), summary='Private')
         self.save_courses(source, target)
         idents = [lesson['id'] for lesson in source['lessons']]
-        packed = academy.route('programme/save', dict(cid=source['id'], lessons=idents))
-        text = json.dumps(packed, ensure_ascii=False)
-        self.assertNotIn('Private', text)
-        loaded = academy.route('programme/load', dict(cid=target['id'], text=text))['lessons']
+        encode = lambda raw: base64.b64encode(raw if isinstance(raw, bytes) else raw.encode()).decode()
+        saved = academy.route('programme/save', dict(cid=source['id'], lessons=idents, name='Trains'))['file']
+        raw = base64.b64decode(saved)
+        packed = json.loads(programmes.read_file(raw))
+        self.assertNotIn('Private', json.dumps(packed, ensure_ascii=False))
+        doc = office.Document(io.BytesIO(raw))
+        printed = '\n'.join([p.text for p in doc.paragraphs] + [cell.text for table in doc.tables for row in table.rows for cell in row.cells])
+        self.assertNotIn('Private', printed)
+        self.assertNotIn(source['name'], doc.sections[0].header.paragraphs[0].text)
+        for lesson in source['lessons']:
+            reading = (lesson['tasks'][4].get('reading') or {}).get('paragraphs') or ['']
+            for part in (lesson['title'], lesson['words'][0]['term'], lesson['exercises'][0]['prompt'], lesson['tasks'][2]['audio'], reading[0], lesson['homework']):
+                self.assertIn(part.strip(), printed)
+        # Word gives the part another name and prefix when somebody saves the document.
+        again = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(raw)) as old, zipfile.ZipFile(again, 'w') as new:
+            for part in old.infolist():
+                new.writestr(part.filename.replace('academy', 'item7'), old.read(part).replace(b'<academy xmlns=', b'<ns0:academy xmlns:ns0=').replace(b'</academy>', b'</ns0:academy>'))
+        self.assertEqual(json.loads(programmes.read_file(again.getvalue())), packed)
+        loaded = academy.route('programme/load', dict(cid=target['id'], file=saved))['lessons']
         self.assertFalse(set(idents) & {lesson['id'] for lesson in loaded})
         self.assertEqual([engine.check_lesson(lesson) for lesson in loaded[:4]], [[]]*4)
         self.assertEqual(loaded[3]['curriculum']['reviewOf'], [lesson['id'] for lesson in loaded[:3]])
@@ -1350,11 +1370,11 @@ class ProgrammeFileTests(OfflineCase):
         target['lessons'] = loaded
         academy.validate_course(target)
         packed['lessons'][0]['plan']['visual'] = dict(idea=7)
-        self.assertNotIn('visual', academy.route('programme/load', dict(cid=target['id'], text=json.dumps(packed)))['lessons'][0]['plan'])
+        self.assertNotIn('visual', academy.route('programme/load', dict(cid=target['id'], file=encode(json.dumps(packed))))['lessons'][0]['plan'])
         packed['lessons'][0]['tasks'] = []
-        for bad in ('', '[]', '{}', 'text', json.dumps(packed), json.dumps({**packed, 'format': 'other'}), json.dumps({**packed, 'lessons': []})):
+        for bad in ('', '[]', '{}', 'text', json.dumps(packed), json.dumps({**packed, 'format': 'other'}), json.dumps({**packed, 'lessons': []}), b'PK broken', (Path(academy.BASE).parent/'Getting started.docx').read_bytes()):
             with self.assertRaisesRegex(providers.Problem, '^PROGRAMME$'):
-                academy.route('programme/load', dict(cid=target['id'], text=bad))
+                academy.route('programme/load', dict(cid=target['id'], file=encode(bad)))
 
 
 class ExportTests(OfflineCase):
