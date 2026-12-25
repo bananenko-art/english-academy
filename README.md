@@ -24,6 +24,10 @@ The app includes 32 English lessons at B1 and four starter lessons each for Engl
 
 **From zero** is a course for a language you do not know at all: 50 spoken sessions of about 15 minutes, 120 phrases, three fixed topics and six of your choice. Sam leads each session aloud: he says a phrase and what it means, takes it apart, listens, points to the part he did not hear and gives hints. This works free with the voices and speech recognition of Microsoft Edge. If you have switched on GPT-Live, you can also have the session as a paid live call. Phrases for English (explained in Russian) and French (explained in Russian or English) are included for nine topics, and for Korean (explained in Russian) for the first three. Your AI writes other topics and languages.
 
+**New course** builds on what you have already done. The app knows your earlier topics, words and mistakes and passes them to the AI, together with lessons that are still waiting. If you have several courses, choose the one to build on; the open one is preselected. Three steps lead through a level: **Foundation**, **Strengthening** and **Expansion**. The app suggests the step from your finished lessons. The home page and **Progress** show your hours against the rough size of the level.
+
+At C1 and C2 lessons are longer (over two hours) and different: long articles with an answer that disagrees, talks and fast private conversations, sentences to rewrite with a given word, and a text you revise in a second draft. The tutor also comments on correct language that is below your level.
+
 Live writing supports written practice, and the questions journal keeps questions for review. The conversation trainer offers short dialogues and a review after three answers.
 
 A1 and A2 courses in English, French, Spanish, German, Italian and Portuguese have **Letters and sounds** in the menu (in the book on the **Vocabulary** page), a page with letters, sounds and two short exercises. Lessons at these levels also train special letters by choosing the right spelling. In typed answers a missing accent is never a mistake.

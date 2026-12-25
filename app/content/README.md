@@ -18,6 +18,7 @@ These files decide what the app asks the AI to write. Edit them in any text edit
 | Second pass by an editor | `review.txt` |
 | Extra exercises on request | `drills.txt` |
 | Changing the difficulty of one task | `adapt.txt` |
+| Everything that is different at C1 and C2 | `advanced.txt` |
 | Phrases for the course "From zero" | `basics.txt` |
 | One more recording for a lesson that has fewer than `listeningRounds` | `stories.txt` |
 
@@ -25,7 +26,13 @@ Each request consists of `common.txt`, one section file and a block called DATA 
 
 ## Numbers in levels.json
 
-Pairs are minimum and maximum. `reading`, `listening` and `writing` are words per round; a section has two rounds. Listening has as many recordings as `listeningRounds` says: three up to B1, four from B2 (2 to 4 are possible). The third and fourth have situations of their own. The app accepts a text that is up to 15% shorter or 25% longer than the range. `stageMinutes` describes the 60-minute route: the first activity of each stage and the first `corePerSet` items of each grammar set. The other rounds and the remaining items extend the lesson to about 90 minutes. With `corePerSet` 10 the route contains the whole lesson with all rounds. `A1-zero` works this way. It applies to the four lessons for learners who start from nothing.
+Pairs are minimum and maximum. `reading`, `listening` and `writing` are words per round; a section has two rounds. Listening has as many recordings as `listeningRounds` says: three up to B1, four at B2, two long ones at C1 and C2 (2 to 4 are possible). The third and fourth have situations of their own. The app accepts a text that is up to 15% shorter or 25% longer than the range. `stageMinutes` describes the 60-minute route: the first activity of each stage and the first `corePerSet` items of each grammar set. The other rounds and the remaining items extend the lesson to about 90 minutes. With `corePerSet` 10 the route contains the whole lesson with all rounds. `A1-zero` works this way. It applies to the four lessons for learners who start from nothing. C1 and C2 work this way too, with 130 and 140 minutes. The sum may be 60 to 180.
+
+`advanced` switches on the rules in `advanced.txt`. `second` holds the sizes of the second text and the second recording, which are shorter than the first.
+
+## Courses that build on each other
+
+DATA tells the AI what the learner has already done: `earlier` and `earlierWords` (taught), `waiting` and `waitingWords` (in lessons not done yet, never repeated), `weak` (frequent mistakes) and `stage`: 1 foundation, 2 strengthening, 3 expansion. What each stage means is in `common.txt` under "STAGE OF THE LEVEL".
 
 The ranges follow official Oxford University Press sample units (Headway 5th edition, English File 5th edition), measured in December 2026: texts of 120 to 270 words at A1, 155 to 190 at A2, 300 to 430 at B2 and 320 to 620 at C1; dialogues of about 150 words at A1 and 200 at B1; 25 to 50 controlled items for one grammar point.
 

@@ -21,6 +21,7 @@ async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFact
   if(name==='api/save'){if(box.slow)await new Promise(done=>setTimeout(done,box.slow));box.state=r.request().postDataJSON().state;return r.fulfill({json:{rev:++box.rev,status:'off'}})}
   if(name==='api/usage')return r.fulfill({json:[]})
   if(name==='api/content/list')return r.fulfill({json:[]})
+  if(name==='api/writers')return r.fulfill({json:{models:[]}})
   errors.push(name);return r.abort()
  })
  await p.goto(origin)
@@ -88,22 +89,23 @@ const pale=()=>{
  return [...found]
 }
 
+const accents=['green','blue','plum','graphite','lagoon','turtle','olive']
 const checks={
  async 'the switch and the colours are saved'(browser){
   const p=await open(browser),root=name=>p.evaluate(n=>document.documentElement.dataset[n],name)
   assert.equal(await root('view'),'side')
   assert.equal(await p.locator('#palette').isVisible(),false)
   await p.click('.colourButton')
-  assert.equal(await p.locator('#palette button').count(),4)
+  assert.equal(await p.locator('#palette button').count(),accents.length)
   assert.ok(await p.locator('footer .version').isVisible())
   const tone=()=>p.evaluate(()=>getComputedStyle(document.querySelector('header')).backgroundColor),tones=new Set([await tone()])
-  for(const name of ['blue','plum','graphite']){
+  for(const name of accents.slice(1)){
    await p.click('#palette .'+name) // the palette stays open to compare
    assert.equal(await root('accent'),name)
    assert.equal(await p.locator('#palette [aria-pressed=true]').getAttribute('data-do'),'accent:'+name)
    tones.add(await tone())
   }
-  assert.equal(tones.size,4)
+  assert.equal(tones.size,accents.length)
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('#palette').isVisible(),false)
   await p.click('#look [data-do="view:book"]')
@@ -111,8 +113,9 @@ const checks={
   // The book takes the same colours.
   const paper=()=>p.evaluate(()=>getComputedStyle(document.body).backgroundColor),papers=new Set
   await p.click('.colourButton')
-  for(const name of ['green','blue','plum','graphite']){await p.click('#palette .'+name);papers.add(await paper())}
-  assert.equal(papers.size,4)
+  for(const name of [...accents].reverse()){await p.click('#palette .'+name);papers.add(await paper())}
+  assert.equal(papers.size,accents.length)
+  await p.click('#palette .graphite')
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.book .page').count(),2)
   await p.evaluate(()=>queue)
@@ -323,6 +326,61 @@ const checks={
   return p
  },
 }
+Object.assign(checks,{
+ async 'the hours and the step of the level'(browser){
+  const p=await open(browser);await learner(p)
+  // Only finished lessons of this level count: 6 for the second step, 18 for the third. The ready-made ones are B1.
+  assert.deepEqual(await p.evaluate(()=>{
+   const list=n=>({level:'B2',lessons:Array.from({length:n},()=>({kind:'course',done:true,level:'B2',seconds:3600}))})
+   const old={level:'B2',lessons:Array.from({length:20},()=>({kind:'course',done:true,sample:true,seconds:3600}))}
+   return [...[0,5,6,17,18].map(n=>courseStage(list(n))),courseStage(old),levelSeconds(old),levelSeconds(list(5))]
+  }),[1,1,2,2,3,1,0,18000])
+  for(const view of ['side','book']){
+   await p.evaluate(v=>{S.view=v;draw()},view)
+   await screens.home(p);assert.match(await p.locator('.levelLine').innerText(),/ of ~\d+ h · course [123]\/3/,view)
+   await screens.progress(p);assert.equal(await p.locator('.levelCard li').count(),3,view);assert.equal(await p.locator('.levelCard [aria-current=step]').count(),1,view)
+  }
+  return p
+ },
+ async 'a new course builds on the course the learner picks'(browser){
+  const p=await open(browser);await learner(p)
+  await p.evaluate(async()=>{
+   const c=course('Alex','Spanish','es-ES','B2','','English');c.goals='Films';c.learnerId=C.learnerId;S.courses.push(c)
+   c.lessons=Array.from({length:6},(x,i)=>({...regular()[0],id:'es'+i,index:i,done:true,level:'B2',sample:false}))
+   await openContentGeneration(false)
+  })
+  const base=p.locator('dialog [name=base]'),step=p.locator('dialog [name=stage]'),open1=await p.evaluate(()=>C.id)
+  assert.equal(await base.inputValue(),open1) // the open one comes first
+  const other=await p.evaluate(()=>S.courses.at(-1).id)
+  await base.selectOption(other)
+  await p.waitForFunction(id=>document.querySelector('dialog [name=base]')?.value===id&&document.querySelector('dialog [name=stage]').value==='2',other)
+  assert.equal(await p.locator('dialog [name=topic]').inputValue(),'Films')
+  assert.equal(await p.evaluate(()=>C.id),open1) // looking changes nothing
+  assert.ok((await p.locator('#courseHours').innerText()).trim())
+  await step.selectOption('3')
+  let sent
+  await p.route('**/api/content/start',r=>{sent=r.request().postDataJSON();return r.fulfill({status:400,json:{error:'BUSY'}})})
+  await p.click('dialog form [type=submit]')
+  await p.waitForFunction(id=>C.id===id,other)
+  for(let n=0;!sent&&n<50;n++)await p.waitForTimeout(50)
+  assert.deepEqual([sent.cid,sent.stage,sent.topic],[other,3,'Films'])
+  return p
+ },
+ async 'the second draft starts from the first one'(browser){
+  const p=await open(browser);await learner(p);await stage(p,4)
+  assert.equal(await p.evaluate(()=>firstDraft(L)),'') // below C1 the second text has its own topic
+  await p.evaluate(()=>{
+   L.exercises=[...L.exercises,{kind:'rewrite'}];L.rounds={...L.rounds,4:1};L.writing=null;L.draft=''
+   L.stageWork={...L.stageWork,4:{writing:{text:'My first version.'}}};draw()
+  })
+  const text=await p.evaluate(()=>firstDraft(L))
+  assert.equal(text,'My first version.')
+  await p.click('[data-do=writing-first]')
+  assert.equal(await p.locator('textarea').evaluateAll(x=>x.some(e=>e.value==='My first version.')),true)
+  assert.equal(await p.locator('[data-do=writing-first]').count(),0)
+  return p
+ },
+})
 for(const view of ['side','book'])for(const ui of ['en','ru'])checks[`${view}, ${ui}: everything fits`]=async browser=>{
  const p=await open(browser),faults=[];await learner(p,{view,ui})
  for(const name in screens){
@@ -339,7 +397,7 @@ for(const view of ['side','book'])for(const ui of ['en','ru'])checks[`${view}, $
  assert.deepEqual(faults,[])
  return p
 }
-for(const [view,accent] of [['side','green'],['side','blue'],['side','plum'],['side','graphite'],['book','green'],['book','blue'],['book','plum'],['book','graphite']])checks[`${view} ${accent}: text is easy to read`]=async browser=>{
+for(const view of ['side','book'])for(const accent of accents)checks[`${view} ${accent}: text is easy to read`]=async browser=>{
  const p=await open(browser),faults=[];await learner(p,{view,accent})
  for(const name in screens){await screens[name](p);for(const x of await p.evaluate(pale))faults.push(name+' '+x)}
  assert.deepEqual(faults,[])

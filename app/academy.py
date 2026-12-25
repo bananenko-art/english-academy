@@ -224,7 +224,7 @@ def check_generated(l):
         for k in ('grammar','lexis'): text(l['plan'][k])
         for w in l['words']: tutor.fields(w,'term meaning example')
         answered(l['exercises'])
-        for x in l['exercises']: need(x['kind']=='gap' or x['kind']=='choice' and 'options' in x)
+        for x in l['exercises']: need(x['kind'] in ('gap','rewrite') or x['kind']=='choice' and 'options' in x)
         for t in l['tasks']:
             for r in tutor.content_engine.rounds_of(t):
                 text(r['ask'])

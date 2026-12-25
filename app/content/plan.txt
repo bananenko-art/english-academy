@@ -4,7 +4,7 @@ DATA.outline holds the plan of the whole programme, written by the rules above f
 CHECK IN THIS ORDER
 1. Purpose: do the lessons together lead to DATA.brief.goals and DATA.topic? Does DATA.programme get what the rules describe? Is an important point of the level missing while a rare one is taught?
 2. Order: does the difficulty rise steadily? Does any lesson need a structure that is taught only later? Is there a sudden jump between two neighbours?
-3. Repetition: are two grammar points nearly the same under different names? Are two situations alike in people, place or conflict? Is a point from DATA.taught repeated without a reason?
+3. Repetition: are two grammar points nearly the same under different names? Are two situations alike in people, place or conflict? Is a point, a situation or a vocabulary field from DATA.taught, DATA.earlier or DATA.waiting repeated without a reason? Does the plan do what DATA.stage asks for, and does it take up DATA.weak?
 4. Links: does each "link" name something that an earlier lesson really teaches, and will the learner really use it here?
 5. Each lesson: do the grammar, the vocabulary field and the situation meet in one natural conversation? Is the grammar narrow enough for 20 exercises and permitted by DATA.level?
 6. Scenarios: does each one hold the names, times, prices, reasons and conditions that two recordings, two texts and two role plays need? Are the facts free of contradictions? Do its calculations and the order of its events work out?

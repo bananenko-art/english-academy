@@ -316,7 +316,7 @@ class AcademyTest(unittest.TestCase):
         self.assertIn('Never read or reveal',str(live.config(self.c,l)['input']))
         self.assertEqual(tutor.context(self.c,l)['minutesForEachStage'],[11,14,7,8,14,6])
         self.assertIn('11, 14, 7, 8, 14, 6 minutes',live.teaching(self.c,l))
-        self.assertIn('60-minute route',live.teaching(self.c,l))
+        self.assertIn('main route',live.teaching(self.c,l))
         l.pop('stageMinutes')
         self.assertEqual(tutor.stage_minutes(l),[6,10,10,18,10,6])
         self.assertEqual(tutor.stage_minutes({'kind':'demo'}),[1]*6)

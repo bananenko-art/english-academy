@@ -22,7 +22,7 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 
 ## Rules
 
-- Two page layouts, chosen by the switch in `#look`: `S.view` is `side` (menu at the side) or `book` (`spread(left, right)`). Both take the four accents in `S.accent`. `#look` holds language, settings, exit, learner, switch and colour in the same top right corner of both layouts, and stays there while the page scrolls. `measureLook` gives the headings beside it their room (`--look`, `--clear`). Every function must be reachable in both. `tests-views.js` checks this, the fit at five window sizes and the contrast.
+- Two page layouts, chosen by the switch in `#look`: `S.view` is `side` (menu at the side) or `book` (`spread(left, right)`). Both take the seven accents in `S.accent`. `#look` holds language, settings, exit, learner, switch and colour in the same top right corner of both layouts, and stays there while the page scrolls. `measureLook` gives the headings beside it their room (`--look`, `--clear`). Every function must be reachable in both. `tests-views.js` checks this, the fit at five window sizes and the contrast.
 - Low windows on sharp screens (the user's own is about 1354×630) show the page at `zoom:.8`. Inside it count window heights with `calc(N*var(--vh))`, not `vh`.
 - `courseMenu` (New course) is the one place for the three kinds of course, "From zero" and saving or loading. The lesson name opens `aboutLesson` with difficulty and history.
 - Sam and his speech bubble (`samCard`) open Warm-up and Challenge in both layouts. On the home page he is a button (`samButton`) that opens the introduction and the demo lesson, and nothing else leads there. Letters and sounds stands next to the vocabulary.
@@ -32,7 +32,10 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 - To improve lessons, change the rule files, not single lessons. An edited built-in lesson must pass `content_engine.check_lesson`.
 - Grammar charts are data in `plan.visual`: the AI fills them in (`content/grammar.txt`), `grammarChart` in `web/content.js` draws them. No generated images.
 - Saved courses contain old lessons without `contentVersion`. They must keep working.
-- A stage has several rounds, each stored as `followup` inside the one before (`rounds_of`, `stageRounds`). `listeningRounds` in `levels.json` sets the number of recordings: 3, from B2 4. Older lessons with two stay valid.
+- Hours and steps: `levelHours` and `lessonHours` in `main.js` give the size of a level and of a course. `courseStage` counts the finished lessons of the course's level (from 6 step 2, from 18 step 3). The step goes to the AI as `stage`, its rules are in `common.txt`, `outline.txt` and `plan.txt`.
+- A new course builds on the one chosen in its dialog (`base`), by default the open one. `history_data` sends everything taught, `met()` separates it from lessons that still wait, `weak_points` adds mistakes. Submitting for another course switches to it.
+- C1 and C2 are marked `advanced` in `levels.json`. Their rules are in `advanced.txt`: longer texts with a second size (`second`), `rewrite` items instead of base forms, `nuance` for words, a first and a second draft (`firstDraft`). Their route is the whole lesson.
+- A stage has several rounds, each stored as `followup` inside the one before (`rounds_of`, `stageRounds`). `listeningRounds` in `levels.json` sets the number of recordings: 3, at B2 4, at C1 and C2 2 long ones. Older lessons with two stay valid.
 - Never replace a finished lesson. Ask before clearing answers. Keep the conversation history.
 - The field `ru` holds the learner's explanation language, whatever it is.
 - Typed answers ignore case, punctuation, accents and apostrophes. A free sentence is never marked wrong by comparison alone. Accents and special letters are trained only by choosing: `web/letters.js` makes these items up to A2 from the word list and holds the checked letter tables.

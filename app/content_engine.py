@@ -22,12 +22,13 @@ MAX_REPLY = 72_000
 MAX_PREVIOUS = 24_000
 MAX_TURN = 1800     # limits of recordings.py
 MAX_SCRIPT = 8000
+MAX_TURNS = 24
 LEVELS = ('A1-zero', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 PARTS = ('words', 'grammar', 'listening', 'speaking', 'reading')
 BUNDLES = {'language': PARTS[:2], 'skills': PARTS[2:]}  # two pastes per lesson in browser mode
-RULES = ('common', 'outline', 'plan', *PARTS, 'review', 'adapt', 'drills', 'stories')
+RULES = ('common', 'outline', 'plan', *PARTS, 'review', 'adapt', 'drills', 'stories', 'advanced')
 FILES = (*(name+'.txt' for name in RULES), 'levels.json', 'languages.json')
-KINDS = ('gist', 'fact', 'reason', 'decision', 'inference', 'meaning')
+KINDS = ('gist', 'fact', 'reason', 'decision', 'inference', 'meaning', 'tone')
 GAP = '___'
 TRACKS = 'abde'  # question ids of the recordings, c and f belong to the grammar
 LENGTHS = {'full': 12, 'recap': 6, 'topic': 4}  # lessons in a programme
@@ -72,6 +73,7 @@ class Rejected(Problem):
 
 PAIRS = {'new': (1, 20), 'review': (0, 20), 'reading': (1, 1500), 'readingQuestions': (1, 12), 'listening': (1, 900),
          'listeningQuestions': (1, 12), 'writing': (1, 1000)}
+SECOND = ('reading', 'readingQuestions', 'listening', 'listeningQuestions')
 TEXTS = ('structures', 'avoid', 'vocabulary', 'sentences', 'support', 'independence', 'tutor')
 
 
@@ -109,6 +111,14 @@ def check_level(level, policy):
     need(whole(policy.get('optionQuestions'), 1, most), 'optionQuestions', f'a whole number from 1 to {most}')
     need(whole(policy.get('corePerSet'), 1, 10), 'corePerSet', 'a whole number from 1 to 10')
     need(whole(policy.get('listeningRounds'), 2, len(TRACKS)), 'listeningRounds', f'a whole number from 2 to {len(TRACKS)}')
+    second = policy.get('second', {})  # sizes of the second text and recording, when they differ
+    need(isinstance(second, dict) and set(second) <= set(SECOND), 'second', 'an object with any of '+', '.join(SECOND))
+    for key, pair in second.items():
+        low, high = PAIRS[key]
+        need(isinstance(pair, list) and len(pair) == 2 and all(whole(n, low, high) for n in pair) and pair[0] <= pair[1],
+             f'second.{key}', f'two whole numbers from {low} to {high}, the smaller one first')
+        need('Questions' not in key or pair[0] >= policy['optionQuestions'], f'second.{key}', 'at least optionQuestions')
+    need(type(policy.get('advanced', False)) is bool, 'advanced', 'true or false')
     kinds = policy.get('questionKinds')
     need(isinstance(kinds, list) and 'gist' in kinds and all(kind in KINDS for kind in kinds), 'questionKinds',
          'a list with gist and any of '+', '.join(KINDS[1:]))
@@ -116,8 +126,8 @@ def check_level(level, policy):
     for key in TEXTS:
         need(isinstance(policy.get(key), str) and policy[key].strip(), key, 'a text')
     minutes = policy.get('stageMinutes')
-    need(isinstance(minutes, list) and len(minutes) == 6 and all(whole(n, 1, 55) for n in minutes) and sum(minutes) == 60,
-         'stageMinutes', 'six whole numbers that add up to 60')
+    need(isinstance(minutes, list) and len(minutes) == 6 and all(whole(n, 1, 55) for n in minutes) and 60 <= sum(minutes) <= 180,
+         'stageMinutes', 'six whole numbers that add up to 60 to 180')
 
 
 def load_rules(directory=None):
@@ -142,6 +152,7 @@ MARKS = re.compile('[\u0301\u0591-\u05bd\u05bf-\u05c7\u0640\u064b-\u065f\u0670]'
 QUOTES = set('"\'`´‘’‚‛“”„‟«»‹›「」『』＂＇ʼ′')
 QUOTED = re.compile('“[^“”]*”|«[^«»]*»|„[^„“”]*[“”]|‘[^‘’]*’|「[^「」]*」|"[^"]*"|[(（\\[][^()（）\\[\\]]*[)）\\]]')
 BRACKETS = re.compile(r'(?<=.)[(（][^()（）]*[^\W_][^()（）]*[)）]')  # base form or meaning, not a situation before the sentence
+GIVEN = re.compile(r'___\s*[(（]([^()（）]+)[)）]')  # the word a rewritten sentence must contain
 OPEN_PLACE = re.compile(r'…|\.{3}|_{2,}')
 ARTICLES = {'en': r'(?:an?|the|to)\s+', 'fr': r'(?:les?|la|une?|des)\s+|l[’\']\s*', 'de': r'(?:der|die|das|eine?)\s+',
             'es': r'(?:el|l[ao]s?|un[ao]?s?)\s+', 'it': r'(?:il|l[aoe]|i|gli|un[oa]?)\s+|(?:l|un)[’\']\s*',
@@ -360,10 +371,12 @@ class Check:
     def __init__(self, brief, policy, words=(), taught=None, allowed=None, starter=False, fixed=None):
         self.locale, self.code = brief['locale'], language_code(brief['locale'])
         self.policy, self.words = policy, words
+        self.advanced = bool(policy.get('advanced'))
         self.taught = taught or {}  # identity of a term -> id of the word it repeats
         self.allowed = allowed      # identities a review lesson may use
         self.starter = starter
         self.fixed = fixed          # words that must stay while the list is corrected
+        self.waiting = set()        # words of lessons the learner has not opened yet
         self.names = dict(target=brief['language'], base=brief['explanationLanguage'], english='English')
         self.scripts = dict(target=script_of(brief['language'], self.code), base=script_of(brief['explanationLanguage']),
                             english='Latin')
@@ -460,7 +473,7 @@ class Check:
         return prompt
 
     def exercise(self, row, kind, place):
-        if kind in ('choice', 'gap', 'lex'):
+        if kind in ('choice', 'gap', 'lex', 'rewrite'):
             prompt = self.gap(row, place)
         else:
             prompt = self.text(row, 'prompt', place, 'base' if kind == 'translate' else 'target', 700)
@@ -471,6 +484,14 @@ class Check:
             item['answers'] = self.answers(row, place, 'target')
         if kind in ('gap', 'lex') and prompt and not BRACKETS.search(prompt):
             self.fault(place, 'no base form in parentheses' if kind == 'gap' else 'no meaning in parentheses')
+        if kind == 'rewrite' and prompt:
+            given = GIVEN.search(prompt)
+            if not given or '\n' not in prompt.strip():
+                self.fault(place, 'two sentences on separate lines are needed, with the given word in parentheses after the gap')
+            elif any(not contains(re.sub(r"n['’]t\b", ' not', answer), given[1]) for answer in item['answers']):  # “needn't” has NEED and NOT
+                self.fault(place, f'every answer must contain the given word “{short(given[1])}” unchanged')
+            elif any(text_length(answer) > 10 for answer in item['answers']):
+                self.fault(place, 'an answer has more than eight words')
         if kind == 'lex' and self.words and item['answers']:
             sentence = BRACKETS.sub(' ', prompt.replace(GAP, item['answers'][0]))
             if not any(occurs(word, sentence, self.code) for word in self.words):
@@ -490,8 +511,12 @@ class Check:
         return dict(ask=self.text(row, 'ask', place, 'target', 1800), ru=self.text(row, 'ru', place, 'base', 1800),
                     hint=self.text(row, 'hint', place, field) if hint else '', audio='')
 
-    def fits(self, text, key, place):
-        size, (low, high) = text_length(text), self.policy[key]
+    def size(self, key, number):
+        """The range for a round. At the highest levels the second text is shorter than the first."""
+        return (self.policy.get('second') or {}).get(key) if number and key in (self.policy.get('second') or {}) else self.policy[key]
+
+    def fits(self, text, key, place, number=0):
+        size, (low, high) = text_length(text), self.size(key, number)
         if text and not low*85 <= size*100 <= high*125:
             self.fault(place, f'the text has {size} words, {low} to {high} are required')
 
@@ -518,8 +543,8 @@ class Check:
                        + (f', it stands in {where}' if where else ''))
         return {unit: right[0], 'quote': spots[right[0]]} if right else {}
 
-    def questions(self, raw, place, unit, sources, origin, letter):
-        low, high = self.policy['listeningQuestions' if unit == 'turn' else 'readingQuestions']
+    def questions(self, raw, place, unit, sources, origin, letter, number=0):
+        low, high = self.size('listeningQuestions' if unit == 'turn' else 'readingQuestions', number)
         kinds, result, seen = self.policy['questionKinds'], [], {}
         for n, row in enumerate(self.rows(raw.get('questions'), place, low, high+1, 'questions'), 1):
             where = f'{place}, question {n}'
@@ -580,12 +605,12 @@ class Check:
         if 'reading' in task and loose(task['reading']['writing']['prompt']) == loose(other['reading']['writing']['prompt']):
             self.fault(place, 'the same writing task as in the other round')
 
-    def listening_round(self, raw, place, letter):
+    def listening_round(self, raw, place, number):
         task = self.task(raw, place)
         voices = {clean(row.get('name')): clean(row.get('voice')).lower()[:1]
                   for row in listed(raw.get('speakers')) if isinstance(row, dict)}
         turns, tones, origin, target, base = [], [], [], self.scripts['target'], self.scripts['base']
-        for n, row in enumerate(self.rows(raw.get('turns'), place, 1, 14, 'turns')):
+        for n, row in enumerate(self.rows(raw.get('turns'), place, 1, MAX_TURNS, 'turns')):
             where = f'{place}, turn {n}'
             name = clean(row.get('speaker')) or (list(voices)[0] if len(voices) == 1 else '')
             same = [full for full in voices if loose(full) == loose(name)] or [full for full in voices if contains(full, name)]
@@ -607,39 +632,39 @@ class Check:
         if len(speakers) > 4:
             self.fault(place, f'{len(speakers)} speakers, at most four are possible')
         texts = [turn['text'] for turn in turns]
-        if len(turns) > 14 or any(len(text) > MAX_TURN for text in texts) or sum(map(len, texts)) > MAX_SCRIPT:
+        if len(turns) > MAX_TURNS or any(len(text) > MAX_TURN for text in texts) or sum(map(len, texts)) > MAX_SCRIPT:
             self.fault(place, 'the recording is too long, use shorter turns and sentences')
-        self.fits(' '.join(texts), 'listening', place)
+        self.fits(' '.join(texts), 'listening', place, number)
         task['audio'] = '\n'.join(f'{turn["speaker"]}: {turn["text"]}' for turn in turns)
-        task['listening'] = dict(speakers=speakers, turns=turns, questions=self.questions(raw, place, 'turn', texts, origin, letter),
+        task['listening'] = dict(speakers=speakers, turns=turns, questions=self.questions(raw, place, 'turn', texts, origin, TRACKS[number], number),
                                  recordingId=digest([self.locale, turns]), **({'tones': tones} if any(tones) else {}))
         self.leaks(task, place)
         return task
 
-    def reading_round(self, raw, place, letter, support):
+    def reading_round(self, raw, place, number):
         task = self.task(raw, place)
         paragraphs = raw.get('paragraphs')
         if isinstance(paragraphs, str):
             paragraphs = re.split(r'\n\s*\n', paragraphs)
-        paragraphs = self.texts({'paragraphs': paragraphs}, 'paragraphs', place, 'target', 2, 8, 2600)
-        self.fits(' '.join(paragraphs), 'reading', place)
+        paragraphs = self.texts({'paragraphs': paragraphs}, 'paragraphs', place, 'target', 2, 14 if self.advanced else 8, 2600)
+        self.fits(' '.join(paragraphs), 'reading', place, number)
         given, where = raw.get('writing'), f'{place}, writing'
         given = given if isinstance(given, dict) else {}
         writing = self.fields(given, where, {'prompt': ('level', 1500), 'purpose': ('level', 500), 'audience': ('level', 500)})
         writing['criteria'] = self.texts(given, 'criteria', where, 'level', 3, 5, 400)
-        if support and listed(given.get('useful')):
+        if not number and not self.advanced and listed(given.get('useful')):
             writing['useful'] = self.texts({'useful': listed(given['useful'])[:6]}, 'useful', where, 'target', 0, 6, 250)
         writing['words'] = list(self.policy['writing'])
         task['reading'] = dict(title=self.text(raw, 'title', place, 'target', 200), paragraphs=paragraphs, writing=writing,
-                               questions=self.questions(raw, place, 'paragraph', paragraphs, range(len(paragraphs)), letter))
+                               questions=self.questions(raw, place, 'paragraph', paragraphs, range(len(paragraphs)), 'rs'[number], number))
         self.leaks(task, place)
         return task
 
     def round(self, raw, stage, number, place):
         if stage == 2:
-            return self.listening_round(raw, place, TRACKS[number])
+            return self.listening_round(raw, place, number)
         if stage == 4:
-            return self.reading_round(raw, place, 'rs'[number], number == 0)
+            return self.reading_round(raw, place, number)
         task = self.task(raw, place, hint=stage != 5)
         if stage > 2:
             task['steps'] = self.texts(raw, 'steps', place, 'level', 3, 5, 400)
@@ -669,7 +694,7 @@ class Check:
             item = self.fields(row, place, ROW)
             item['targets'] = self.texts(row, 'targets', place, 'base', 2, 4, 300)
             size = text_length(item['scenario'])
-            if item['scenario'] and not 50 <= size <= 200:  # outline.txt names the length to aim at
+            if item['scenario'] and not 50 <= size <= (280 if self.advanced else 200):  # outline.txt names the length to aim at
                 self.fault(place, f'the scenario is too {"short" if size < 50 else "long"} ({size} words)')
             self.once(titles, loose(item['title']), place)
             self.once(points, loose(item['grammar']), place)
@@ -687,6 +712,8 @@ class Check:
                         variants=self.texts({'variants': listed(row.get('variants'))[:12]}, 'variants', place, 'target', 0, 12, 160))
             if self.taught.get(key):
                 word['priorId'] = self.taught[key]
+            if self.advanced:
+                word['nuance'] = self.text(row, 'nuance', place, 'base', 350)
             if word['example'] and not mentions(word, word['example'], self.code):
                 self.fault(place, 'the example contains neither the term nor a listed variant')
             if key:
@@ -723,6 +750,9 @@ class Check:
             if not low <= len(new) <= high+2:
                 taught = f'. Taught before: {", ".join(review)}' if review and len(new) < low else ''
                 self.fault('list', f'{len(new)} new words instead of {low} to {high}{taught}')
+            ahead = [word['term'] for key, word in found.items() if key in self.waiting and key not in self.taught]
+            if len(ahead) > 3 and not self.fixed:
+                self.fault('list', f'these words already belong to lessons that are waiting in the course, choose others: {", ".join(ahead)}')
         low, high = self.policy['review']
         if len(review) > high+2 or self.allowed is not None and len(review) < low:
             self.fault('list', f'{len(review)} review words instead of {low} to {high}')
@@ -829,13 +859,13 @@ class Check:
         plan = self.fields(raw, 'presentation', {'rule': ('base', 3000), 'ruleEN': ('english', 3000), 'example': ('target', 900)})
         plan['visual'] = self.visual(raw.get('visual'))
         exercises, seen = [], {}
-        for key, kind in (('choose', 'choice'), ('form', 'gap')):
+        for key, kind in (('choose', 'choice'), ('form', 'rewrite' if self.advanced else 'gap')):
             for n, row in enumerate(self.rows(raw.get(key), key, 10, 10, 'items'), 1):
                 item = self.exercise(row, kind, f'{key} {n}')
                 self.once(seen, loose(BRACKETS.sub(' ', item['prompt'])), f'{key} {n}')
                 exercises.append(dict(id=f'{key[0]}{n}', **item))
         given = raw.get('transfer') if isinstance(raw.get('transfer'), dict) else {}
-        transfer = dict(prompt=self.text(given, 'prompt', 'transfer', 'level', 1200),
+        transfer = dict(prompt=self.text(given, 'prompt', 'transfer', 'level', 2400 if self.advanced else 1200),
                         criteria=self.texts(given, 'criteria', 'transfer', 'level', 3, 5, 400))
         return dict(plan=plan, exercises=exercises, practiceTransfer=transfer, task=self.task(raw, 'speaking turn'))
 
@@ -939,7 +969,7 @@ def export_part(lesson, part):
         return {key: source[key] for key in (*ROW, 'targets')}
     if part == 'words':
         terms = {word['id']: word['term'] for word in lesson['words']}
-        return {'list': [pick(word, *ENTRY, 'variants') for word in lesson['words']],
+        return {'list': [pick(word, *ENTRY, 'nuance', 'variants') for word in lesson['words']],
                 'recall': [dict(term=terms[item['termId']], **pick(item, 'prompt', 'answers', 'cue')) for item in tasks[0]['lexical']],
                 'warmup': pick(tasks[0], 'ask', 'ru', 'hint'), **pick(tasks[0], 'scaffold')}
     if part == 'grammar':
@@ -972,7 +1002,7 @@ def check_lesson(lesson):
         faults = [f'“{key}” has a wrong value' for key, correct in (
             ('contentVersion', head['contentVersion'] == VERSION), ('contentRevision', clean(head['contentRevision'])),
             ('tasks', 2 <= tracks <= len(TRACKS)), ('corePerSet', head['corePerSet'] in range(1, 11)), ('writingWords', len(head['writingWords']) == 2),
-            ('stageMinutes', len(head['stageMinutes']) == 6 and sum(head['stageMinutes']) == 60)) if not correct]
+            ('stageMinutes', len(head['stageMinutes']) == 6 and 60 <= sum(head['stageMinutes']) <= 180)) if not correct]
         code = language_code(head['contentLanguages']['locale'])
         review = {identity(word['term'], code): word.get('priorId', '') for word in lesson['words'] if word['status'] == 'review'}
         if head['curriculum']['reviewOf']:
@@ -1051,8 +1081,30 @@ def brief_for(course):
                 goals=clean(course.get('goals'))[:800], preferences=clean(course.get('prompt'))[:600])
 
 
-def mistakes_of(course):
-    return [{key: clean(item.get(key))[:300] for key in ('original', 'better')} for item in course.get('errors', [])[-6:]]
+def mistakes_of(course, count=6):
+    return [{key: clean(item.get(key))[:300] for key in ('original', 'better')} for item in course.get('errors', [])[-count:]]
+
+
+def met(lesson):
+    """The learner has worked in this lesson. Opening it for a moment does not count. The lessons from zero always come first."""
+    return bool(lesson.get('zeroStart') or lesson.get('done') or lesson.get('index') or lesson.get('seconds', 0) >= 300)
+
+
+def weak_points(course):
+    """Grammar and words that went wrong in the exercises, the latest last."""
+    grammar, words = [], []
+    for lesson in filter(met, course['lessons']):
+        point = clean((lesson.get('plan') or {}).get('grammar'))
+        items = list(((lesson.get('practice') or {}).get('items') or {}).values())
+        if point and sum(bool(item.get('reveal') or item.get('ok') is False or item.get('tries', 0) > 1) for item in items) >= 4:
+            grammar.append(point)
+        terms = {word.get('id'): word['term'] for word in lesson.get('words') or []}
+        recall = ((lesson.get('activityWork') or {}).get('0') or {}).get('lexical') or {}
+        for item in ((lesson.get('tasks') or [{}])[0].get('lexical') or []):
+            answer = recall.get(item['id']) or {}
+            if (answer.get('shown') or answer.get('ok') is False) and terms.get(item.get('termId')):
+                words.append(terms[item['termId']])
+    return dict(grammar=list(dict.fromkeys(grammar))[-12:], words=list(dict.fromkeys(words))[-30:])
 
 
 def same_course(course, job):
@@ -1063,6 +1115,7 @@ def same_course(course, job):
 
 def taught_row(lesson):
     return dict(id=lesson['id'], title=lesson['title'], grammar=(lesson.get('plan') or {}).get('grammar', ''),
+                lexis=(lesson.get('plan') or {}).get('lexis', ''), goal=clean(lesson.get('goalEN') or lesson.get('goal'))[:200],
                 words=[dict(id=word.get('id') or f'legacy-{n}', term=word['term'], meaning=word.get('meaning', ''), variants=word.get('variants', []))
                        for n, word in enumerate(lesson.get('words') or [], 1) if word.get('status') != 'review'])
 
@@ -1091,21 +1144,21 @@ def new_job(course, data, connection):
     require(topic or old or not custom and length != 'topic', 'write a topic for the lesson')
     topic = topic or ('' if custom else brief['goals'])
     regular = [lesson for lesson in course['lessons'] if lesson['kind'] == 'course']
-    if custom:
-        others = [lesson for lesson in course['lessons'] if lesson['kind'] in ('course', 'extra') and lesson is not old]
-        earlier = [lesson for lesson in others if lesson.get('started') or lesson['done']] or others
-    else:
-        earlier = regular[:regular.index(old)] if old else regular
+    others = [lesson for lesson in course['lessons'] if lesson['kind'] in ('course', 'extra') and lesson is not old]
+    # New lessons build on what the learner has worked on. Lessons still to come are only not to be repeated.
+    earlier = [lesson for lesson in others if met(lesson)] if custom or not old else regular[:regular.index(old)]
+    waiting = [lesson for lesson in others if lesson not in earlier] if custom or not old else []
+    stage = data.get('stage') if length and data.get('stage') in (1, 2, 3) else 0
     if old:
         slots = [replaced_slot(old, earlier, custom)]
     elif custom:
         slots = [dict(id=str(uuid4()), ordinal=0, reviewOf=[], buildsOn=[lesson['id'] for lesson in earlier[-3:]])]
     else:
-        slots = new_slots([str(uuid4()) for _ in range(LENGTHS.get(length, 4))], earlier, data.get('zero') is True and brief['level'] == 'A1', length)
+        slots = new_slots([str(uuid4()) for _ in range(LENGTHS.get(length, 4))], regular, data.get('zero') is True and brief['level'] == 'A1', length)
     job = make_job(brief, slots, cid=course['id'], custom=custom, replace=replace, topic=topic, length=length, published=[], extra=0, **connection,
                    check_plan=bool(length) and connection['mode'] != 'web', planned=False,  # one more paste would be a burden in the browser
-                   taught=[taught_row(lesson) for lesson in earlier],
-                   mistakes=mistakes_of(course), review=data.get('review') is True, catalogue=data.get('catalogue') is True,
+                   taught=[taught_row(lesson) for lesson in earlier], waiting=[taught_row(lesson) for lesson in waiting], stage=stage,
+                   weak=weak_points(course), mistakes=mistakes_of(course, 20 if stage > 1 else 6), review=data.get('review') is True, catalogue=data.get('catalogue') is True,
                    attempts=[], prompts=[], state='draft')
     if job['catalogue']:
         job['sources'] = matching_sources(brief, topic)
@@ -1124,15 +1177,16 @@ def job_from_rows(brief, rows, name, zero=False, review=False):
     return job
 
 
-def new_slots(names, earlier, zero, length=''):
+def new_slots(names, existing, zero, length=''):
     """The next lessons of a course. Every fourth one reviews the three before it, if they taught any words.
     A programme with a length counts from its own first lesson. The recap has one review, of all its lessons, at the end."""
+    earlier = [lesson for lesson in existing if met(lesson)]  # only these can be built on and reviewed
     before = [lesson['id'] for lesson in earlier]
     teaching = {lesson['id'] for lesson in earlier if taught_row(lesson)['words']}
-    first = [lesson['id'] for lesson in earlier if lesson.get('zeroStart')]
+    first = [lesson['id'] for lesson in existing if lesson.get('zeroStart')]
     slots = []
     for n, ident in enumerate(names, 1):
-        ordinal = len(earlier)+n
+        ordinal = len(existing)+n
         span = (n == len(names))*(n-1) if length == 'recap' else ((n if length else ordinal) % 4 == 0)*3
         slot = dict(id=ident, ordinal=ordinal, reviewOf=before[-span:] if span else [], buildsOn=before[-3:])
         if zero and len(first) < len(STARTER):
@@ -1212,7 +1266,7 @@ def require_open(job, step):
 
 def lessons_before(job, n):
     """Everything taught before lesson n: the course, then the earlier lessons of the batch."""
-    batch = [dict(id=slot['id'], title=row['title'], grammar=row['grammar'], words=[word for word in parts['words']['words'] if word['status'] == 'new'])
+    batch = [dict(id=slot['id'], **pick(row, 'title', 'grammar', 'lexis'), goal=row['goalEN'], words=[word for word in parts['words']['words'] if word['status'] == 'new'])
              for slot, row, parts in zip(job['slots'][:n-1], job['rows'], job['parts']) if 'words' in parts]
     return job['taught']+batch
 
@@ -1239,7 +1293,9 @@ def section_check(job, n, part=''):
             taught.setdefault(identity(word['term'], code), f'{lesson["id"]}:{word["id"]}')
     allowed = {identity(word['term'], code) for lesson in reviewed_lessons(job, n) for word in lesson['words']} if slot['reviewOf'] else None
     words = parts['words']['words'] if 'words' in parts else ()
-    return Check(job['brief'], policy_of(job, n), words, taught, allowed, 'starter' in slot, words if part == 'words' else None)
+    check = Check(job['brief'], policy_of(job, n), words, taught, allowed, 'starter' in slot, words if part == 'words' else None)
+    check.waiting = {identity(word['term'], code) for lesson in job.get('waiting', []) for word in lesson['words']}
+    return check
 
 
 def word_rows(words):
@@ -1248,6 +1304,15 @@ def word_rows(words):
 
 def for_prompt(policy):
     return {key: value for key, value in policy.items() if key != 'tutor'}
+
+
+def advanced_rules(texts, names, level):
+    """What advanced.txt changes in these sections. Drafts from before that file have no such rules."""
+    if not level.get('advanced') or 'advanced' not in texts:
+        return ''
+    pieces = re.split(r'^== (\w+)$\n?', texts['advanced'], flags=re.M)[1:]
+    parts = dict(zip(pieces[::2], map(str.strip, pieces[1::2])))
+    return '\n\n'.join([parts['all'], *(f'C1 AND C2, {name}\n{parts[name]}' for name in names if name in parts)])
 
 
 def base_data(request, brief, policy, languages, mistakes):
@@ -1270,13 +1335,29 @@ def outline_slots(job):
     return rows
 
 
+def history_data(older, waiting):
+    """All other lessons in short form, so that no point, situation or word comes twice by accident."""
+    def lines(lessons):
+        return ['; '.join(filter(None, [lesson['title'], lesson['grammar'], lesson.get('lexis'), lesson.get('goal')])) for lesson in lessons[-80:]]
+
+    def terms(lessons):
+        return ', '.join(list(dict.fromkeys(word['term'] for lesson in lessons for word in lesson['words']))[-700:])
+    result = dict(earlier=lines(older), earlierWords=terms(older), waiting=lines(waiting), waitingWords=terms(waiting))
+    return {key: value for key, value in result.items() if value}
+
+
 def step_data(job, step):
     n, name = split_step(step)
     brief, levels = job['brief'], job['rules']['levels']
     policy = policy_of(job, n) if n else levels['A1-zero' if all('starter' in slot for slot in job['slots']) else brief['level']]
     data = base_data(f'{job["id"]}:{step}', brief, policy, job['rules']['languages'], job['mistakes'])
-    data['taught'] = [dict(title=lesson['title'], grammar=lesson['grammar'], words=[word['term'] for word in lesson['words']])
-                      for lesson in lessons_before(job, n or 1)[-8:]]
+    before, waiting = lessons_before(job, n or 1), job.get('waiting', [])
+    data['taught'] = [dict(title=lesson['title'], grammar=lesson['grammar'], words=[word['term'] for word in lesson['words']]) for lesson in before[-8:]]
+    if not n or name in ('words', 'language'):
+        data.update(history_data(before[:-8], waiting))
+        data['weak'] = job.get('weak', {})
+    if job.get('stage'):
+        data['stage'] = job['stage']
     if not n:
         return {**data, 'topic': job['topic'], **({'programme': job['length']} if job.get('length') else {}), 'slots': outline_slots(job),
                 **({'outline': [{key: row[key] for key in (*ROW, 'targets')} for row in job['rows']]} if name == 'plan' else {})}
@@ -1297,7 +1378,7 @@ def step_data(job, step):
 def compile_prompt(texts, names, data, note=''):
     block = json.dumps(data, ensure_ascii=False, indent=1)
     block = re.sub(r'\[\s+(\d+(?:,\s+\d+)*)\s+\]', lambda pair: '['+re.sub(r'\s+', ' ', pair[1])+']', block)
-    return '\n\n'.join([*(texts[name] for name in names), *filter(None, [note])])+'\n\nDATA\n'+block
+    return '\n\n'.join([*(texts[name] for name in names), *filter(None, [advanced_rules(texts, names, data['level']), note])])+'\n\nDATA\n'+block
 
 
 def step_rules(job, step):
@@ -1444,7 +1525,7 @@ def insert(course, job, numbers=None):
         slot, places = job['slots'][n-1], {lesson['id']: at for at, lesson in enumerate(course['lessons'])}
         lesson = assemble(job, n)
         if job.get('length'):
-            lesson['programme'] = dict(id=job['id'], length=job['length'], topic=job['topic'])
+            lesson['programme'] = dict(id=job['id'], length=job['length'], topic=job['topic'], **({'stage': job['stage']} if job.get('stage') else {}))
         lesson.update(id=slot['id'], kind='extra' if job['custom'] else 'course', index=0, seconds=0, done=False, chat=[],
                       question=lesson['tasks'][0]['ask'], draft='', hint=False)
         if not job['replace']:

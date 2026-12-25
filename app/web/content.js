@@ -86,12 +86,12 @@ function watchWriter(list,changed=()=>{}){
 }
 const claudeRow=()=>`<div class="spread wrap"><span>Claude · ${info.keys?.Claude?t('подключён для создания уроков','connected for writing lessons'):t('не подключён','not connected')}</span>
  ${B('content-claude',info.keys?.Claude?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`
-let generationCustom=false,claudeBack=null
+let generationCustom=false,generationCourse=null,claudeBack=null
 function connectClaude(){
  const form=dialog.open&&dialog.querySelector('form'),writer=form?.querySelector('[name=writer]'),state=contentDialog
  if(form?.querySelector('[name=topic]')){
-  const kept=new FormData(form),custom=generationCustom
-  claudeBack=()=>openContentGeneration(custom,kept)
+  const kept=new FormData(form),custom=generationCustom,base=generationCourse
+  claudeBack=()=>openContentGeneration(custom,kept,null,base)
  }else claudeBack=writer&&state?()=>renderContentGeneration(state.job):()=>settings()
  modal(t('Подключить Claude','Connect Claude'),`<p>${t('Claude сможет создавать программы и уроки. Нужен API-ключ из кабинета Claude Console, запросы оплачиваются там.','Claude can then write programmes and lessons. You need an API key from the Claude Console, where requests are billed.')}</p>
  <a class="green" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">${t('Создать ключ в Claude Console','Create a key in the Claude Console')} ↗</a>
@@ -108,26 +108,38 @@ function connectClaude(){
   await claudeBack()
  })
 }
-async function openContentGeneration(custom,kept,size){
+// base is the course the new lessons go on from: the open one, unless the learner picks another.
+async function openContentGeneration(custom,kept,size,base=C){
  if(webMode()&&C.exchange)return webReturn()
- const [jobs,list]=await Promise.all([contentApi('list'),loadWriters()])
- generationCustom=custom
+ const [jobs,list]=await Promise.all([base===C?contentApi('list'):[],loadWriters()])
+ generationCustom=custom;generationCourse=base
+ const mine=S.courses.filter(c=>c.learnerId===C.learnerId)
  const drafts=jobs.filter(job=>job.custom===custom)
  const title=custom?t('Урок на свою тему','Custom lesson'):t('Новый курс','New course')
- const course=C.lessons.filter(l=>l.kind==='course')
- const zero=!custom&&C.level==='A1'&&!course.some(l=>l.done)&&course.filter(l=>l.zeroStart).length<4
+ const course=base.lessons.filter(l=>l.kind==='course')
+ const zero=!custom&&base.level==='A1'&&!course.some(l=>l.done)&&course.filter(l=>l.zeroStart).length<4
  modal(title,`<p>${custom?t('Дополнительное занятие сохранится отдельно.','Add a separate practice lesson.'):
   t('Уроки создаются по одному. Каждый готовый урок сразу появляется в курсе.','Lessons are created one by one. Each finished lesson appears in your course at once.')}</p>
- ${custom?'':`<label>${t('Вид курса','Kind of course')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select></label>`}
- <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели курса','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':goalsText(C.goals))}</textarea></label>
+ ${mine.length>1?`<label>${t('На основе какого курса?','Which course should it build on?')}<select name="base">${mine.map(c=>{
+  const all=c.lessons.filter(l=>l.kind==='course'),name=`${c.language} · ${levelName(c)}`
+  return `<option value="${h(c.id)}" ${c===base?'selected':''}>${h(name)}${all.length?` · ${t('пройдено','done')} ${all.filter(l=>l.done).length} ${t('из','of')} ${all.length}`:''}${c===C?t(' (открыт сейчас)',' (open now)'):''}</option>`}).join('')}</select></label>`:''}
+ ${custom?'':`<label>${t('Вид курса','Kind of course')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select><small id="courseHours"></small></label>
+ <label>${t('Ступень уровня','Step of the level')}<select name="stage">${courseStages().map(([name,about],n)=>`<option value="${n+1}" ${n+1===courseStage(base)?'selected':''}>${n+1}. ${name} · ${about}</option>`).join('')}</select>
+ <small>${t('Выбрана по вашим пройденным урокам. Новые уроки учитывают прежние темы, слова и ошибки.','Chosen from the lessons you have finished. New lessons take your earlier topics, words and mistakes into account.')}</small></label>`}
+ <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели курса','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':goalsText(base.goals))}</textarea></label>
  <div id="topicExamples"></div>
  ${zero?check('zero',t('Начать с нуля: первые слова и фразы','Start from zero: first words and phrases'),true):''}
  ${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
  ${webMode()?'':check('review',t('Проверять уроки вторым проходом ИИ. Ошибок меньше, ждать примерно вдвое дольше','Check lessons with a second AI pass. Fewer mistakes, about twice the wait'),true)}
  ${writerField(list)}
- <small>${h(C.language)} · ${h(C.level)}${list?.models.length?'':' · '+h(tutorName())}</small>
+ <small>${h(base.language)} · ${h(base.level)}${list?.models.length?'':' · '+h(tutorName())}</small>
  ${drafts.length?`<details class="transfer"><summary>${t('Черновики','Drafts')}</summary>${drafts.map(job=>B('content-resume:'+job.id,h(job.topic)+' · '+(job.done??job.accepted??0)+'/'+(job.total??job.count),'History','smallbtn')).join('')}</details>`:''}`,
  t('Подготовить','Prepare'),async data=>{
+  if(!data.zero&&!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
+  if(base!==C){
+   await switchTo(base)
+   if(webMode()&&C.exchange)return webReturn()
+  }
   if(data.zero&&await addStarterLessons(C)){
    await save();close();await go('course')
    return notice(t('Добавлены четыре готовых урока для начинающих, запросы к ИИ не понадобились. Продолжение можно составить в любой момент.',
@@ -135,15 +147,23 @@ async function openContentGeneration(custom,kept,size){
   }
   if(!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
   await save()
-  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,...data.writer?{writer:data.writer}:{},catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...custom?{}:{length:data.length}}))
+  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,...data.writer?{writer:data.writer}:{},catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...custom?{}:{length:data.length,stage:Number(data.stage)}}))
  })
  watchWriter(list)
+ const chosen=dialog.querySelector('[name=base]')
+ if(chosen)chosen.onchange=()=>{
+  const next=mine.find(c=>c.id===chosen.value),now=new FormData(dialog.querySelector('form'))
+  if(!custom&&now.get('length')!=='topic')now.set('topic',goalsText(next.goals))
+  now.delete('stage')
+  openContentGeneration(custom,now,null,next).catch(fail)
+ }
  const length=dialog.querySelector('[name=length]'),topic=dialog.querySelector('[name=topic]')
  const restore=()=>{ // what was typed before Claude was connected
   if(!kept)return
   if(length){length.value=kept.get('length');length.onchange()}
   topic.value=kept.get('topic')
   if(length&&!thematic)markGoals()
+  if(kept.get('stage'))dialog.querySelector('[name=stage]').value=kept.get('stage')
   dialog.querySelectorAll('form [type=checkbox]').forEach(x=>{x.checked=kept.has(x.name)})
  }
  if(!length)return restore()
@@ -158,6 +178,8 @@ async function openContentGeneration(custom,kept,size){
  }
  topic.addEventListener('input',()=>{if(!thematic)markGoals()})
  length.onchange=()=>{
+  const hours=courseHours(length.value,base.level),all=levelHours[base.level]
+  $('#courseHours').textContent=all?t(`Около ${hours} ч, примерно ${Math.round(100*hours/all)}% уровня ${base.level} (~${all} ч)`,`About ${hours} h, roughly ${Math.round(100*hours/all)}% of ${base.level} (~${all} h)`):''
   if(thematic===(length.value==='topic'))return
   thematic=!thematic;[topic.value,other]=[other,topic.value]
   ideas()
@@ -506,7 +528,7 @@ function lessonWords(l){
  const recalled=Object.values(l.activityWork?.['0']?.lexical||{}).some(a=>a.feedback)
  const locale=h(l.contentLanguages?.locale||C.locale)
  const list=(words,title)=>words.length?`${title?`<h4>${title} · ${words.length}</h4>`:''}${words.map(w=>`<details><summary><b lang="${locale}">${h(w.term)}</b><span>${h(w.meaning)}</span></summary>
- <p><span lang="${locale}">${h(w.example)}</span>${w.translation?`<small>${h(w.translation)}</small>`:''}</p></details>`).join('')}`:''
+ <p>${w.nuance?`<em>${h(w.nuance)}</em><br>`:''}<span lang="${locale}">${h(w.example)}</span>${w.translation?`<small>${h(w.translation)}</small>`:''}</p></details>`).join('')}`:''
  const review=l.words.filter(w=>w.status==='review'),fresh=l.words.filter(w=>w.status!=='review')
  return `<details class="lessonWords" data-words ${l.index===0&&!recalled?'open':''}><summary>${t('Слова урока','Words for this lesson')} · ${l.words.length}</summary>
  <div>${list(fresh,review.length?t('Новые','New'):'')}${list(review,t('Повторение','Review'))}</div></details>`
@@ -551,7 +573,7 @@ function structuredParts(l,task){
   return {source:`<section class="lessonRule article"><h3>${h(title)}</h3>
   ${paragraphs.map(text=>`<p lang="${h(l.contentLanguages?.locale||C.locale)}">${h(text)}</p>`).join('')}</section>${listenControls(l,task)}`,
   questions:structuredQuestions(l,questions,'reading'),
-  brief:`<section class="lessonRule"><h3>${t('Напишите ответ','Write a reply')}</h3><p>${h(writing.prompt)}</p>
+  brief:`<section class="lessonRule"><h3>${(writing.words?.[0]||0)<200?t('Напишите ответ','Write a reply'):roundAt(l)?t('Второй вариант текста','Second draft'):t('Первый вариант текста','First draft')}</h3><p>${h(writing.prompt)}</p>
   <small>${t('Кому','To')} · ${h(writing.audience)}<br>${t('Цель','Purpose')} · ${h(writing.purpose)}
   ${writing.words?`<br>${t('Объём','Length')} · ${h(writing.words.join('–'))} ${t('слов','words')}`:''}</small>
   <ul>${writing.criteria.map(text=>`<li>${h(text)}</li>`).join('')}</ul>

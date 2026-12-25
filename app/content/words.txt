@@ -7,7 +7,8 @@ CHOOSING THE WORDS
 3. At least a third of the new entries must be phrases the learner can say as they stand in the role play.
 4. Leave out words the learner certainly knows at this level, rare words, and names of the grammar.
 5. A review lesson (DATA.lesson.review is present) has no new entries. Take 10 to 14 words from the lessons it reviews.
-6. Write a review word exactly as it stands in DATA.taught.
+6. Write a review word exactly as it stands in DATA.taught. Prefer words from DATA.weak.
+7. A new entry is really new: it does not stand in DATA.taught, DATA.earlierWords or DATA.waitingWords, not even in another form. At DATA.stage 2 and 3 choose less obvious words, more collocations and near-synonyms of words the learner already has.
 
 EACH ENTRY
 - term: the form the learner should remember. Give nouns with their article where the language has gender, verbs in the dictionary form, phrases in their usual form.

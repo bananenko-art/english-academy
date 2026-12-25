@@ -15,9 +15,9 @@ import speech as voices
 
 BASE = Path(__file__).parent
 REVISION = 2
-MAX_BYTES = 16 * 1024 * 1024
-MAX_CACHE = 160 * 1024 * 1024
-MAX_PAID_BYTES = 32 * 1024 * 1024
+MAX_BYTES = 32 * 1024 * 1024  # a talk of six minutes is about 16 MB
+MAX_CACHE = 320 * 1024 * 1024
+MAX_PAID_BYTES = 48 * 1024 * 1024
 MAX_PAID_CACHE = 400 * 1024 * 1024
 CHUNK = 600
 RETRY_AFTER = 600
@@ -87,7 +87,7 @@ def script(course, lesson_id, round_number):
     speakers, tones = [], []
     if listening:
         turns = listening.get('turns')
-        require(isinstance(turns, list) and 1 <= len(turns) <= 14, 'listening script')
+        require(isinstance(turns, list) and 1 <= len(turns) <= 24, 'listening script')
         clean = []
         for turn in turns:
             require(isinstance(turn, dict) and isinstance(turn.get('speaker'), str) and isinstance(turn.get('text'), str)

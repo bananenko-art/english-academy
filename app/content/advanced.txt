@@ -1,0 +1,89 @@
+This file changes the other rules for the levels marked "advanced" in levels.json: C1 and C2. A request gets the part "all" and the parts of its own sections.
+
+== all
+C1 AND C2: THESE RULES COME FIRST
+The learner already handles everyday life in this language. Everyday messages, shopping, cancelled trains and polite requests are far below this level. Where a rule here differs from a rule above, this one counts.
+1. Subject. Every lesson turns on a question on which intelligent adults disagree: work, cities, technology, science, education, culture, language, media, economy, ethics, law, design. Public issues are welcome when both sides are treated fairly. Party politics, religious conflict and tragedy stay out.
+2. Material. Write as good newspapers, magazines, public lectures and radio debates do: a thesis, evidence, a concession, a turn. People have views of their own and good reasons for them. Nothing is explained that an educated adult knows.
+3. Difficulty lies in thought and language together: what is implied, what is conceded, how sure the author is, why this word was chosen. A question whose answer stands in one sentence is too easy.
+4. Style is part of every section. Choices between correct versions matter more than the difference between right and wrong.
+5. DATA.level.second holds the sizes of the second text and the second recording. The first one follows DATA.level.
+6. C2 goes further than C1: irony, understatement, allusion, ambiguity, wordplay, a voice of its own. The learner judges and shapes style.
+
+== outline
+- goal and targets: what the learner will be able to argue, weigh up, present or write for a demanding public. Not "talk about" a topic.
+- grammar: a means of expression with its effect, for example "Inversion for emphasis in formal argument", "Hedging a claim with modals and reporting verbs", "Nominal style and when to break it up", "Ellipsis and irony in quick conversation". Never the plain rule of a tense.
+- lexis: a field together with its register: "Weighing evidence: cautious and confident verbs".
+- scenario: 150 to 230 words. It describes one disputed question and the people who disagree about it.
+  Situation A: the question, the author of a long article with thesis, two arguments, one piece of invented evidence and one concession; the speakers of a talk or debate on the same question and where they differ.
+  Situation B: the author of a shorter answer to that article, the strongest objection, and a quick private conversation in which people who know each other touch the same subject lightly.
+  Add the facts a discussion needs: figures, dates, names, positions, what is at stake.
+- Two neighbouring lessons never share a question or a type of text.
+- Each lesson has its own place and its own people. Council hearings and town budgets are one setting among many: a newsroom, a laboratory, a publishing house, a courtroom, a start-up, a university, a film set.
+
+== plan
+- Would an educated native speaker find each question worth an hour? Replace everyday errands and simple misunderstandings.
+- Is each grammar point a matter of effect and style and not a rule from lower levels?
+
+== words
+1. Choose what separates a good speaker from an excellent one: exact collocations, near-synonyms with a difference that matters, idioms that are alive, words with a clear connotation, formal and informal partners. Less frequent words are right here. Words a B2 learner knows are not. At most two of them are specialist terms: the others also serve in discussions of other subjects.
+2. At least four entries form two pairs that the learner has to tell apart, such as "concede" and "admit", "childlike" and "childish".
+3. Each entry has one more field, "nuance": at most 25 words in the explanation language. It says what sets the entry apart: register, attitude, typical partners, or the difference from its nearest neighbour.
+4. recall: context, register and connotation decide the gap, not only the topic. Where two entries of the list are close, the sentence contains the clue that excludes the other one.
+5. warm-up: a question that makes the learner take a position. The hint gives a line of thought and no phrases.
+The entry in the shape is therefore: {"term":"","meaning":"","nuance":"","example":"","translation":"","variants":[]}
+
+== grammar
+- The learner knows the basic rule. "visual" and "rule" show the effect: what changes when a speaker chooses this form, in which register it belongs, when it sounds wrong. "table" sets the neutral version beside the marked one. A sentence in "visual" has at most 13 words.
+- choose: 10 items. All three options are grammatical by themselves. One fits this reader, this register, this emphasis or this degree of certainty. The sentence or the short exchange shows who speaks to whom. "why" names the effect of the right version.
+- form: 10 items of a new kind. Each gives a sentence and a second one with the same meaning that has one gap. The learner completes the second sentence with a given word.
+  prompt: first sentence, line break, second sentence with ___ and directly after the gap the given word in capital letters in parentheses.
+  The answer has two to eight words and contains the given word unchanged. It may not simply repeat the first sentence. Items 1 to 3 change one structure, items 4 to 7 two things at once, items 8 to 10 also the register.
+  answers: every version that keeps the meaning and uses the given word, contracted and full. A given word NOT may appear as "n't". Capital letters in "answers" only where the sentence needs them.
+  Example: {"prompt":"The committee only realised the scale of the problem in May.\nNot until May ___ (DID) the scale of the problem.","answers":["did the committee realise"],"why":"..."}
+  Every item trains DATA.lesson.grammar or a structure close to it.
+  Because no base form is needed, the rules above about base forms, negatives and regular forms do not apply.
+- transfer: revision of a text. prompt: 90 to 140 words in all. One line says for whom the text is meant. Then comes a flawed paragraph of 60 to 90 words, correct but clumsy: flat verbs, repetition, wrong register, no emphasis. The learner rewrites it with the means of this lesson. At C2 the learner also explains two of the changes. The limit of 60 words above does not apply.
+- ask (speaking turn): a question about style or effect that the learner can discuss from experience.
+
+== listening
+Two recordings. No shopping, travel or appointments.
+- Round 1: a talk, a lecture or a panel debate on the question of situation A, with the number of words in DATA.level.listening. A talk has one speaker and six to ten turns of speech; give the turns to the same speaker and let one moderator open it. A debate has two or three speakers with a moderator and 10 to 20 turns of different length. Speakers develop an idea over several sentences, concede, return to an earlier point, correct a figure.
+- Round 2: a fast private conversation from situation B with the number of words in DATA.level.second.listening. People interrupt, leave sentences unfinished, tease, mean more than they say. At C2 at least one important line is ironic. "tone" says so.
+- One turn has at most 170 words.
+- questions: attitude, purpose, implication, how far two speakers agree, what a remark really means. Kind "tone" asks how something is meant or what the speaker thinks of it. At most two questions ask for facts. Open answers have up to 25 words; list three or four versions an attentive listener might give.
+- hint: a strategy for long recordings, such as noting the turning points.
+
+== reading
+Two texts that disagree, and one piece of writing in two drafts.
+- Round 1: a long article for the general reader with the number of words in DATA.level.reading, in seven to eleven paragraphs: a feature, an essay, a column, a review essay. It has a thesis, evidence, a counter-argument, a concession and an ending that does more than repeat. At C2 it has a voice of its own: satire, irony or an extended image.
+- Round 2: an answer to it with the number of words in DATA.level.second.reading: a letter to the editor, a short column, a comment by an expert. It attacks the strongest point of the article, not a weak one. It is written by the person of situation B.
+- questions: line of argument, function of a paragraph, what the author implies, how sure the author is, why a word was chosen, what both texts would agree on. Kind "tone" asks about attitude and irony, kind "meaning" about a phrase in its context. At most two ask for a detail. Open answers have up to 25 words; list three or four versions a careful reader might give.
+- writing in round 1, first draft: an essay, a report, a proposal or a review for a named public, with the number of words in DATA.level.writing. The learner takes a position on the question of the article. criteria: thesis, structure, use of the article, register, range of language.
+- writing in round 2, second draft: the learner revises the same piece after reading the answer. It has to meet the strongest objection and improve two things that the tutor criticised. Say so in the prompt. criteria: objection answered, argument tightened, style improved, sources used without copying.
+- No "useful" phrases in either round.
+
+== speaking
+- roleplay: discussions between people with a stake in the question, not service scenes. Round 1: a meeting, an interview or a negotiation from situation A in which both sides have good reasons. Round 2: a debate about the position of situation B in which the tutor attacks the logic. "ask" ends with an opening line that provokes an answer.
+- hint: in both rounds a strategy. No ready phrases.
+- challenge round 1: a prepared talk of three to four minutes for a named public with thesis, two arguments, an example and a conclusion. Give the learner a minute to plan. At C2 the listeners do not agree.
+- challenge round 2: the questions after the talk. The tutor asks demanding questions about it, the learner answers without preparation, corrects a misunderstanding and closes with one memorable sentence.
+- steps: what the listener has to notice, for example "Concedes one point and turns it into an argument".
+- homework: 20 to 30 minutes with real material the learner finds: compare how two newspapers present one subject, record a comment of two minutes, rewrite a paragraph of one's own.
+
+== review
+- grammar: in "choose" all options may be grammatical. Report an item only when the context does not decide between them. In "form" complete each second sentence yourself with the given word: report other correct answers that are missing in the key, and items in which the meaning changes.
+- words: is each "nuance" true? Does the sentence exclude the near-synonym?
+- listening, reading: report questions that a B1 learner could answer by finding a sentence, and views that are only a straw man.
+- Report as major: everyday small talk where an argument is required, a text that only strings opinions together, language that a B2 textbook could contain throughout.
+
+== stories
+Recordings of this level are a talk or debate, then a fast private conversation.
+
+== drills
+- rewrite: a sentence, a line break and a second sentence with the same meaning that has one ___ followed by a given word in capital letters in parentheses. The answer has two to eight words and contains the given word unchanged. List every version that keeps the meaning.
+- choice: all options are grammatical by themselves. Register, emphasis or connotation decides.
+- translate: a sentence whose difficulty is style: an idiom, a concession, a shade of certainty.
+
+== adapt
+The activity gets the size and the depth described here. An everyday scene becomes a discussion of the question behind it.

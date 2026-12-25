@@ -56,7 +56,8 @@ class RuleTests(unittest.TestCase):
         original = json.loads((self.folder/'levels.json').read_text(encoding='utf-8'))
         wrong = [(key, [5]) for key in engine.PAIRS]+[('reading', [380, 260]), ('listening', [180, 270.5]), ('new', [True, 5]),
                  ('optionQuestions', 9), ('listeningRounds', 5), ('corePerSet', '5'), ('questionKinds', ['gist', 'guess']), ('questionKinds', ['fact']),
-                 ('instructions', 'Russian'), ('stageMinutes', [10, 13, 7, 8, 16, 7]), ('stageMinutes', None)]+[(key, ' ') for key in engine.TEXTS]
+                 ('instructions', 'Russian'), ('stageMinutes', [10, 13, 7, 8, 16, 5]), ('stageMinutes', None),
+                 ('second', {'writing': [1, 2]}), ('second', []), ('advanced', 1)]+[(key, ' ') for key in engine.TEXTS]
         for key, value in wrong:
             with self.subTest(key=key, value=value):
                 changed = deepcopy(original)
@@ -146,7 +147,7 @@ class LessonTests(unittest.TestCase):
                     self.assertEqual(engine.check_lesson(json.loads(json.dumps(lesson))), [])
                     academy.validate_course(course)
                     tracks = engine.rounds_of(lesson['tasks'][2])
-                    self.assertEqual(len(tracks), 4 if level in ('B2', 'C1', 'C2') else 3)
+                    self.assertEqual(len(tracks), {'B2': 4, 'C1': 2, 'C2': 2}.get(level, 3))
                     for number, task in enumerate(tracks):
                         parts, speakers, locale, _, identity = recordings.script(course, lesson['id'], number)
                         self.assertEqual((identity, speakers, locale), (task['listening']['recordingId'], task['listening']['speakers'], course['locale']))
@@ -189,9 +190,88 @@ class LessonTests(unittest.TestCase):
         self.assertEqual(review['curriculum']['reviewOf'], [first['id'], second['id'], third['id']])
         self.assertEqual({word['status'] for word in review['words']}, {'review'})
         self.assertEqual(len(review['words']), 10)
-        data = prompt_data(engine.compile_step(engine.new_job(course, {}, PLAN), 'outline'))
+        def outline():
+            return prompt_data(engine.compile_step(engine.new_job(course, {}, PLAN), 'outline'))
+        data = outline()  # nobody has opened these lessons yet
+        self.assertEqual((data['taught'], len(data['waiting'])), ([], 4))
+        self.assertIn(first['words'][0]['term'], data['waitingWords'])
+        for lesson in course['lessons']:
+            lesson['done'] = True
+        data = outline()
+        self.assertNotIn('waiting', data)
         self.assertEqual([row['title'] for row in data['taught']], [lesson['title'] for lesson in course['lessons']])
         self.assertEqual(data['taught'][3]['words'], [])  # a review lesson taught nothing
+
+    def test_a_new_course_knows_the_whole_history(self):
+        course = new_course(errors=[dict(original=f'o{n}', better=f'b{n}', why='') for n in range(30)])
+        engine.insert(course, complete(engine.new_job(course, dict(length='full'), PLAN)))
+        self.assertNotIn('stage', course['lessons'][0]['programme'])
+        for lesson in course['lessons'][:10]:
+            lesson['done'] = True
+        course['lessons'][10].update(started=True, seconds=20)  # only opened
+        first = course['lessons'][0]
+        first['practice'] = dict(index=0, items={str(n): dict(ok=True, tries=2) for n in range(4)})
+        missed = first['tasks'][0]['lexical'][0]
+        first['activityWork'] = {'0': dict(lexical={missed['id']: dict(text='x', ok=False)})}
+        job = engine.new_job(course, dict(length='recap', stage=2), PLAN)
+        prompt = engine.compile_step(job, 'outline')
+        data = prompt_data(prompt)
+        self.assertEqual((len(data['taught']), len(data['earlier']), len(data['waiting']), len(data['mistakes']), data['stage']), (8, 2, 2, 20, 2))
+        self.assertIn(first['title'], data['earlier'][0])
+        self.assertIn(first['plan']['lexis'], data['earlier'][0])
+        self.assertIn(first['words'][0]['term'], data['earlierWords'])
+        term = next(word['term'] for word in first['words'] if word['id'] == missed['termId'])
+        self.assertEqual(data['weak'], dict(grammar=[first['plan']['grammar']], words=[term]))
+        self.assertIn('STAGE OF THE LEVEL', prompt)
+        complete(job, 'outline', 'plan')
+        # Waiting words may not fill the new list, and words of old lessons count as review.
+        ahead = [word['term'] for word in course['lessons'][10]['words'] if word['status'] == 'new'][:4]
+        def reuse(data):
+            for row, item, term in zip(data['words']['list'], sorted(data['words']['recall'], key=lambda item: [row['term'] for row in data['words']['list']].index(item['term'])), ahead):
+                row.update(term=term, example=f'Here is {term} again.')
+                item.update(term=term, answers=[term], prompt=f'{item["prompt"]}')
+        with self.assertRaisesRegex(providers.Problem, 'already belong to lessons that are waiting'):
+            engine.accept(job, '1-words', reply(engine.compile_step(job, '1-words'), reuse))
+        complete(job, '1-words')
+        data = prompt_data(engine.compile_step(job, '1-reading'))
+        self.assertNotIn('earlier', data)
+        self.assertEqual(data['stage'], 2)
+        complete(job)
+        engine.insert(course, job)
+        self.assertEqual(course['lessons'][-1]['programme'], dict(id=job['id'], length='recap', topic=job['topic'], stage=2))
+        for wrong in ('2', 7, None):
+            self.assertEqual(engine.new_job(course, dict(length='full', stage=wrong), PLAN)['stage'], 0)
+
+    def test_advanced_levels_have_their_own_tasks(self):
+        for level in ('C1', 'C2'):
+            policy = engine.load_rules()[0][level]
+            course, job, lesson = one_lesson(level=level)
+            self.assertEqual([item['kind'] for item in lesson['exercises']], ['choice']*10+['rewrite']*10)
+            self.assertTrue(all(word['nuance'] for word in lesson['words']))
+            self.assertEqual(sum(lesson['stageMinutes']), sum(policy['stageMinutes']))
+            long, short = engine.rounds_of(lesson['tasks'][4])
+            self.assertGreater(engine.text_length(engine.passage(long)), 2*engine.text_length(engine.passage(short)))
+            self.assertEqual((len(long['reading']['questions']), len(short['reading']['questions'])), (7, 4))
+            self.assertFalse(any('useful' in task['reading']['writing'] for task in (long, short)))
+        job = engine.new_job(new_course(level='C1'), dict(custom=True, topic='Work'), PLAN)
+        prompt = engine.compile_step(complete(job, 'outline', '1-words'), '1-grammar')
+        self.assertIn('C1 AND C2, grammar', prompt)
+        self.assertNotIn('C1 AND C2, reading', prompt)
+        self.assertNotIn('C1 AND C2', engine.compile_step(engine.new_job(new_course(level='B2'), dict(custom=True, topic='Work'), PLAN), 'outline'))
+        self.assertIn('advanced.txt', content_jobs.view(job)['rules']['files'])
+        for change, fault in [
+                (lambda row: row.update(answers=['something else']), 'form 1: every answer must contain the given word'),
+                (lambda row: row.update(prompt='Only one sentence ___ (WORD).'), 'form 1: two sentences on separate lines'),
+                (lambda row: row.update(answers=[' '.join([*'abcdefghijk', engine.GIVEN.search(row['prompt'])[1]])]), 'form 1: an answer has more than eight words')]:
+            with self.subTest(fault=fault), self.assertRaisesRegex(providers.Problem, fault):
+                engine.accept(job, '1-grammar', reply(prompt, lambda data: change(data['grammar']['form'][0])))
+        # A draft that was started with the earlier rules goes on with them.
+        del job['rules']['texts']['advanced'], job['rules']['levels']['C1']['advanced'], job['rules']['levels']['C1']['second']
+        job['rejected'].clear()
+        prompt = engine.compile_step(job, '1-grammar')
+        self.assertNotIn('C1 AND C2', prompt)
+        engine.accept(job, '1-grammar', reply(prompt))
+        self.assertEqual(job['parts'][0]['grammar']['exercises'][10]['kind'], 'gap')
 
     def test_lessons_without_a_database(self):
         rows = [dict(material(engine.compile_step(engine.new_job(new_course(goals=str(n)), {}, PLAN), 'outline'))['lessons'][n % 4]) for n in range(12)]
@@ -337,7 +417,7 @@ class CheckTests(unittest.TestCase):
             (lambda d: first(d).update(hint='Слушайте имена.'), 'round 1: “hint” must be written in English'),
             (lambda d: first(d)['turns'][1].update(text=first(d)['turns'][1]['text']+' Скажи по-русски.'), 'round 1, turn 1: a recording cannot contain words in Russian'),
             (lambda d: [turn.update(speaker=f'Speaker {n}') for n, turn in enumerate(first(d)['turns']+[dict(speaker='', text='Yes.')])]+[first(d)['turns'].append(dict(speaker='Fifth', text='Yes.'))], 'round 1: 5 speakers'),
-            (lambda d: first(d).update(turns=first(d)['turns']*4), 'round 1: 16 turns instead of 1 to 14')])
+            (lambda d: first(d).update(turns=first(d)['turns']*7), 'round 1: 28 turns instead of 1 to 24')])
 
     def test_reading_and_use_of_the_words(self):
         first = lambda d: d['reading']['rounds'][0]

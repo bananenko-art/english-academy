@@ -37,7 +37,8 @@ def urgency(step):
 
 
 def rule_files(job, step):
-    return [*(name+'.txt' for name in engine.step_rules(job, step)), 'levels.json', 'languages.json']
+    advanced = ['advanced.txt'] if job['rules']['levels'][job['brief']['level']].get('advanced') else []
+    return [*(name+'.txt' for name in engine.step_rules(job, step)), *advanced, 'levels.json', 'languages.json']
 
 
 def view(job):

@@ -2,6 +2,7 @@ SECTION: EXTRA PRACTICE
 The learner has finished the workbook of DATA.lesson and wants more. Write ten new items on one focus. DATA.focus is "grammar" or "vocabulary". DATA.kinds gives the kind of each item, in order. Items 6 to 10 repeat the sequence at a higher level of difficulty.
 
 KINDS
+- rewrite: only at C1 and C2, described at the end.
 - choice: a sentence with one ___ and three options. Exactly one is correct. For grammar all options are real forms of the same word. For vocabulary they are words of the same type that learners confuse.
 - gap: a sentence with one ___ followed by the base form in parentheses, for example "(wait)" or "(not / see)". The answer is a form of the lesson's grammar.
 - lex: a sentence with one ___ that needs a word from DATA.words, followed by its meaning in the explanation language in parentheses. The completed sentence contains the word or one of its forms.

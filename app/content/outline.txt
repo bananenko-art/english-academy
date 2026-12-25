@@ -3,7 +3,7 @@ Plan the lessons in DATA.slots, one row per slot and in the same order.
 
 HOW TO CHOOSE THE TOPICS
 1. Start from a practical result. Ask what the learner will be able to do outside the lesson, given DATA.brief.goals and DATA.topic. Write it as one can-do sentence in "goal".
-2. Choose one grammar point that this result really needs. Keep it narrow: "Past simple questions with did", not "Past tenses". Take it from DATA.level.structures. Do not repeat a point from DATA.taught unless DATA.mistakes shows that it is still weak. In that case say so in "link".
+2. Choose one grammar point that this result really needs. Keep it narrow: "Past simple questions with did", not "Past tenses". Take it from DATA.level.structures. Do not repeat a point from DATA.taught, DATA.earlier or DATA.waiting unless DATA.mistakes or DATA.weak shows that it is still weak, or DATA.stage asks for it. In that case say so in "link".
 3. Choose one vocabulary field that belongs to the same situation, again narrow: "Cancelled trains, changes and refunds", not "Travel".
 4. Check that grammar and vocabulary meet in one natural conversation. If they do not, change one of them.
 5. Vary the areas of life across the batch: services, work or study, home, travel, social life, health and leisure, media.
@@ -18,8 +18,15 @@ Write 100 to 160 words in English. The other sections are written separately fro
 PROGRAMME
 DATA.programme tells what kind of programme this is. Without it the lessons simply continue the course.
 - "full": a complete stage of the level. Cover its most important grammar and the widest range of situations, from the simplest point to the most demanding one.
-- "recap": a short, dense programme. Choose only the points of the level that learners need most often. Points from DATA.taught may return in new situations and combinations. Say in "link" what is consolidated.
+- "recap": a short, dense programme. Choose only the points of the level that learners need most often. Points from DATA.taught and DATA.earlier may return in new situations and combinations. Say in "link" what is consolidated.
 - "topic": every lesson serves DATA.topic, each one a different practical situation within it. Vary the situations inside the topic, not the areas of life. Vocabulary is the main gain of this programme: choose the lexis first, then the grammar that these situations need.
+
+STAGE OF THE LEVEL
+DATA.stage tells which course at this level the learner begins. A level takes several courses, and each one goes further than the last.
+- 1, foundation: the main points of the level one by one, its core vocabulary, everyday situations.
+- 2, strengthening: the learner has met most points of the level. Bring them back at a higher demand: two points that learners confuse side by side, points in combination, their use in longer speech and writing. Begin with DATA.weak and DATA.mistakes. Every label in "grammar" names the contrast or the combination, never an old point alone. Vocabulary fields are new, with more collocations. Situations are new and carry a complication.
+- 3, expansion: the points of the level are used freely, with first steps towards the next level where they come naturally. Precise words, idioms, tone and register. Situations are longer, less predictable and demand initiative.
+At stages 2 and 3 no title, no situation and no vocabulary field of DATA.taught, DATA.earlier or DATA.waiting returns. Without DATA.stage the lessons simply go on from DATA.taught.
 
 REVIEW LESSONS
 A slot with "review": true tests the lessons listed in it. Teach nothing new. Combine their grammar and words in a situation that none of them used. Name their grammar points briefly in "grammar" and start it with the word for "Review" in the explanation language.
@@ -36,4 +43,4 @@ SHAPE
 - targets: two to four observable results, in the explanation language. Example: "Asks a question about a past event with did."
 
 CHECK BEFORE YOU ANSWER
-The number of rows equals the number of slots. No two lessons share a grammar point or a situation. With "topic", every lesson is clearly about DATA.topic. Every "link" names something from DATA.taught or from an earlier row.
+The number of rows equals the number of slots. No two lessons share a grammar point or a situation. With "topic", every lesson is clearly about DATA.topic. Every "link" names something from DATA.taught, DATA.earlier or an earlier row. Compare every row with DATA.earlier and DATA.waiting: nothing comes twice by accident.

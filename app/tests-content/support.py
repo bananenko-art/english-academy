@@ -64,6 +64,7 @@ class Writer:
         self.scripts = dict(target=engine.script_of(names['language']), base=engine.script_of(names['explanationLanguage']), english='Latin')
         self.scripts['level'] = self.scripts['base' if self.level['instructions'] == 'explanation' else 'target']
         self.terms, self.used = [word['term'] for word in data.get('words', [])], 0
+        self.number = 0  # of the text being written
         step = data['request'].rpartition(':')[2]
         self.random = Random(crc32(f'{step} {data.get("lesson", {}).get("title")} {len(data.get("taught", []))}'.encode()))
 
@@ -111,7 +112,8 @@ class Writer:
             terms = self.different(self.level['new'][0], self.term, [term for row in self.data['taught'] for term in row['words']])
             terms += [row['words'][0] for row in self.data['taught'][-1:] if row['words'] and self.level['review'][1]]
         for term in terms:
-            entries.append(dict(term=term, meaning=self.text('base', 2), example=self.text('target', 5, term), translation=self.text('base', 5), variants=[]))
+            entries.append(dict(term=term, meaning=self.text('base', 2), example=self.text('target', 5, term), translation=self.text('base', 5), variants=[],
+                                **(dict(nuance=self.text('base', 4)) if self.level.get('advanced') else {})))
         recall = [dict(term=term, prompt=self.text('target', 5, ' ___ '), answers=[term], cue=self.text('base', 2)) for term in reversed(terms)]
         result = dict(list=entries, recall=recall, warmup=self.task())
         if 'starter' in lesson:
@@ -124,7 +126,17 @@ class Writer:
         return dict(prompt=self.text('target', 6, ' ___ '), options=options, answer=self.random.choice(options), why=self.text('base'))
 
     def form(self):
+        if self.level.get('advanced'):
+            return self.rewrite()
         return dict(prompt=self.text('target', 6, f' ___ ({self.word("target")}) '), answers=[self.word('target')], why=self.text('base'))
+
+    def rewrite(self):
+        given = self.word('target')
+        return dict(prompt=self.text('target', 5)+'\n'+self.text('target', 5, f' ___ ({given.upper()}) '),
+                    answers=[self.join('target', [self.word('target'), given, self.word('target')])], why=self.text('base'))
+
+    def size(self, key):
+        return self.level.get('second', {}).get(key, self.level[key]) if self.number else self.level[key]
 
     def visual(self):
         mark = lambda: f'{self.word("target")} **{self.word("target")}**'
@@ -142,7 +154,7 @@ class Writer:
 
     def passages(self, count, size):
         """Texts of the required length. Each starts with a sentence of its own and then uses the next word of the lesson."""
-        low, high = self.level[size]
+        low, high = self.size(size)
         share, terms, texts = (low+high)//2//count, self.terms or [self.term()], []
         for _ in range(count):
             texts.append(self.text('target', 3)+' '+self.text('target', 2, terms[self.used % len(terms)]))
@@ -151,7 +163,7 @@ class Writer:
 
     def questions(self, unit, texts, size):
         rows, kinds = [], cycle(self.level['questionKinds'][1:])
-        for n in range(self.level[size][0]):
+        for n in range(self.size(size)[0]):
             quote = texts[n % len(texts)].split('。' if self.scripts['target'] == 'Han' else '.')[0]
             row = dict(kind=next(kinds) if n else 'gist', prompt=self.text('level', 7), **{unit: n % len(texts)}, quote=quote)
             if n < self.level['optionQuestions']:
@@ -169,7 +181,8 @@ class Writer:
                     questions=self.questions('turn', texts, 'listeningQuestions'))
 
     def reading_round(self, support=True):
-        texts = self.passages(3, 'reading')
+        self.number = 0 if support else 1
+        texts = self.passages(8 if self.level.get('advanced') else 3, 'reading')
         writing = dict(prompt=self.text('level', 20), purpose=self.text('level'), audience=self.text('level'), criteria=[self.text('level') for _ in range(3)])
         if support:
             writing['useful'] = [self.text('target', 3) for _ in range(4)]
@@ -179,7 +192,10 @@ class Writer:
         return dict(**self.task(hint), steps=[self.text('level') for _ in range(3)])
 
     def listening(self):
-        return dict(rounds=[self.listening_round() for _ in range(self.data['level'].get('listeningRounds', 2))])
+        rounds = []
+        for self.number in range(self.data['level'].get('listeningRounds', 2)):
+            rounds.append(self.listening_round())
+        return dict(rounds=rounds)
 
     def reading(self):
         return dict(rounds=[self.reading_round(), self.reading_round(False)])
@@ -199,8 +215,8 @@ class Writer:
     def exercise(self, kind):
         if kind == 'choice':
             return {**self.choice(), 'kind': kind}
-        if kind == 'gap':
-            return {**self.form(), 'kind': kind}
+        if kind in ('gap', 'rewrite'):
+            return {**(self.form() if kind == 'gap' else self.rewrite()), 'kind': kind}
         if kind == 'lex':
             term = self.random.choice(self.terms)
             return dict(kind=kind, prompt=self.text('target', 6, f' ___ ({self.word("base")}) '), answers=[term], why=self.text('base'))

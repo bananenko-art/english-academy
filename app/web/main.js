@@ -168,7 +168,7 @@ function footer(){
 }
 // One set of functions in two layouts: a menu at the side, or an open book with the material on the left and the work on the right.
 const bookView=()=>S.view==='book'
-const accentNames={green:['Зелёный','Green'],blue:['Синий','Blue'],plum:['Сливовый','Plum'],graphite:['Серый','Grey']}
+const accentNames={green:['Зелёный','Green'],blue:['Синий','Blue'],plum:['Сливовый','Plum'],graphite:['Серый','Grey'],lagoon:['Лагуна','Lagoon'],turtle:['Черепаха','Turtle'],olive:['Олива','Olive']}
 const accent=()=>Object.hasOwn(accentNames,S.accent)?S.accent:'green'
 // Language, settings, exit, learner, layout and colour: one block in the same corner of every page.
 // Only the pressed marks change with a choice, so the open palette stays open.
@@ -315,7 +315,7 @@ const pausedState=()=>`<span class="lessonState" role="status">${t('Урок н�
 function lessonClock(l){
  if(l.kind==='trainer')return `<span class="inline timer">${I('Clock3',17)}<span id="timer">${fmt(l.seconds)}</span></span>`
  return `<div class="lessonClock">${paused&&l.kind!=='free'&&!l.done?pausedState():''}
- <span class="inline timer">${I('Clock3',17)}<span id="timer">${fmt(l.seconds)}</span> / ${l.kind==='demo'?'06':'60'}:00</span></div>`
+ <span class="inline timer">${I('Clock3',17)}<span id="timer">${fmt(l.seconds)}</span> / ${l.kind==='free'?'60':pad(lessonMinutes(l))}:00</span></div>`
 }
 function programmeOverview(current){
  const lessons=regular()
@@ -379,7 +379,8 @@ function moduleLabel(l){
 function programmeLabel(p){
  const kind=programmeLengths.find(([key])=>key===p?.length)
  if(!kind)return t('Индивидуальная программа','Personal programme')
- return p.length==='topic'?p.topic:t(kind[1],kind[2]).split(' · ')[0]
+ const stage=courseStages()[p.stage-1]
+ return (p.length==='topic'?p.topic:t(kind[1],kind[2]).split(' · ')[0])+(stage?' · '+stage[0]:'')
 }
 // Lessons in their modules, or in the programmes they came from.
 function moduleGroups(){
@@ -436,19 +437,44 @@ function samMenu(){
 function lessonCard(l){
  return `<section class="hero"><div class="copy">
  <div class="row meta"><span>${l?t('Урок ','Lesson ')+(regular().indexOf(l)+1)+t(' из ',' of ')+regular().length:t('Мой курс','My course')}</span>
- <span>${l?.seconds?fmt(l.seconds)+' / ':''}60 ${t('мин','min')}</span>${l?.started?pausedState():''}</div>
+ <span>${l?.seconds?fmt(l.seconds)+' / ':''}${l?lessonMinutes(l):60} ${t('мин','min')}</span>${l?.started?pausedState():''}</div>
  <h2>${l?h(l.title):t('Новая программа','A new course')}</h2>
  <p>${l?h(trGoal(l)):t('Составьте план занятий с учётом вашего уровня и целей.','Build a plan for your level and goals.')}</p>
  </div>${samButton()}
  ${l?`<ol class="stageTiles">${l.tasks.map((_,i)=>`<li ${l.started&&l.index===i?'class="on"':''}>${stageMark(l,i)}<b>${stages()[i]}</b><small>${stageNote(l,i)}</small></li>`).join('')}</ol>`:''}
  <div class="row wrap actions">${lessonActions(l)}${liveLink()}</div></section>`
 }
+// How long a level takes and how much of it a course covers. Guided and own study together, after Cambridge English.
+const levelHours={A1:100,A2:100,B1:200,B2:200,C1:200,C2:300},lessonHours={A1:1.25,A2:1.6,B1:2,B2:2.2,C1:2.5,C2:2.7}
+const courseHours=(length,level)=>Math.round(({full:12,recap:6,topic:4})[length]*lessonHours[level])
+const courseStages=()=>[[t('Основа','Foundation'),t('главные темы уровня','the main points of the level')],[t('Укрепление','Strengthening'),t('те же темы сложнее, новые слова','the same points at a higher demand, new words')],
+ [t('Расширение','Expansion'),t('свободная речь, точные слова, идиомы','free use, precise words, idioms')]]
+// The ready-made lessons without a level are B1.
+const levelOf=(l,c=C)=>l.level||(l.sample?'B1':c.level)
+const levelSeconds=(c=C)=>c.lessons.reduce((n,l)=>n+(levelOf(l,c)===c.level?l.seconds||0:0),0)
+// The next course at this level: the first one, after a recap or a full course the second, after two courses the third.
+function courseStage(c=C){
+ const done=c.lessons.filter(l=>l.kind==='course'&&l.done&&levelOf(l,c)===c.level).length
+ return done<6?1:done<18?2:3
+}
+const spentTime=(s=levelSeconds())=>s<3600?Math.floor(s/60)+t(' мин',' min'):Math.floor(s/3600)+t(' ч',' h')+(s%3600>=60?' '+Math.floor(s%3600/60)+t(' мин',' min'):'')
+const levelLine=()=>basicsOn()||!levelHours[C.level]?'':`<p class="small levelLine"><b>${h(C.level)}</b> · ${spentTime()} ${t('из','of')} ~${levelHours[C.level]} ${t('ч','h')} · ${t('курс','course')} ${courseStage()}/3</p>`
+function levelCard(){
+ const total=levelHours[C.level]
+ if(basicsOn()||!total)return ''
+ const now=courseStage(),one=courseHours('full',C.level)
+ return `<section class="card levelCard"><div class="spread"><h3>${t('Уровень','Level')} ${h(C.level)}</h3><b>${spentTime()} / ~${total} ${t('ч','h')}</b></div>
+ <div class="meter"><i style="width:${Math.min(100,levelSeconds()/36/total)}%"></i></div>
+ <ol>${courseStages().map(([name,about],n)=>`<li class="row item" ${n+1===now?'aria-current="step"':''}><span class="tile ${n+1===now?'current':''}">${n+1<now?I('Check'):n+1}</span><span class="fill"><b>${name}</b><small>${about}</small></span></li>`).join('')}</ol>
+ <small>${t(`Полный курс — около ${one} часов. Три курса дают основу уровня, остальные часы — это чтение, фильмы и живое общение. ${total} часов — ориентир Cambridge, у каждого свой темп.`,
+  `A full course takes about ${one} hours. Three courses give you the core of the level, the other hours are reading, films and real conversation. ${total} hours is the Cambridge guideline, everyone has their own pace.`)}</small></section>`
+}
 function weekCard(){
  const d=new Date(),week=Array.from({length:7},(_,i)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7+i))
  const minutes=week.reduce((n,d)=>n+(C.activity[dateKey(d)]||0),0)
  return `<section class="card weekly"><h2>${t('Эта неделя','This week')}</h2>
  <div class="week">${week.map(x=>`<div><small>${x.toLocaleString(S.ui,{weekday:'short'})}</small><span class="dot ${C.activity[dateKey(x)]?'current':''} ${dateKey(x)===dateKey()?'today':''}">${C.activity[dateKey(x)]?I('Check',16):x.getDate()}</span></div>`).join('')}</div>
- <div class="stats"><div><b>${Math.round(minutes/60)}</b><small>${t('минут','minutes')}</small></div><div><b>${week.filter(x=>C.activity[dateKey(x)]).length}/7</b><small>${t('дней','days')}</small></div><div><b>${C.lessons.filter(x=>x.kind!=='trainer'&&week.some(a=>dateKey(a)===x.finished)).length}</b><small>${t('уроков','lessons')}</small></div></div>
+ <div class="stats"><div><b>${Math.round(minutes/60)}</b><small>${t('минут','minutes')}</small></div><div><b>${week.filter(x=>C.activity[dateKey(x)]).length}/7</b><small>${t('дней','days')}</small></div><div><b>${C.lessons.filter(x=>x.kind!=='trainer'&&week.some(a=>dateKey(a)===x.finished)).length}</b><small>${t('уроков','lessons')}</small></div></div>${levelLine()}
  <div class="weekActions">${C.words.length?B('cards',t('Карточки','Flashcards')+' · '+(due().length||C.words.length),'Layers3','outline'):''}${bookView()?'':planButton('outline')}</div></section>`
 }
 function home(){
@@ -506,7 +532,7 @@ function progress(){
  const notes=`${trainerHistory()}
  <section class="card"><h2 class="mb">${t('Мои ошибки','My corrections')}</h2>${C.errors.map((e,i)=>`<div class="item"><small>${h(e.date)} ${e.critical?t('· Важно','· Critical'):''}</small><s>${h(e.original)}</s><div class="green bold">${h(e.better)}</div><p>${h(e.why)}</p>${B('fix:'+i,e.fixed?t('Повторить','Practise again'):t('Отработать','Practise'),e.fixed?'Check':'RotateCcw','smallbtn')}</div>`).reverse().join('')||t('Пока нет исправлений.','No corrections yet.')}</section>
  <section class="card"><h2>${t('История и домашние задания','History and homework')}</h2>${list(C.lessons.filter(l=>l.started&&l.kind!=='trainer').reverse())}</section>`
- const results=`<section class="card"><h3>${t('Самостоятельные ответы','Independent answers')}</h3>
+ const results=`${levelCard()}<section class="card"><h3>${t('Самостоятельные ответы','Independent answers')}</h3>
  ${skillLabels.map((k,i)=>{const a=C.scores.filter(s=>s.skill===k&&!s.hint);return `<div class="spread item"><span>${stages()[i]}</span><b>${a.length?a.filter(s=>s.success).length+' / '+a.length:'—'}</b></div>`}).join('')}
  <small class="mt">${t('Успешно / проверено, без подсказок','Correct / assessed, without help')}</small></section>
  ${planMode()?planStats():webMode()?webStats():`<section class="card"><h3>${t('Расходы на ИИ','AI usage')}</h3>
@@ -528,6 +554,8 @@ const moreInStage=l=>!!activeTask(l)?.followup
 // Lessons written with fewer recordings than their level has now.
 const missingStories=l=>l.index===2&&l.contentVersion===2&&!l.done&&!webMode()&&cfg()?Math.max(0,(storyCounts[lessonLevel(l)]||0)-stageRounds(l).length):0
 const stageMinutes=l=>l.kind==='demo'?[1,1,1,1,1,1]:l.stageMinutes||[6,10,10,18,10,6]
+// A lesson at C1 or C2 is meant for two or three sittings.
+const lessonMinutes=l=>stageMinutes(l).reduce((n,m)=>n+m,0)
 const grammarTitle=p=>t(p.grammar,p.grammarEN||p.grammar)
 function lessonLevel(l){
  const level=l?.level||C.level
@@ -644,6 +672,7 @@ function drillView(book){
 function practiceLabel(l,i){
  const kind=l.exercises[i].kind
  if(l.contentVersion===2&&kind==='gap')return t('Образуйте форму','Supply the form')
+ if(kind==='rewrite')return t('Скажите то же самое с данным словом','Say the same with the given word')
  return kind==='choice'&&l.focus==='vocabulary'?t('Выберите слово','Choose a word'):practiceLabels()[['choice','gap','lex','order','translate'].indexOf(kind)]
 }
 const practiceLabels=()=>t(['Выберите форму','Заполните пропуск','Дополните выражение','Соберите предложение','Переведите фразу'],
@@ -732,7 +761,7 @@ function practiceNumbers(l){
 }
 // Workbook answers that the tutor is checking right now. This is not saved.
 const checking=new Set()
-const wholeSentence=q=>['order','translate'].includes(q.kind)
+const wholeSentence=q=>['order','translate','rewrite'].includes(q.kind)
 function practiceView(l){
  const {index:i,items}=l.practice||{index:0,items:{}}
  const q=l.exercises[i],a=items[i]||{},long=wholeSentence(q),wait=checking.has(a)
@@ -868,13 +897,17 @@ function stageParts(l){
 function writingStep(l){
  return !!l&&l.index===4&&!['free','intro','trainer'].includes(l.kind)
 }
+// At C1 and C2 the second task revises the text written in the first one.
+const firstDraft=l=>l.exercises?.some(x=>x.kind==='rewrite')&&roundAt(l,4)===1&&!l.writing&&!l.draft?l.stageWork?.['4']?.writing?.text||l.stageWork?.['4']?.draft||'':''
 function writingEditor(l,live){
  const result=l.writing
  const blocked=!!(l.pending||live&&voice.qa)
  const caption=cfg()||live?t('Проверить ответ','Check writing'):t('Сохранить ответ','Save reply')
+ const long=(l.writingWords?.[0]||0)>=200,first=firstDraft(l)
  return `<section class="writingBox">
  <label for="draft">${t('Ваш письменный ответ','Your written reply')}</label>
- <textarea id="draft" data-place="${h(l.id+workKey(l))}" rows="4" maxlength="6000" placeholder="${t('Напишите свой ответ здесь…','Write your reply here…')}" ${l.pending?'disabled':''}></textarea>
+ <textarea id="draft" data-place="${h(l.id+workKey(l))}" rows="${long?12:4}" maxlength="6000" placeholder="${t('Напишите свой ответ здесь…','Write your reply here…')}" ${l.pending?'disabled':''}></textarea>
+ ${first?B('writing-first',t('Взять первый вариант','Start from my first draft'),'PencilLine','smallbtn',l.pending?'disabled':''):''}
  <div class="spread wrap writingActions">
  ${live?`<small>${voice.qa?t('Для проверки вернитесь к заданию','Return to the task to check'):t('Разговор продолжается','Live stays connected')}</small>`:B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}
  ${B('writing-send',caption,'Send','primary',blocked?'disabled':'')}</div>
@@ -1513,6 +1546,10 @@ async function handle(act){
  if(['welcome','demo'].includes(k))close()
  if(k==='demo')return openDemo()
  if(k==='writing-send')return sendWriting()
+ if(k==='writing-first'&&L&&firstDraft(L)&&!busy){
+  const field=$('#draft')
+  field.value=firstDraft(L);field.dispatchEvent(new Event('input',{bubbles:true}));$('[data-do=writing-first]')?.remove();field.focus();return
+ }
  if(k==='writing-edit'&&L?.writing&&!L.draft&&!busy){
   const field=$('#draft')
   field.value=L.writing.text;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();return
@@ -1791,7 +1828,8 @@ setInterval(()=>{
  if(L&&L.kind!=='intro'&&!paused&&!L.done&&!dialog.open&&(!document.hidden||voice)&&!(webMode()&&C.exchange?.sent&&C.exchange.lesson===L.id)){
   L.seconds++;if(L.kind!=='demo')C.activity[dateKey()]=(C.activity[dateKey()]||0)+1
   if($('#timer'))$('#timer').textContent=fmt(L.seconds)
-  if(L.seconds===3600)notice(t('Прошёл час. Можно завершить урок или продолжить.','One hour complete. Finish or keep going.'))
+  if(L.seconds%3600===0)notice(L.kind==='free'||L.seconds>=lessonMinutes(L)*60?t('Прошёл час. Можно завершить урок или продолжить.','One hour complete. Finish or keep going.'):
+   t('Прошёл час. Урок рассчитан на несколько занятий, продолжить можно в другой день.','One hour complete. This lesson is meant for several sittings, you can go on another day.'))
   if(L.seconds%15===0&&!busy&&!conflict)save()
  }
  basicTick()
@@ -2049,7 +2087,7 @@ ${marker(x)}
  x.kind==='pronounce'?'Начни с чтения вслух. Произнеси одну фразу. Дождись моего повтора. По реальному звуку разбери произношение, ритм и ударение и дай повторить.':
  l.kind==='free'?'Веди свободную беседу на интересную мне тему. Спроси, о чём я хочу поговорить.':'Веди полноценный интерактивный урок, продолжай с указанного места.'
  return `${common}
-Текущий урок — ${l.title}. Цель — ${l.goal}. Сложность сейчас ${x.level}. Время на весь урок около 60 минут, уже занимались ${Math.floor(l.seconds/60)} мин.
+Текущий урок — ${l.title}. Цель — ${l.goal}. Сложность сейчас ${x.level}. Время на весь урок около ${lessonMinutes(l)} минут, уже занимались ${Math.floor(l.seconds/60)} мин.
 ${l.unit?'Модуль «'+moduleLabel(l)+'», урок '+l.unit+' из '+courseSize+'. '+(l.unit%4===0?'Это контрольная практика. Проверь навыки трёх предыдущих уроков на новых примерах, не подсказывай до первой попытки.':'Включай короткие повторения уже изученного.') :''}
 ${instructions}
 ${beginner}
