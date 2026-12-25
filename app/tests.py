@@ -28,17 +28,40 @@ class LauncherTest(unittest.TestCase):
         with academy.LocalServer(('127.0.0.1',0),academy.Handler) as server:
             port=server.server_port
             host=f'127.0.0.1:{port}'
+            import desktop
             with patch.multiple(academy,PORT=port,HOST=host,ORIGIN='http://'+host), \
-                 patch.object(academy.webbrowser,'open') as opened, patch.object(sys,'argv',['academy.py','--open']), \
+                 patch.object(desktop,'focus',side_effect=[True,False]) as focus, patch.object(desktop,'open_window') as opened, \
+                 patch.object(sys,'argv',['academy.py','--open']), \
                  patch.object(academy,'init',side_effect=AssertionError('Second server started')):
                 thread=Thread(target=server.serve_forever,daemon=True)
                 thread.start()
                 try:
-                    academy.main()
-                    opened.assert_called_once_with(academy.ORIGIN)
+                    academy.main() # the window is open: it comes to the front
+                    opened.assert_not_called()
+                    academy.main() # a server without a window gets one
+                    opened.assert_called_once_with(academy.ORIGIN,academy.ROOT)
+                    focus.assert_called_with(academy.ORIGIN)
                 finally:
                     server.shutdown()
                     thread.join(2)
+
+    def test_other_sites_open_in_the_browser(self):
+        with patch.object(academy.webbrowser,'open') as opened:
+            academy.route('open',{'url':'https://chatgpt.com/settings/usage?a=1#b'})
+            opened.assert_called_once_with('https://chatgpt.com/settings/usage?a=1#b')
+            for bad in ('','http://a.example','file:///C:/Windows','https://a.example/"x','calc.exe',None):
+                with self.assertRaises(providers.Problem): academy.route('open',{'url':bad})
+            opened.assert_called_once()
+
+    def test_icons(self):
+        import desktop
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)/'Рабочий стол'
+            folder.mkdir()
+            self.assertEqual(desktop.install([folder,Path(tmp)/'missing']),[folder])
+            raw=(folder/'English Academy.lnk').read_bytes()
+            for part in ('--open','academy.py','academy.ico',desktop.APP_ID): self.assertIn(part.encode('utf-16-le'),raw)
+        self.assertTrue(desktop.ICON.is_file())
 
 class BasicsTest(unittest.TestCase):
     """The course "From zero": topics written by a model."""

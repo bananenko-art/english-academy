@@ -37,6 +37,7 @@ TOKEN=secrets.token_hex(32)
 lock=threading.RLock()
 sync=threading.Event()
 stat={'status':'off'}
+shown={'window':False} # the app has its own window, see desktop.py
 attempts=set()
 requests=collections.deque()
 cache={}
@@ -139,7 +140,7 @@ def choose(mode):
 def info():
     secret=get('keys',{})
     return dict(plan=plan.status(),live=live.status(),folder=get('folder',''),backup=stat,keys={k:bool(secret.get(k) or os.getenv(ai.ENV[k])) for k in ai.MODELS},
-                models=get('models',ai.MODELS),liveModel=get('liveModel',ai.VOICE),rates=get('rates',{}),speech=speech_status())
+                models=get('models',ai.MODELS),liveModel=get('liveModel',ai.VOICE),rates=get('rates',{}),speech=speech_status(),**shown)
 
 def speech_status():
     import speech
@@ -259,6 +260,12 @@ def route(path,d):
         import writers
         writers.connect(sys.modules[__name__],d)
         return info()
+    if path=='open':
+        # The window has a browser profile of its own. Other sites open in the browser where the learner is signed in.
+        url=str(d.get('url') or '')
+        if not re.fullmatch(r'https://[^\s"<>\\^`{|}]+',url): raise Problem('FORMAT')
+        webbrowser.open(url)
+        return {}
     if path in ('programme/save','programme/load'):
         import base64,programmes
         c=next(c for c in current()[1]['courses'] if c['id']==d['cid'])
@@ -418,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError: pass
     def do_GET(self):
         if self.headers.get('Host')!=HOST: return self.send(403,{})
-        if self.path=='/health': return self.send(200,{'app':'english-academy','build':BUILD,'version':VERSION,'voice':2,'folders':1,'intro':1,'workbook':1,'strictness':1})
+        if self.path=='/health': return self.send(200,{'app':'english-academy','build':BUILD,'version':VERSION,'voice':2,'folders':1,'intro':1,'workbook':1,'strictness':1,**shown})
         if self.path=='/guide.docx':
             from guide import FILE
             if not FILE.exists():return self.send(404,{})
@@ -443,7 +450,7 @@ class Handler(BaseHTTPRequestHandler):
             if not file.is_file(): return self.send(404,{})
             return self.send(200,file.read_bytes())
         name=self.path[1:] or 'index.html'
-        types={'index.html':'text/html','style.css':'text/css','main.js':'text/javascript','seed.js':'text/javascript','voice.js':'text/javascript','icons.js':'text/javascript','fox.svg':'image/svg+xml'}
+        types={'index.html':'text/html','style.css':'text/css','main.js':'text/javascript','seed.js':'text/javascript','voice.js':'text/javascript','icons.js':'text/javascript','fox.svg':'image/svg+xml','academy.ico':'image/x-icon'}
         types['mic.js']='text/javascript'
         types['live.js']='text/javascript'
         types['trainer.js']='text/javascript'
@@ -481,20 +488,42 @@ class LocalServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR can let two launchers share a port and split sessions.
     allow_reuse_address=sys.platform!='win32'
 
+def serve():
+    """The server, or nothing when the app is already open. Then its window comes to the front."""
+    own='--open' in sys.argv
+    limit=time.monotonic()+20
+    while True:
+        try: return LocalServer(('127.0.0.1',PORT),Handler)
+        except OSError:
+            local=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                with local.open(ORIGIN+'/health',timeout=4) as r: status=json.load(r)
+            except OSError:
+                # The app is just starting or closing.
+                if not own or time.monotonic()>limit: raise
+                time.sleep(.5)
+                continue
+            check_server(status)
+            if not own: return
+            import desktop
+            if desktop.focus(ORIGIN): return
+            if not status.get('window') or time.monotonic()>limit:
+                desktop.open_window(ORIGIN,ROOT)
+                return
+            time.sleep(.5)
+
 def main():
-    try: server=LocalServer(('127.0.0.1',PORT),Handler)
-    except OSError:
-        local=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with local.open(ORIGIN+'/health',timeout=4) as r:
-            check_server(json.load(r))
-        if '--open' in sys.argv: webbrowser.open(ORIGIN)
-        return
+    server=serve()
+    if not server: return
     with server:
         init()
         threading.Thread(target=worker,daemon=True).start()
-        if '--open' in sys.argv: webbrowser.open(ORIGIN)
-        # Windows can suspend background tabs for hours. Keep the local URL valid.
+        if '--open' in sys.argv:
+            import desktop
+            threading.Thread(target=desktop.run,args=(ORIGIN,ROOT,shown,server.shutdown),daemon=True).start()
+        # Without a window of its own the server waits for the power button. Windows can suspend background tabs for hours.
         server.serve_forever(poll_interval=.5)
+        if '--open' in sys.argv: desktop.close(ORIGIN)
         # Closed from the interface: finish a pending Word and Excel copy first.
         if stat.get('status')=='pending':
             try:
@@ -505,9 +534,9 @@ if __name__=='__main__':
     except DifferentVersion:
         if '--open' not in sys.argv: raise
         import ctypes
-        ctypes.windll.user32.MessageBoxW(0,'На компьютере уже запущена другая версия English Academy. Завершите занятие, сохраните работу и перезагрузите Windows. Затем запустите файл CMD из новой папки. Закрытие вкладки не останавливает сервер.','English Academy · Обновление',48)
+        ctypes.windll.user32.MessageBoxW(0,'Уже открыта другая версия English Academy. Закройте её кнопкой выключения в правом верхнем углу и запустите приложение снова.\n\nAnother version of English Academy is open. Close it with the power button in its top right corner, then start the app again.','English Academy',48)
     except Exception as e:
         if '--open' not in sys.argv: raise
         import ctypes
-        ctypes.windll.user32.MessageBoxW(0,'Не удалось открыть приложение. Проверьте доступ к папке и порт 18743.\n'+type(e).__name__,'English Academy',16)
+        ctypes.windll.user32.MessageBoxW(0,'Не удалось открыть приложение. Запустите ещё раз файл Install English Academy.\nThe app could not be opened. Run Install English Academy again.\n\n'+type(e).__name__,'English Academy',16)
 

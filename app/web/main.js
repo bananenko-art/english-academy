@@ -176,6 +176,7 @@ function paintLook(){
  const page=document.documentElement,look=$('#look')
  page.dataset.view=bookView()?'book':'side'
  page.dataset.accent=accent()
+ $('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(document.body).backgroundColor) // the title bar of the window
  const colour=t('Цвет','Colour')
  const html=`${appTools()}${learnerButton()}<div class="viewSwitch" role="group" aria-label="${t('Вид страниц','Page layout')}">${
   [['side','PanelLeft',t('Меню','Menu')],['book','BookOpen',t('Книга','Book')]].map(([key,icon,name])=>B('view:'+key,`<span>${name}</span>`,icon,'',`title="${name}"`)).join('')}</div>
@@ -1322,10 +1323,12 @@ async function completeLesson(){
  L.done=true;L.finished=dateKey();paused=true;clearHints()
  close();await save();draw();scrollTo(0,0)
 }
+let quitting=false
 async function quitApp(){
- if(!confirm(t('Сохранить всё и закрыть English Academy? Чтобы начать снова, запустите Launch English Academy.','Save everything and close English Academy? To start again, run Launch English Academy.')))return
+ if(!confirm(t('Сохранить всё и закрыть English Academy?','Save everything and close English Academy?')))return
  leave();await save()
  if(typeof closingLive!=='undefined')await closingLive
+ quitting=true
  await api('quit')
  document.body.innerHTML=`<main><section class="card stack"><h1>${t('Приложение закрыто','The application is closed')}</h1><p>${t('Всё сохранено. Эту вкладку можно закрыть.','Everything is saved. You can close this tab.')}</p></section></main>`
  window.close()
@@ -1833,7 +1836,7 @@ setInterval(()=>{
   if(L.seconds%15===0&&!busy&&!conflict)save()
  }
  basicTick()
- if(++tick%6===0)api('status').then(r=>{info=r;footer()}).catch(err=>notice(err.message==='STALE'?message('STALE'):t('Нет связи с приложением. Откройте запуск ещё раз.','Server disconnected. Reopen the launcher.')))
+ if(++tick%6===0)api('status').then(r=>{info=r;footer()}).catch(err=>notice(err.message==='STALE'?message('STALE'):t('Приложение закрыто. Откройте его значком English Academy.','The app is closed. Open it with the English Academy icon.')))
 },1000)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&L&&!busy)save()})
 window.addEventListener('pagehide',()=>{
@@ -1845,6 +1848,13 @@ window.addEventListener('pagehide',()=>{
  if(raw.length<59000)api('save',{state:S,rev},{keepalive:true}).catch(()=>{})
  }
 })
+// The app's own window has no tabs and no sign-ins: other sites open in the usual browser.
+const openSite=url=>info?.window?api('open',{url}).catch(fail):window.open(url,'_blank','noopener,noreferrer')
+document.addEventListener('click',e=>{
+ const link=info?.window&&e.target.closest('a[target=_blank]')
+ if(link?.protocol==='https:'){e.preventDefault();openSite(link.href)}
+})
+window.addEventListener('beforeunload',e=>{if(builds.size&&!quitting)e.preventDefault()}) // lessons are being written
 async function boot(){
  const data=await api('state')
  demoGreetings=data.demoGreetings||[]
@@ -1896,7 +1906,7 @@ function planSettings(renew=false){
  modal(connected?t('Настройки','Settings'):t('Подключение ChatGPT','Connect ChatGPT'),account+`
  ${claudeRow()}
  ${liveLink()}
- <a href="/guide.docx" download="Getting started.docx" class="green">${t('Как начать урок · Word','Getting started · Word')}</a>
+ <a href="/guide.docx" download="English Academy.docx" class="green">${t('Как начать урок · Word','Getting started · Word')}</a>
  <small>${t('Подключение общее для всех учеников на этом компьютере. ChatGPT получает имя, контекст урока и текст ответов. Браузер может отправлять звук на распознавание онлайн.','All learners on this PC share this connection. ChatGPT receives the name, lesson context and transcripts. The browser may process audio online.')}</small>
  ${!connected&&L&&!L.done&&!L.pending&&!paused?B('plan-practice',t('Практика без ИИ и оценки','Practise without AI or grading'),'Mic','outline'):''}
  ${check('mascot',t('Показывать лиса','Show the fox'),S.mascot)}
@@ -2314,7 +2324,7 @@ async function webHandle(k){
   await navigator.clipboard.writeText(text)
   if(C.exchange!==x)return
   $('#webPrompt').value=webPrompt(x)
-  if(k==='web-open')window.open(url,'_blank','noopener,noreferrer')
+  if(k==='web-open')openSite(url)
   status.innerHTML=`<span class="green">${t('Скопировано. Вставьте в чат через Ctrl+V.','Copied. Paste into the chat with Ctrl+V.')}</span> <a target="_blank" rel="noopener noreferrer" href="${url}">${t('Открыть сайт','Open website')} ↗</a>`
  }catch{
   const field=$('#webPrompt')

@@ -10,11 +10,11 @@ English Academy/
 PROJECT_CONTEXT.md
 *.xlsx
 *.docx
-!/Getting started.docx
+!/Read me.docx
 
 # Local Python, generated distributions and test outputs
 *.zip
-!/runtime-win-x64.zip
+!/app/runtime-win-x64.zip
 app/runtime/
 .runtime/
 .venv/
@@ -28,3 +28,6 @@ node_modules/
 .idea/
 Thumbs.db
 Desktop.ini
+
+# The icon made by the installer holds the path of this PC
+*.lnk

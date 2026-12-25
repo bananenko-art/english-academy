@@ -1372,7 +1372,7 @@ class ProgrammeFileTests(OfflineCase):
         packed['lessons'][0]['plan']['visual'] = dict(idea=7)
         self.assertNotIn('visual', academy.route('programme/load', dict(cid=target['id'], file=encode(json.dumps(packed))))['lessons'][0]['plan'])
         packed['lessons'][0]['tasks'] = []
-        for bad in ('', '[]', '{}', 'text', json.dumps(packed), json.dumps({**packed, 'format': 'other'}), json.dumps({**packed, 'lessons': []}), b'PK broken', (Path(academy.BASE).parent/'Getting started.docx').read_bytes()):
+        for bad in ('', '[]', '{}', 'text', json.dumps(packed), json.dumps({**packed, 'format': 'other'}), json.dumps({**packed, 'lessons': []}), b'PK broken', (Path(academy.BASE).parent/'Read me.docx').read_bytes()):
             with self.assertRaisesRegex(providers.Problem, '^PROGRAMME$'):
                 academy.route('programme/load', dict(cid=target['id'], file=encode(bad)))
 

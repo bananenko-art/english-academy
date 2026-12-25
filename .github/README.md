@@ -4,13 +4,15 @@ A local Windows language-learning application with courses, voice lessons, a con
 
 ## Getting started
 
-On Windows x64, choose **Code → Download ZIP** on GitHub. Extract the entire ZIP into a new writable folder. Keep `runtime-win-x64.zip` beside the launcher. The first launch verifies and unpacks Python into `app/runtime` automatically. No separate Python installation or administrator access is needed.
+On Windows x64, choose **Code → Download ZIP** on GitHub and extract the entire ZIP into a new writable folder. Then run **Install English Academy** once. It unpacks Python into `app/runtime`, puts an **English Academy** icon on the desktop, in the Start menu and in the folder, and opens the app. No separate Python installation or administrator access is needed.
 
-Launch `Launch English Academy.cmd` and open [English Academy](http://127.0.0.1:18743). English is the default interface language. Use RU to switch to Russian. Choose the base and target languages from the lists. The default course teaches B1 English from Russian.
+From then on, use the icon. The app opens in its own window, which is Microsoft Edge without tabs. Closing the window saves your work and stops the app. If it is already open, the icon brings its window to the front. After moving the folder, run the installer again to repair the icons.
+
+English is the default interface language. Use RU to switch to Russian. Choose the base and target languages from the lists. The default course teaches B1 English from Russian.
 
 Open your profile and select **Add language**. Choose **Language for explanations** and **Language to study**, select your level and save. Each language has its own course and progress. Use **Edit** to change the explanation language for future materials in the current course, or the bin to delete a course.
 
-The power button saves everything and closes the application.
+The power button also saves everything and closes the application.
 
 ## What a lesson contains
 
@@ -44,7 +46,7 @@ Listening tasks have a player with pause, rewind, speed and transcript. By defau
 
 ## Portable setup
 
-Extract the entire portable ZIP into a new folder and run the launcher. The package includes Python. See `Transfer to another PC.txt` for setup and course transfer. Keys, sign-in sessions and progress are stored separately in the Windows profile.
+Extract the entire portable ZIP into a new folder and run **Install English Academy**. The package includes Python. `Read me.docx` explains how to move a course to another PC. Keys, sign-in sessions and progress are stored separately in the Windows profile.
 
 ## Run from source
 
@@ -53,7 +55,7 @@ Install Python 3.12 x64, then run these commands from the project root in PowerS
 ```powershell
 py -3.12 -m venv .runtime
 .\.runtime\Scripts\python.exe -m pip install -r app\requirements.txt
-& '.\Launch English Academy.cmd'
+& '.\Install English Academy.cmd'
 ```
 
 ## Verification
@@ -69,6 +71,9 @@ node app/tests-web.js
 node app/tests-call.js
 node app/tests-live.js
 node app/tests-views.js
+.\.runtime\Scripts\python.exe -B app\tests-window.py
 ```
 
-For portable builds, use `build_portable.py` and `test_portable.py` with CPython 3.12 x64 and dependencies in the Python installation directory. Release ZIPs are excluded from Git.
+The last one opens the app window for some seconds.
+
+For portable builds, use `build_portable.py` and `test_portable.py` in `app/tests-package` with CPython 3.12 x64 and dependencies in the Python installation directory. Release ZIPs are excluded from Git.

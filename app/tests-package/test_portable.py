@@ -9,7 +9,7 @@ from zipfile import ZipFile
 from build_portable import ARCHIVE, ROOT
 
 def test_copy():
-    with tempfile.TemporaryDirectory(prefix='Новый ПК ',dir=ROOT) as folder:
+    with tempfile.TemporaryDirectory(prefix='Новый ПК ',dir=ROOT/'app/tests-package') as folder:
         root=Path(folder)
         with ZipFile(ARCHIVE) as z:
             assert not any(s.endswith(('.sqlite','.db','.env','.pyc')) for s in z.namelist())
@@ -17,9 +17,13 @@ def test_copy():
         app=root/'app'
         env=dict(os.environ,USERPROFILE=folder,LOCALAPPDATA=folder,ACADEMY_HOME=str(root/'profile'),
                  PATH=os.environ['SystemRoot']+'\\System32')
+        assert sorted(f.name for f in root.iterdir())==['Install English Academy.cmd','Read me.docx','app']
         cmd=next(root.glob('*.cmd'))
         subprocess.run([os.environ['COMSPEC'],'/d','/c',cmd.name,'--check'],cwd=root,env=env,check=True)
         exe=app/'runtime/python.exe'
+        (root/'icons').mkdir()
+        subprocess.run([exe,'-B',app/'desktop.py',root/'icons'],cwd=root,env=env,check=True)
+        assert (root/'icons/English Academy.lnk').stat().st_size>300
         # The child interpreter can import only the extracted runtime and the app.
         subprocess.run([exe,'-B','-c',"""
 import academy, sys, threading, json, urllib.request, pathlib, ssl

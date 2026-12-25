@@ -8,8 +8,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = 'https://github.com/bananenko-art/english-academy.git'
-if (!$PSBoundParameters.ContainsKey('InstallDir') -and (Test-Path -LiteralPath "$PSScriptRoot\app\academy.py")) {
-    $InstallDir = $PSScriptRoot
+if (!$PSBoundParameters.ContainsKey('InstallDir') -and (Test-Path -LiteralPath "$PSScriptRoot\academy.py")) {
+    $InstallDir = Split-Path -Parent $PSScriptRoot
 }
 $root = [IO.Path]::GetFullPath($InstallDir)
 if (Test-Path -LiteralPath "$root\.git") { throw 'This is a Git checkout. Update that checkout with git pull --ff-only.' }
@@ -27,7 +27,7 @@ $null = New-Item -ItemType Directory -Path $backup
 if ($LASTEXITCODE) { throw 'Git download failed. Check your GitHub access.' }
 $commit = & $git -C $src rev-parse --short HEAD
 if ($LASTEXITCODE) { throw 'Cannot identify the downloaded commit.' }
-$launcher = Get-Item -LiteralPath (Join-Path $src 'Launch English Academy.cmd') -ErrorAction SilentlyContinue
+$launcher = Get-Item -LiteralPath (Join-Path $src 'Install English Academy.cmd') -ErrorAction SilentlyContinue
 if (!$launcher -or $launcher.PSIsContainer -or !(Test-Path -LiteralPath "$src\app\academy.py")) { throw 'Unexpected project layout.' }
 $legacyName = (-join [char[]](0x417,0x430,0x43f,0x443,0x441,0x442,0x438,0x442,0x44c)) + ' English Academy.cmd'
 $legacy = Join-Path $root $legacyName
@@ -69,12 +69,15 @@ function Test-AcademyBuild([string] $Folder) {
     if ($LASTEXITCODE -or !$result) { throw 'Academy startup check failed.' }
     return $result
 }
-$items = @($launcher) + @(Get-ChildItem -LiteralPath $src -File | Where-Object Extension -in '.md','.docx','.txt') +
+$items = @($launcher) + @(Get-ChildItem -LiteralPath $src -File | Where-Object Extension -eq '.docx') +
     @(Get-ChildItem -LiteralPath "$src\app" -File -Recurse | Where-Object {
         # Test files and test folders stay in the repository.
-        $_.FullName.Substring("$src\app".Length) -notmatch '\\tests([.-]|\\|$)' -and $_.FullName -notlike "$src\app\runtime\*"
+        $_.FullName.Substring("$src\app".Length) -notmatch '\\tests([.-]|\\|$)' -and $_.FullName -notlike "$src\app\runtime\*" -and $_.Name -ne 'runtime-win-x64.zip'
     })
 $changes = @()
+# These files moved into the app folder or into the Word guide.
+$retired = @('Launch English Academy.cmd','Transfer to another PC.txt','Getting started.docx','README.md','CLAUDE.md','Update-Academy.ps1') |
+    Where-Object { Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf }
 foreach ($item in $items) {
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected symlink in the download.' }
     $rel = $item.FullName.Substring($src.Length + 1)
@@ -132,9 +135,13 @@ try {
         Copy-Item -LiteralPath (Join-Path $src $rel) -Destination $dest -Force
     }
     if ((Test-AcademyBuild $root) -ne $version) { throw 'Installed build differs from the downloaded build.' }
+    foreach ($name in $retired) { Move-Item -LiteralPath (Join-Path $root $name) -Destination (Join-Path $backup $name) -Force }
     if ($retireLegacy) { Move-Item -LiteralPath $legacy -Destination $legacyBackup }
 } catch {
     if (Test-Path -LiteralPath $legacyBackup) { Move-Item -LiteralPath $legacyBackup -Destination $legacy -ErrorAction Continue }
+    foreach ($name in $retired) {
+        if (!(Test-Path -LiteralPath (Join-Path $root $name))) { Move-Item -LiteralPath (Join-Path $backup $name) -Destination (Join-Path $root $name) -ErrorAction Continue }
+    }
     foreach ($rel in $written) {
         $copy = Join-Path $backup $rel
         $destination = Join-Path $root $rel

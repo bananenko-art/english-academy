@@ -513,7 +513,7 @@ async function handleContent(kind,value){
   await navigator.clipboard.writeText(field.value)
   if(kind==='content-open'){
    const url=webSites[job.provider][1]
-   window.open(url,'_blank','noopener,noreferrer')
+   openSite(url)
    await contentAction('sent',job,{step})
   }
   notice(t('Скопировано.','Copied.'))

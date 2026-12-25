@@ -8,13 +8,15 @@ Local Windows language tutor for one user. Python 3.12 `http.server` on 127.0.0.
 
 - Python: `app\tests.py`, `app\tests-content\test_content.py`, `app\tests-content\test_audio.py`
 - Node: `app/tests-answers.js`, `app/tests-letters.js`, `app/tests-basics.js`, `app/tests-web.js`, `app/tests-call.js`, `app/tests-live.js`, `app/tests-views.js` (the last three and `tests-basics.js` use Playwright and Edge)
-- Package: `build_portable.py`, then `test_portable.py`
+- `app\tests-window.py` opens the real Edge window for some seconds: start, second start, closing. Run it after changes to `desktop.py`.
+- Package: `app\tests-package\build_portable.py`, then `test_portable.py` there
 
 Tests are offline. Do not call a model, use real keys or touch the user's running app on port 18743. For a second copy set `ACADEMY_HOME` and `ACADEMY_PORT`. Python changes need a restart of the app, web files and lesson rules do not.
 
 ## Map
 
 - `app/academy.py`: server and routes. `tutor.py`: tutor prompts and reply checks. `live.py`: paid voice. `plan.py`: ChatGPT sign-in. `providers.py`: APIs. `writers.py`: the models that can write lessons, their tiers and the Claude key. `office.py`: Word and Excel export.
+- `app/desktop.py`: the app as a program. `run` opens Edge in its own window (`--app`, profile in `ACADEMY_HOME\window`) and stops the server when the window is closed. `install` makes the icons. `academy.py --open` starts both, a second start only brings the window to the front.
 - `app/content/`: lesson prompts and level requirements, see its `README.md`. `content_engine.py` builds requests and checks replies. `content_jobs.py` keeps drafts and publishes them lesson by lesson. `programmes.py` saves lessons as a Word workbook that carries the exact data inside and loads it again (also older JSON files).
 - `recordings.py`, `speech.py`, `recording.ps1`: saved listening tracks. Gemini and OpenAI voices are in `speech.py`, acting notes in `content/tones.json` or `listening.tones` of a new lesson.
 - `app/web/basics.js`: the course "From zero" (`C.basics`): plan of 50 sessions, the session led aloud by Sam (`leadStep`), speech check, the Live session (`L.coach`), topics. Ready phrases are in `web/lessons/basics-en.json`, `basics-fr.json` and `basics-ko.json` (first three topics). `basics.py` and `content/basics.txt` get the other topics from AI.
@@ -22,6 +24,8 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 
 ## Rules
 
+- The top folder holds only `Install English Academy.cmd`, `Read me.docx`, the icon and `app`. The page for GitHub is `.github/README.md`, `app/guide.py` builds `Read me.docx`.
+- The app window has a browser profile without sign-ins. Links to other sites go through `openSite`, which opens the usual browser.
 - Two page layouts, chosen by the switch in `#look`: `S.view` is `side` (menu at the side) or `book` (`spread(left, right)`). Both take the seven accents in `S.accent`. `#look` holds language, settings, exit, learner, switch and colour in the same top right corner of both layouts, and stays there while the page scrolls. `measureLook` gives the headings beside it their room (`--look`, `--clear`). Every function must be reachable in both. `tests-views.js` checks this, the fit at five window sizes and the contrast.
 - Low windows on sharp screens (the user's own is about 1354×630) show the page at `zoom:.8`. Inside it count window heights with `calc(N*var(--vh))`, not `vh`.
 - `courseMenu` (New course) is the one place for the three kinds of course, "From zero" and saving or loading. The lesson name opens `aboutLesson` with difficulty and history.

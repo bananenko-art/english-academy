@@ -4,11 +4,11 @@ from pathlib import Path
 import sys
 from zipfile import ZipFile, ZIP_DEFLATED
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
 PY = Path(sys.base_prefix)
 SITE = PY/'Lib'/'site-packages'
 RUNTIME = Path('app/runtime')
-ARCHIVE = ROOT/'English-Academy-1.5-Windows-x64.zip'
+ARCHIVE = Path(__file__).resolve().parent/'English-Academy-1.5-Windows-x64.zip'
 PACKAGES = ('openpyxl','et_xmlfile','python-docx','lxml','typing_extensions',
             'cryptography','cffi','pycparser')
 
@@ -21,8 +21,7 @@ def build():
     if sys.platform!='win32' or sys.version_info[:2]!=(3,12) or sys.maxsize<=2**32:
         raise RuntimeError('Use Windows x64 CPython 3.12')
     with ZipFile(ARCHIVE,'w',ZIP_DEFLATED,compresslevel=6) as z:
-        for name in ('Launch English Academy.cmd','Transfer to another PC.txt',
-                     'Getting started.docx'):
+        for name in ('Install English Academy.cmd','Read me.docx'):
             z.write(ROOT/name,name)
         for f in app_files():
             z.write(f,f.relative_to(ROOT).as_posix())
@@ -55,7 +54,7 @@ def build():
 def build_runtime():
     """Package only the runtime for offline first launch from GitHub source ZIPs."""
     import hashlib
-    target=ROOT/'runtime-win-x64.zip'
+    target=ROOT/'app/runtime-win-x64.zip'
     with ZipFile(ARCHIVE) as src, ZipFile(target,'w',ZIP_DEFLATED,compresslevel=6) as out:
         for name in src.namelist():
             if name.startswith('app/runtime/'):
