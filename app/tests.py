@@ -52,10 +52,11 @@ class BasicsTest(unittest.TestCase):
         for part in ('"count": 16','¡Hola!','es-ES','Russian','Hotel and housing'): self.assertIn(part,text)
         self.assertNotIn('Secret',text)
     def test_accept(self):
-        self.items[0].update(gap='___ a.',options=['Quiero','Quiere','Quieres'],answer='Quiero',own='a')
-        self.items[1].update(gap='___ x.',options=['Quiero','Quiere','Quieres'],answer='Quiero')
+        part=lambda text: dict(text=text,say='кье́ро',means='хочу')
+        self.items[0].update(parts=[part('Quiero'),part('a')],tip=' Легко. ',own='a')
+        self.items[1].update(parts=[part('Quiero'),part('x')],tip=5)
         got=basics.accept(self.course,'hotel',self.reply(self.items))
-        self.assertEqual((len(got),got[0]['answer'],'gap' in got[1]),(16,'Quiero',False))
+        self.assertEqual((len(got),len(got[0]['parts']),got[0]['tip'],'parts' in got[1],'tip' in got[1]),(16,2,'Легко.',False,False))
         self.assertEqual(len(basics.accept(self.course,'me',self.reply(self.items))),8)
         for broken in (dict(text='Hola'),dict(meaning=''),dict(text=self.items[4]['text']),dict(meaning=self.items[4]['meaning']),dict(cue=None)):
             with self.assertRaisesRegex(providers.Problem,'CONTENT'):
@@ -90,6 +91,10 @@ class BasicsTest(unittest.TestCase):
         self.assertNotIn('Have a natural free conversation',text)
         self.assertIn('knows only the phrases',tutor.prompt('grade',course,lesson,dict(text='hola')))
         self.assertNotIn('knows only the phrases',live.teaching(course,{k:v for k,v in lesson.items() if k!='phrases'}))
+        lesson.update(coach=dict(fresh=[dict(text='¡Hola!',meaning='Привет!',say='о́ла',tip='',parts=[])],old=[]))
+        text=live.teaching(course,lesson)
+        for part in ('FIRST_PHRASES','Привет!','give a hint','Never say correct'): self.assertIn(part,text)
+        self.assertIn('begin the session plan',json.dumps(live.config(course,lesson)['input']))
 
 class AcademyTest(unittest.TestCase):
     def setUp(self):

@@ -113,7 +113,7 @@ function conversationView(){
  const menus=v.kind==='duplex'?liveMenus(v):''
  const stage=`<section id="callStage" class="card" data-phase="${v.phase||'wait'}">
  <div class="callBadge">${v.kind==='duplex'?liveName()+' · GPT-Live 1.2':v.kind==='practice'?t('Практика без проверки','Ungraded practice'):v.backup?t('ChatGPT · резерв','ChatGPT · backup'):h(v.kind==='live'?'OpenAI Realtime':tutorName())} · ${intro?t('Русский','English'):h(C.language)+' · '+h(L.level||C.level)}</div>
- ${v.kind==='duplex'?`<small class="liveStage">${training?t('Тренажёр','Practice'):intro?t('Без оценки','Ungraded'):L.kind==='free'?t('Свободный разговор','Free conversation'):h(stages()[L.index])} · <span id="liveSpend"></span></small>`:''}
+ ${v.kind==='duplex'?`<small class="liveStage">${training?t('Тренажёр','Practice'):intro?t('Без оценки','Ungraded'):L.coach?t('Первые фразы','First phrases'):L.kind==='free'?t('Свободный разговор','Free conversation'):h(stages()[L.index])} · <span id="liveSpend"></span></small>`:''}
  <div class="callActor">${S.mascot?'<div class="callFox"></div>':I('AudioLines',68)}</div>
  <div class="callStatus" role="status"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span> <span id="speechState"></span></div>
  <div class="callText">
@@ -123,10 +123,10 @@ function conversationView(){
  <p id="recognized" aria-live="polite"></p></div>
  ${intro?welcomeButton():''}
  <div id="voice"></div>
- ${intro||v.finishing||v.kind==='practice'?'':strictControl()}
+ ${intro||v.finishing||v.kind==='practice'||L.coach?'':strictControl()}
  <small id="callHelp">${v.finishing?t('Прогресс сохранён','Progress saved'):v.kind==='live'?t('Можете перебить преподавателя.','Interrupt at any time.'):t('Отвечайте, когда появится «Слушаю». В конце фразы сделайте паузу.','Speak when you see “Listening”. Pause when you’ve finished.')}</small>
  </section>`
- const board=training?trainerBoard(L):guided?`<aside class="card liveBoard"><h2>${stages()[L.index]}</h2>${exercise(L)}</aside>`:''
+ const board=training?trainerBoard(L):guided?`<aside class="card liveBoard"><h2>${stages()[L.index]}</h2>${exercise(L)}</aside>`:L.coach?`<aside class="card liveBoard" id="coachBoard">${coachBoard(L)}</aside>`:''
  if(!bookView())return `${menus}${guided?lessonTools(L):''}<div class="callLayout${training?' trainerLayout':''}${board?'':' alone'}">${stage}${board}</div>`
  const notes=intro?`<h1>${h(L.title)}</h1><div class="welcomeFacts mt">${L.guide.details.map(line=>`<p>${h(line)}</p>`).join('')}</div>`:`<h1>${h(L.title)}</h1><p class="break mt">${h(L.done&&L.summary||trGoal(L))}</p>`
  return spread((guided?`<div class="pageTools">${lessonTools(L)}</div>`:'')+pageBody(board||notes),pageBody(menus+stage),'calling')

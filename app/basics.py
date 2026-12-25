@@ -36,7 +36,7 @@ def plain(text):
 
 
 def accept(course, topic, raw):
-    """The phrases of a reply. An unusable gap is left out, everything else has to be complete."""
+    """The phrases of a reply. Unusable parts and hints are left out, everything else has to be complete."""
     items, count = engine.read_json(raw).get('phrases'), size(topic)
     engine.require(isinstance(items, list) and len(items) >= count, f'the reply must hold {count} phrases')
     seen = {plain(x['text']) for key, old in course['basics']['sets'].items() if key != topic for x in old}
@@ -53,11 +53,14 @@ def accept(course, topic, raw):
         engine.require(meaning not in meanings, f'phrase {n} has the meaning of another one: {phrase["meaning"]}')
         seen.add(text)
         meanings.add(meaning)
-        gap, options, answer = item.get('gap'), item.get('options'), item.get('answer')
-        if (isinstance(gap, str) and gap.count('___') == 1 and isinstance(answer, str) and isinstance(options, list) and len(options) == 3
-                and all(isinstance(x, str) and 0 < len(x.strip()) <= 60 for x in options) and len({x.casefold() for x in options}) == 3
-                and answer in options and plain(gap.replace('___', answer)) == text):
-            phrase.update(gap=gap, options=options, answer=answer)
+        parts = item.get('parts')
+        if (isinstance(parts, list) and 1 <= len(parts) <= 5 and all(isinstance(p, dict) and all(isinstance(p.get(k), str) and 0 < len(p[k].strip()) <= 90
+                                                                     for k in ('text', 'say', 'means')) for p in parts)
+                and plain(''.join(p['text'] for p in parts)) == text):
+            phrase['parts'] = [{k: ' '.join(p[k].split()) for k in ('text', 'say', 'means')} for p in parts]
+        tip = item.get('tip')
+        if isinstance(tip, str) and 0 < len(tip.strip()) <= 200:
+            phrase['tip'] = ' '.join(tip.split())
         own = item.get('own')
         if isinstance(own, str) and own.strip() and own in phrase['text']:
             phrase['own'] = own
@@ -83,7 +86,7 @@ def validate(data):
 
 def create(app, state, course, topic, writer):
     """Ask the chosen model. The reply is kept here as well, so a closed browser does not lose a paid request."""
-    name = '|'.join((course['id'], course['language'], course.get('baseLanguage', 'Russian'), topic))
+    name = '|'.join((course['id'], course['language'], course.get('baseLanguage', 'Russian'), topic, '2'))  # raise the number with the rules
     kept = app.get('basics', {}).get(name)
     if kept:
         try:

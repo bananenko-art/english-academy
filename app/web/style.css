@@ -408,13 +408,25 @@ dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 .basicCard{display:grid;gap:22px;max-width:980px;margin:0 auto}
 .basicWork{display:grid;gap:14px;justify-items:start}
 .basicWork>.quickCheck{width:100%;padding:0;background:none}
-.basicWork .actions{margin-top:4px}
 .basicWork h2{font-size:24px}
-.basicWork .task{font-size:26px}
-.basicWork .missed{text-decoration:underline wavy #c4562c 2px;text-underline-offset:6px}
-.sounds{font-size:17px}
+.pieces{display:flex;flex-wrap:wrap;gap:8px}
+.pieces button{display:grid;gap:2px;justify-items:center;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+.pieces button:hover{background:var(--wash)}
+.pieces b{font-size:25px;line-height:1.25;font-weight:600}
+.pieces small{font-size:13px;font-weight:400}
+.pieces .on{background:var(--tint);border-color:var(--teal)}
+.pieces .missed:not(.on){background:#ffefdf;border-color:#edb790}
+.written{font-size:15px}
+.written.plain{font-size:20px;color:var(--ink)}
+.turn{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:46px;padding:6px 16px;border-radius:12px;background:var(--light);color:var(--teal);font-size:17px}
+.turn.listen{background:var(--teal);color:#fff}
+.turn.listen button{background:#fff}
+.turn.quiet{background:none;padding-left:0;color:var(--muted);font-size:15px}
+.samLine{font-size:18px;line-height:1.45;color:var(--ink);min-height:2.9em}
+.cueLine{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:4px;font-size:18px}
+.basicsBoard .item small,.basicEnd .item small,#coachBoard .item small{display:block}
+#coachBoard .item+h3{margin-top:22px}
 .basicChoices{display:grid;width:100%;max-width:560px}
-.basicChoices.short{display:flex}
 .basicChoices button{justify-content:flex-start;text-align:left;font-size:17px;padding:12px 16px}
 .quickCheck .basicChoices button:disabled{opacity:1}
 .basicTools{margin:16px auto 0;max-width:980px}

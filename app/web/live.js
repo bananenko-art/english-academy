@@ -547,6 +547,7 @@ function incomingText(v,e){
   v.silence=setTimeout(()=>livePhase(v,'listen'),900)
  }
  liveCaption(v)
+ if(role==='me'&&L.coach)paintCoach()
  if(L.kind==='intro'){
   if(role==='teacher'&&!v.invited&&(line.text.toLowerCase().includes(L.guide.button.toLowerCase())||/ну что[,\s]+готовы|ready\?\s*click/i.test(line.text))){
    v.invited=true
@@ -792,6 +793,7 @@ async function fallbackLive(v,reason){
   return
  }
  const why=message(reason)
+ if(l.coach){notice(why+' '+t('Продолжаем без Live, голосом браузера.','Going on without Live, with the browser voice.'));return startBasics()}
  if(l.kind==='trainer'){
   paused=true;draw();notice(why);return
  }

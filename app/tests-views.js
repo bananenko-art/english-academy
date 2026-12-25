@@ -61,8 +61,8 @@ const screens={
  // The last ones: a second course, begun from zero.
  zero:p=>p.evaluate(async()=>{const c=course('Alex','French','fr-FR','A1','','Russian');await addBasics(c);S.courses.push(c);C=c;S.cid=c.id;basicOrder().slice(0,30).forEach((id,i)=>c.basics.words[id]={step:i%5,box:1,due:'2026-01-01'});c.basics.n=12;c.basics.script=true;await go('home');document.querySelector('.basicsBoard details').open=true}),
  zeroCourse:p=>p.evaluate(()=>go('course')),
- ...Object.fromEntries(['listen','repeat','ear','gap','say','talk'].map(k=>['zero-'+k,p=>p.evaluate(async k=>{if(!C.basics.run)await startBasics();else await go('basics');const run=C.basics.run;run.steps[run.at]={part:3,k,id:'way-1'};Object.assign(C.basics.words,{'way-1':{step:3,box:0,due:'2026-01-01'}});openStep();
-  if(k==='gap'||k==='ear')await handle('basics-pick:0');else if(k!=='listen')Object.assign(basicNow,{said:'excusez moi gare',tries:3,ok:false,hit:['excusez','moi','gare']});draw()},k)])),
+ ...Object.fromEntries(['teach','repeat','ear','pick','say','talk'].map(k=>['zero-'+k,p=>p.evaluate(async k=>{if(!C.basics.run)await startBasics();else await go('basics');const run=C.basics.run;run.steps[run.at]={part:3,k,id:'way-1'};Object.assign(C.basics.words,{'way-1':{step:3,box:0,due:'2026-01-01'}});openStep();pauseBasics();
+  Object.assign(basicNow,{line:'Почти! Вот это место пока не слышно. Послушайте и повторите.',phase:{teach:'echo',repeat:'ear',say:'ear',talk:'self'}[k]||'choose',...k==='teach'?{part:1}:k==='pick'?{pick:basicItem('way-1').text,open:true}:k==='ear'?{pick:'x'}:{said:'excusez moi gare',tries:2,ok:false,miss:[1],open:true}});draw()},k)])),
  zeroEnd:p=>p.evaluate(async()=>{while(C.basics.run)await nextBasic(C.basics.run.at%4>0);draw()}),
 }
 

@@ -75,6 +75,9 @@ Then stop speaking. No fourth question or extra exercises. Do not mention settin
         opening='QUESTION_MODE. Invite one question in a short phrase now, then listen silently. No greeting or activity. If the learner already asked, answer directly.'
     elif lesson['kind']!='demo' and (task.get('listening') or task.get('audio')):
         opening='Wait silently while the app plays the recording or the learner selects Play passage. Never read or reveal the script. After the learner answers or requests a question, discuss one current listening question. If you have the script, use it only as your evidence.'
+    elif lesson.get('coach'):
+        opening=('Go on with the session plan FIRST_PHRASES from where the conversation stopped. Speak now, in the base language.' if history else
+                 'Speak first now, in the base language. Greet the learner by name if known in one short sentence, then begin the session plan FIRST_PHRASES.')
     elif lesson.get('zeroStart') and lesson.get('index')==0:
         opening='Begin at the current beginner checkpoint. '+lesson_start.beginner(lesson,task)
     elif lesson.get('index')==4 and not lesson.get('activeDrill'):

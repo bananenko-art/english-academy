@@ -462,7 +462,7 @@ function home(){
 }
 const missingB1=()=>offersB1(C)&&regular().filter(l=>l.unit).length<courseSize?B('add-b1',t('Добавить недостающие уроки B1','Add missing B1 lessons'),'Plus','outline mt'):''
 function otherLessons(){
- const extra=C.lessons.filter(l=>!['course','trainer'].includes(l.kind))
+ const extra=C.lessons.filter(l=>!['course','trainer'].includes(l.kind)&&!(l.coach&&!l.done))
  return extra.length?`<section class="card mt"><h2>${t('Дополнительная практика','Extra practice')}</h2>${list(extra)}</section>`:''
 }
 function courseView(){
@@ -1278,6 +1278,7 @@ const finishButton=()=>B('finish',t('Завершить','Finish'),'Check','whit
 // Ends the work on a lesson: keep it for later, or mark it as completed.
 async function finishLesson(){
  if(!L)return
+ if(L.coach&&!L.done)return endCoach()
  cancel();stopVoice();stopSound();await save()
  if(!['course','extra'].includes(L.kind)||L.done)return go('home')
  modal(t('Завершить занятие','Finish the lesson'),`<p>${t('Ответы и время сохранены. К уроку можно вернуться с этого же места.','Your answers and time are saved. You can come back to the same place.')}</p>
@@ -1687,7 +1688,7 @@ async function handle(act){
  case 'voice':await (webMode()?webLesson('talk'):startVoice());break
  case 'pronounce':await (webMode()?webLesson('pronounce'):startVoice(true));break
  case 'dictate':dictate();break
- case 'endvoice':cancel();stopVoice();save();draw();break
+ case 'endvoice':cancel();if(L?.coach)return endCoach();stopVoice();save();draw();break
  case 'mute':toggleMute();break
  case 'reviewlive':
  stopVoice()
@@ -1815,7 +1816,8 @@ async function boot(){
  correctionPolicies=data.correctionPolicies||[]
  languagePolicies=data.languagePolicies||{}
  storyCounts=data.storyCounts||{}
- const changed=migrateProfiles(S)
+ let changed=migrateProfiles(S)
+ for(const c of S.courses)changed=await upgradeBasics(c)||changed
  const languageChanged=!S.interfaceLanguageInitialized
  if(!S.interfaceLanguageInitialized){
   S.ui='en';S.interfaceLanguageInitialized=true

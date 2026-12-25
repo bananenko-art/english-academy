@@ -9,11 +9,12 @@ const start=new Date('2027-01-04T09:00:00')
 async function open(browser,{ears=true}={}){
  const p=await browser.newPage({viewport:{width:1366,height:768}}),errors=[],box={state:null,rev:0,asked:[]}
  p.setDefaultTimeout(7000)
- p.on('pageerror',e=>errors.push(String(e)))
+ p.on('pageerror',e=>errors.push(String(e.stack||e)))
  await p.addInitScript(ears=>{
-  const voices=['en-GB','fr-FR','es-ES'].map(lang=>({lang,name:'Test '+lang,localService:true}))
+  const wait=window.setTimeout;window.setTimeout=(f,ms,...x)=>wait(f,ms/25,...x) // Sam's pauses
+  const voices=['en-GB','fr-FR','es-ES','ru-RU','ko-KR'].map(lang=>({lang,name:'Test '+lang,localService:true}))
   window.spoken=[]
-  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>voices,cancel(){},speak(u){window.spoken.push([u.text,u.rate])},addEventListener(){}}})
+  Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>voices,cancel(){},speak(u){window.spoken.push([u.text,u.lang]);setTimeout(()=>u.onend?.(),25)},addEventListener(){}}})
   window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}}
   window.SpeechRecognition=window.webkitSpeechRecognition=ears?class{
    start(){window.ear=this}
@@ -64,8 +65,10 @@ const checks={
     assert.equal(new Set(all.map(x=>x.meaning[base])).size,120)
     for(const x of all)for(const key of ['meaning','say','cueMeaning'])assert.ok(x[key][base]&&/[а-яё]/i.test(x[key][base])===(base==='ru'),x.text+' '+key)
    }
-   for(const x of all.filter(x=>x.gap))assert.ok(x.options.length===3&&x.options.includes(x.answer)&&x.gap.includes('___'),x.text)
   }
+  const ko=JSON.parse(fs.readFileSync(path.join(web,'lessons','basics-ko.json'),'utf8')).topics,bare=x=>x.replace(/[^\p{L}]/gu,'')
+  assert.deepEqual(Object.entries(ko).map(([k,v])=>[k,v.length].join()),['greet,8','me,8','help,8'])
+  for(const x of Object.values(ko).flat())assert.ok(bare(x.parts.map(p=>p.text).join(''))===bare(x.text)&&x.tip.ru&&x.parts.every(p=>/^[а-яё\u0301 -]+$/i.test(p.say.ru)&&p.means.ru),x.text)
   const p=await open(browser);await create(p,'French');return p
  },
  async 'a whole course of 50 sessions'(browser){
@@ -79,13 +82,15 @@ const checks={
     while(C.basics.run){
      if(++guard>120)throw Error('no end')
      const s=basicStep(),x=basicItem(s.id)
-     if(['ear','pick','gap'].includes(s.k)){
-      const list=basicChoices(s,x),right=s.k==='gap'?x.answer:s.k==='ear'?x.meaning:x.text
+     if(['ear','pick'].includes(s.k)){
+      const list=basicChoices(s,x),right=s.k==='ear'?x.meaning:x.text
       if(list.length!==3||!list.includes(right)||new Set(list).size!==3)throw Error('choices '+s.k+' '+list)
-      await handle('basics-pick:'+(good(s)?list.indexOf(right):list.findIndex(o=>o!==right)))
-      await handle('basics-next')
+      const yes=good(s),at=run.at
+      await handle('basics-pick:'+(yes?list.indexOf(right):list.findIndex(o=>o!==right)))
+      if(yes&&C.basics.run&&run.at!==at+1)throw Error('a right answer goes on by itself')
+      if(!yes)await handle('basics-next')
      }else{
-      if(s.k==='listen')shown.push(main.innerText.includes(x.text))
+      if(s.k==='teach')shown.push([...document.querySelectorAll('.written,.pieces')].map(x=>x.innerText).join().includes(x.text))
       await handle(good(s)?'basics-next':'basics-miss')
      }
     }
@@ -103,7 +108,7 @@ const checks={
   assert.deepEqual(log.filter(x=>x.kind==='check').map(x=>x.number),[10,30,50])
   assert.equal(log.filter(x=>x.kind==='review').length,7)
   assert.equal(new Set(log.flatMap(x=>x.fresh)).size,120)
-  for(const x of log){assert.ok(x.size>=9&&x.size<=40,x.number+': '+x.size);assert.deepEqual(x.parts,[...x.parts].sort())}
+  for(const x of log){assert.ok(x.size>=9&&x.size<=30,x.number+': '+x.size);assert.deepEqual(x.parts,[...x.parts].sort())}
   // Each phrase comes back, and the later topics are mixed.
   const seen={};for(const x of log)for(const id of [...x.fresh,...x.old])seen[id]=(seen[id]||0)+1
   assert.ok(Object.entries(seen).filter(([id])=>log.findIndex(x=>x.fresh.includes(id))<30).every(([,n])=>n>=3),JSON.stringify(seen))
@@ -119,7 +124,6 @@ const checks={
   const r=await p.evaluate(async()=>{
    C.basics.quiet=true;await startBasics()
    const at=()=>[basicStep().k,basicStep().id]
-   for(let i=0;i<3;i++)await handle('basics-next')
    const [k,id]=at(),size=C.basics.run.steps.length
    await handle('basics-miss')
    const again=C.basics.run.steps.filter(s=>s.back&&s.id===id).length
@@ -129,7 +133,7 @@ const checks={
    while(C.basics.run)await nextBasic(true)
    return {k,again,grew:C.basics.last.ids.length,size,label,same,missed:C.basics.last.missed,box:C.basics.words[id].box,others:Object.values(C.basics.words).map(w=>[w.step,w.box,w.due])}
   })
-  assert.deepEqual([r.k,r.again,r.same,r.missed.length,r.box],['repeat',1,true,1,0]);assert.ok(r.label.includes('Продолжить'))
+  assert.deepEqual([r.k,r.again,r.same,r.missed.length,r.box],['teach',1,true,1,0]);assert.ok(r.label.includes('Продолжить'))
   assert.ok(r.others.every(([step,,due])=>step===4&&due==='2027-01-05'))
   // The next plan holds them again. A stage check asks at once for everything met so far.
   assert.equal(await p.evaluate(()=>{const old=basicPlan().old.length;Object.values(C.basics.words).forEach(w=>{w.due='2027-01-01'});return old+'>'+basicPlan().old.length}),'0>3')
@@ -137,39 +141,88 @@ const checks={
   assert.deepEqual(await p.evaluate(()=>{for(const id of basicOrder().slice(0,12))C.basics.words[id]={step:1,box:0,due:'2027-01-01'};const x=basicPlan();C.basics.rested=true;return [x.kind,x.extra,basicPlan().kind]}),['review',true,'new'])
   return p
  },
- async 'the microphone marks the heard words'(browser){
+ async 'heard words and parts'(browser){
   const p=await open(browser);await create(p,'French')
-  const heard=(text,said,own)=>p.evaluate(([text,said,own])=>{const x=basicHeard({text,own},said);return [x.ok,x.hit.length]},[text,said,own])
-  assert.deepEqual(await heard("Je m'appelle Alex.",'je m’appelle Dmitri','Alex'),[true,4])
-  assert.deepEqual(await heard('Il est trois heures.','il est 3 heures'),[true,4])
-  assert.deepEqual(await heard("Où est la gare ?",'ou est'),[false,2])
-  assert.deepEqual(await heard('Bonjour !','bonsoir'),[false,0])
-  assert.ok(await p.evaluate(()=>basicHeard({text:"What's your name?"},'what is your name','en-GB').ok&&basicHeard({text:"I'd like a coffee, please."},'I would like a coffee please','en-GB').ok&&!basicHeard({text:'I need a doctor.'},'he is a tractor','en-GB').ok))
-  assert.ok(await p.evaluate(()=>basicHeard({text:'すみません、駅はどこですか'},'すみません駅はどこですか','ja-JP').ok))
+  const heard=(text,said,own,say='')=>p.evaluate(([text,said,own,say])=>{const x=basicHeard({text,own,say},said);return [x.ok,x.miss.join()]},[text,said,own,say])
+  assert.deepEqual(await heard("Je m'appelle Alex.",'je m’appelle Dmitri','Alex'),[true,''])
+  assert.deepEqual(await heard('Il est trois heures.','il est 3 heures'),[true,''])
+  assert.deepEqual(await heard('Où est la gare ?','ou est',undefined,'у э ля гар'),[false,'2,3'])
+  assert.deepEqual(await heard('Bonjour !','bonsoir'),[false,'0'])
+  assert.ok(await p.evaluate(()=>basicHeard({text:"What's your name?",say:''},'what is your name','en-GB').ok&&basicHeard({text:"I'd like a coffee, please.",say:''},'I would like a coffee please','en-GB').ok&&!basicHeard({text:'I need a doctor.',say:''},'he is a tractor','en-GB').ok))
+  assert.ok(await p.evaluate(()=>basicHeard({text:'すみません、駅はどこですか',say:''},'すみません駅はどこですか','ja-JP').ok))
+  await create(p,'Korean')
+  const korean=said=>p.evaluate(said=>{const x=basicHeard(basicItem('greet-2'),said);return [x.ok,x.miss.join()]},said)
+  assert.deepEqual([await korean('감사 합니다'),await korean('합니다'),await korean('감사'),await korean('물')],[[true,''],[false,'0'],[false,'1'],[false,'0,1']])
+  assert.deepEqual(await p.evaluate(()=>[basicSyllables('감사합니다','ка́мса хамнида́'),basicSyllables('안녕','аннё́н'),basicSyllables('괜찮아요','квэнчхана́ё'),basicSyllables('Bonjour','бонжу́р')]),['ка́м-са хам-ни-да́','ан-нён','квэн-чха-на́-ё','бонжу́р'])
+  assert.deepEqual(await p.evaluate(()=>{const x=basicItem('greet-2');return [basicIn(x,'음 네 네 감사합니다 맞아요'),basicIn(x,'감기 사람 합격 다음 니트 정말 좋아요')]}),[true,false])
+  return p
+ },
+ async 'Sam teaches, listens, corrects and helps'(browser){
+  const p=await open(browser);await create(p,'Korean')
+  const hears=async words=>{await p.waitForFunction(()=>basicNow.phase==='ear'&&voice?.rec);await p.evaluate(w=>w?window.ear.say(w):window.ear.onend(),words)}
+  const line=text=>p.waitForFunction(t=>window.spoken.some(([x])=>x.includes(t)),text),since=()=>p.evaluate(()=>{const all=window.spoken.map(x=>x[0]);window.spoken.length=0;return all})
   await p.click('[data-do=basics-start]')
-  for(let i=0;i<3;i++)await p.click('[data-do=basics-next]')
-  const text=await p.evaluate(()=>basicItem(basicStep().id).text)
-  assert.ok(!(await p.locator('main').innerText()).includes(text))
-  const say=async words=>{await p.click('[data-do=basics-speak]');await p.waitForFunction(()=>voice?.kind==='phrase');await p.evaluate(w=>window.ear.say(w),words);await p.waitForFunction(()=>!voice)}
-  for(let i=0;i<3;i++){await say('zut');assert.equal(await p.locator('.missed').count()>0,true)}
-  assert.ok(await p.locator('[data-do=basics-miss]').isVisible())
-  await say(text);assert.equal(await p.locator('.missed').count(),0)
-  assert.ok((await p.locator('main').innerText()).includes(text))
-  await p.click('[data-do=basics-script]');assert.ok(await p.locator('.sounds').isVisible())
-  await p.click('[data-do=basics-next]')
-  // Silence, then leaving the page while the microphone is on.
-  await p.click('[data-do=basics-speak]');await p.waitForFunction(()=>voice);await p.click('[data-do=basics-speak]')
-  await p.waitForFunction(()=>!voice&&document.querySelector('.basicWork .note'))
-  await p.click('[data-do=basics-speak]');await p.waitForFunction(()=>voice);await p.evaluate(()=>go('home'))
-  assert.deepEqual(await p.evaluate(()=>[voice,screen]),[null,'home'])
+  await p.waitForFunction(()=>basicNow.phase==='ear')
+  // The meaning in Russian, the phrase, its parts, a tip, the whole.
+  let all=await since()
+  for(const x of ['Новая фраза:','Здравствуйте.','안녕하세요.','안녕','하세요','Теперь целиком. Повторите.'])assert.ok(all.includes(x),x+' | '+all)
+  assert.ok((await p.locator('.pieces').innerText()).includes('ан-нён'));assert.equal(await p.locator('.written').count(),0)
+  // One part is missing: Sam names it, and the letters are shown small.
+  await hears('안녕');await line('Вот это место');await p.waitForFunction(()=>basicNow.phase==='ear'&&basicNow.tries===1)
+  assert.deepEqual(await p.locator('.pieces .missed').count(),1);assert.ok(await p.locator('.written').isVisible())
+  all=await since();assert.ok(all.includes('하세요')&&!all.includes('안녕'),''+all)
+  await hears('');await line('Я вас не слышу')
+  await hears('안녕하세요');await p.waitForFunction(()=>C.basics.run.at===1)
+  // The next phrase: three misses, then Sam goes on and brings it back.
+  for(const n of [1,2,3]){await hears('물');if(n<3)await p.waitForFunction(n=>basicNow.tries===n&&basicNow.phase==='ear',n)}
+  await line('Мы к ней ещё вернёмся');await p.waitForFunction(()=>C.basics.run.at===2)
+  assert.ok(await p.evaluate(()=>C.basics.run.steps.some(s=>s.back&&s.id==='greet-2')))
+  // From memory: nothing on screen but the meaning, the button gives the beginning.
+  await p.waitForFunction(()=>basicStep().k==='say'&&basicNow.phase==='ear');assert.equal(await p.locator('.pieces').count(),0)
+  await p.click('[data-do=basics-hint]');await line('Начинается так');await p.waitForFunction(()=>basicNow.phase==='ear')
+  assert.equal(await p.locator('.pieces button').count(),1)
+  await hears('안녕하세요');await p.waitForFunction(()=>C.basics.run.at===3);assert.equal(await p.evaluate(()=>C.basics.words['greet-1'].step),4)
+  // Pause, a dialog and leaving switch the microphone off.
+  await p.click('[data-do=basics-pause]');assert.ok(await p.evaluate(()=>!voice&&basicNow.phase==='stopped'));await p.waitForTimeout(100);assert.ok(await p.evaluate(()=>!voice))
+  await p.click('[data-do=basics-go]');await p.waitForFunction(()=>basicNow.phase==='ear'&&voice)
+  await p.click('#look [data-do="view:book"]');assert.ok(await p.evaluate(()=>!!voice))
+  await p.evaluate(()=>go('home'));await p.waitForTimeout(100);assert.deepEqual(await p.evaluate(()=>[voice,screen]),[null,'home'])
   return p
  },
  async 'without speech recognition the learner checks alone'(browser){
   const p=await open(browser,{ears:false});await create(p,'French');await p.click('[data-do=basics-start]')
-  for(let i=0;i<3;i++)await p.click('[data-do=basics-next]')
+  await p.waitForFunction(()=>basicNow.phase==='self')
   assert.equal(await p.locator('[data-do=basics-speak],[data-do=basics-quiet]').count(),0)
-  await p.click('[data-do=basics-show]');assert.ok(await p.locator('.basicWork .task').isVisible())
-  await p.click('[data-do=basics-next]');return p
+  await p.click('[data-do=basics-next]');await p.evaluate(()=>nextBasic());await p.waitForFunction(()=>basicStep().k==='say'&&basicNow.phase==='self')
+  await p.click('[data-do=basics-show]');assert.ok(await p.locator('.pieces').isVisible());await p.click('[data-do=basics-miss]');return p
+ },
+ async 'a course of the first version is brought up to date'(browser){
+  const p=await open(browser);await create(p,'Korean')
+  const r=await p.evaluate(async()=>{
+   const b=C.basics,old=n=>Array.from({length:n},(_,i)=>({text:'옛'+i,meaning:'x'+i,say:'ет',cue:'c',cueMeaning:'m'}))
+   delete b.v;b.script=false;b.sets={greet:old(8),me:old(8),cafe:old(16)};b.words={'greet-1':{step:1,box:0,due:'2027-01-01'},'me-1':{step:4,box:1,due:'2027-01-01'}};b.run={number:1,kind:'new',fresh:['greet-1'],old:[],at:1,missed:[],steps:[{part:0,k:'listen',id:'greet-1'},{part:0,k:'listen',id:'greet-1'}]}
+   const first=await upgradeBasics(C),again=await upgradeBasics(C)
+   return [first,again,b.script,b.run,b.sets.greet[0].parts.length,b.sets.me[0].text,b.sets.cafe.length,Object.keys(b.words).join(),basicOld().join()]
+  })
+  assert.deepEqual(r,[true,false,true,undefined,2,'옛0',16,'me-1','cafe']);return p
+ },
+ async 'a Live session is led by Sam and counted by the app'(browser){
+  const p=await open(browser);await create(p,'Korean')
+  await p.evaluate(async()=>{
+   info.live={configured:true,enabled:true,budget:100,month:'2026-12',seconds:0,minimum:15,left:90000,model:'m'};draw()
+   start=async l=>{enterLesson(l);voice={kind:'duplex',ready:true,phase:'listen',status:'',cid:C.id,lesson:L,lines:{},limit:100,spent:0,budget:100,since:0,clock:0};draw()}
+  })
+  await p.click('.hero [data-do=basics-live]');await p.waitForSelector('#coachBoard')
+  const talk=async(role,text)=>p.evaluate(([role,text])=>{L.chat.push({role,text,live:true});paintCoach()},[role,text])
+  await talk('teacher','Скажите: 안녕하세요.');await talk('me','안녕하세요')
+  assert.equal(await p.locator('#coachBoard svg').count(),1)
+  await talk('teacher','А как сказать спасибо?');await talk('me','감사합니다');await talk('teacher','Теперь 괜찮아요.');await talk('me','괜찮아요')
+  assert.deepEqual(await p.evaluate(()=>[L.coach.fresh.length,L.zeroStart,coachMarks()]),[3,true,{'greet-1':2,'greet-2':4,'greet-3':2}])
+  await p.evaluate(async()=>{stopVoice=()=>{voice=null};await handle('endvoice')})
+  assert.deepEqual(await p.evaluate(()=>[screen,C.basics.n,C.basics.run,C.basics.words['greet-2'].step,C.lessons.at(-1).done]),['basics',1,undefined,4,true])
+  // Nothing was said: the session stays open.
+  assert.deepEqual(await p.evaluate(async()=>{await startBasics(true);await endCoach();return [screen,C.basics.n,!!C.basics.run]}),['home',1,true])
+  return p
  },
  async 'topics by AI are kept one by one'(browser){
   const p=await open(browser);p.box.stop=3;await create(p,'Spanish')
