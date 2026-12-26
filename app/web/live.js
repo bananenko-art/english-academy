@@ -816,7 +816,7 @@ async function fallbackLive(v,reason){
    const reply=await liveTextRequest(v,'live_help',transcriptFor(v).slice(-7))
    if(voice!==b)return
    if(reply?.text){
-    log('teacher',reply.text,{provider:'ChatGPT'})
+    log('teacher',reply.text,{provider:tutorName()})
     await save()
    }
    if(voice===b)readTurn(b,.93,(reply?.text||'')+' ',false)

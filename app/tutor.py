@@ -199,6 +199,11 @@ def study_task(l):
         result['roleplayFacts']=l['curriculum']['scenario']
     return result
 
+def stage_chat(l):
+    """What was said in the open step. With the other steps in view the tutor went on with the warm-up."""
+    chat=l.get('chat',[])
+    return [m for m in chat if m.get('stage',0)==l.get('index',0)] if l.get('kind') in ('course','extra') else chat
+
 def context(c,l):
     i=l.get('index',0)
     done=sum(x['done'] for x in c['lessons'] if x['kind']=='course')
@@ -210,7 +215,7 @@ def context(c,l):
         submissionMode='speech transcript' if l.get('pending',{}).get('spoken') else 'text',
         stage=i+1,task=study_task(l),hintUsed=l.get('hint',False),baseLanguage=c.get('baseLanguage','Russian'),
         nextQuestion=l.get('question'),priorLessons=[x.get('summary','') for x in c['lessons'] if x['done']][-4:],
-        recentDialogue=[(m['role'],m['text'][:1400]) for m in l.get('chat',[])[-16:]],
+        recentDialogue=[(m['role'],m['text'][:1400]) for m in stage_chat(l)[-16:]],
         activeMinutes=l.get('seconds',0)//60,minutesForEachStage=stage_minutes(l))
 
 BASE="""You are a patient, practical private language teacher for a Russian-speaking adult.
@@ -419,6 +424,12 @@ Provide a checkpoint in the base language. Return {"feedback":"...","success":tr
                         'End with the two changes that matter most for the next draft. Set success to true only for work that meets the level.')
                 if round_at(l,4): extra+=' This is the second draft: compare it with the first one in firstDraft and say what has become better and what has not.'
             extra+=' Judge the reply criterion by criterion against task.reading.writing.criteria, and say whether it fits the requested length in words.'
+    if action=='grade' and l.get('kind') in ('course','extra') and l.get('index')!=4:
+        answers=1+sum(m['role']=='me' and not m.get('written') for m in stage_chat(l))
+        if l.get('index')==1:
+            extra+=(f' This is answer {answers} of 2 in the grammar step. The exercises have done the main work. "next" is one new question that makes '
+                    'the learner use the grammar of lessonPlan in another situation. Do not return to the questions of the warm-up. From answer 2 on set complete true.')
+        else: extra+=f' This is answer {answers} in this stage. Set complete true at answer 6 at the latest.'
     if action=='grade' and lesson_level(c,l) in SUPPORTED:
         extra+=('\nWrite feedback, summary and every error explanation in the base language. When you return next, also return '
                 '"nextRu": its translation into the base language.')

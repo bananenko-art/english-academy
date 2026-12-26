@@ -11,10 +11,12 @@ const fmt=s=>pad(Math.floor(s/60))+':'+pad(s%60)
 const options=(values,val)=>values.map(x=>`<option ${x===val?'selected':''}>${h(x)}</option>`).join('')
 const webMode=()=>S.mode==='web'
 const planMode=()=>S.mode==='plan'
-const cfg=()=>planMode()?!!info.plan?.connected:!webMode()&&info.keys[S.provider]
+// Claude can take the place of ChatGPT as the tutor. Everything else in the lesson stays as it is.
+const claudeTutor=()=>planMode()&&S.tutor==='Claude'&&!!info.keys?.Claude
+const cfg=()=>planMode()?claudeTutor()||!!info.plan?.connected:!webMode()&&info.keys[S.provider]
 const webSites={OpenAI:['ChatGPT','https://chatgpt.com/'],Claude:['Claude','https://claude.ai/new'],Gemini:['Gemini','https://gemini.google.com/app']}
 const siteName=()=>webSites[S.provider][0]
-const tutorName=()=>planMode()?'ChatGPT':webMode()?siteName():S.provider
+const tutorName=()=>claudeTutor()?'Claude':planMode()?'ChatGPT':webMode()?siteName():S.provider
 const trGoal=x=>S.ui==='en'&&x.goalEN?x.goalEN:x.goal
 const regular=()=>C.lessons.filter(x=>x.kind==='course')
 // The next lesson of the course the learner has chosen.
@@ -54,6 +56,7 @@ function corrections(result){
 }
 function message(code){
  if(String(code).startsWith('CONTENT:'))return t('Ответ ИИ не прошёл проверку и не сохранён. Причина — ','The AI reply failed the check and was not saved. Reason — ')+code.slice(8).trim().slice(0,400)
+ if(code==='LIMIT'&&planMode()&&!claudeTutor())return t('Лимит ChatGPT исчерпан. Он обновляется сам, обычно в течение пяти часов.','Your ChatGPT limit is used up. It resets by itself, usually within five hours.')
  const messages={
  LIVE_LIMIT:['Лимит Live или баланс API исчерпан.','Live allowance or API balance exhausted.'],
  LIVE_KEY:['Проверьте ключ в настройках GPT-Live.','Check the key in GPT-Live settings.'],
@@ -101,8 +104,35 @@ function notice(msg,sticky=false){
 function fail(err){
  if(err.name==='AbortError')return
  if(err.message==='SIGNIN'&&planMode()){planSettings(true);return}
+ if(err.message==='LIMIT'&&planMode()&&!claudeTutor()&&!dialog.open)return limitDialog()
  if(err.message==='CONFLICT'){conflict=true;paused=true;stopVoice();stopSound()}
  notice(message(err.message),conflict)
+}
+// ChatGPT has no allowance left. The lesson can go on at once in three ways, or later.
+function limitDialog(){
+ const way=(act,icon,name,text)=>B(act,`<span>${name}<small>${text}</small></span>${I('ChevronRight')}`,icon,'white drillOption')
+ modal(t('Лимит ChatGPT исчерпан','Your ChatGPT limit is used up'),`<p>${t('Ваша работа сохранена. Лимит обновляется сам, обычно в течение пяти часов. До этого ChatGPT не проверяет ответы и не создаёт уроки. Упражнения с готовыми ответами работают.','Your work is saved. The limit resets by itself, usually within five hours. Until then ChatGPT cannot check answers or write lessons. Exercises with a ready key still work.')}<br>${usageLink()}</p>
+ <h3>${t('Как продолжить сейчас?','How would you like to go on?')}</h3>
+ ${way('limit-claude','Sparkles',t('Продолжить с Claude','Continue with Claude'),info.keys?.Claude?t('Claude проверяет ответы прямо здесь. Запросы оплачиваются через ваш API-ключ.','Claude checks your answers right here. Requests are billed to your API key.'):t('Нужен API-ключ Claude Console. Запросы оплачиваются там.','You need an API key from the Claude Console. Requests are billed there.'))}
+ ${way('limit-site','Globe2',t('Продолжить через сайт Claude','Continue on the Claude website'),t('Без ключа, с вашим аккаунтом Claude. Запрос и ответ вы копируете сами.','No key, with your own Claude account. You copy the request and the reply yourself.'))}
+ ${L?.pending?way('limit-skip','ArrowRight',t('Дальше без проверки ответа','Go on without a check'),t('Ответ сохранится в журнале без оценки.','Your answer is kept in the journal, ungraded.')):''}`)
+}
+async function useClaude(){
+ S.tutor='Claude'
+ await save();close();draw()
+ notice(t('Теперь ответы проверяет Claude. Вернуть ChatGPT можно в настройках.','Claude checks your answers now. You can go back to ChatGPT in Settings.'))
+ if(L?.pending&&!paused&&!L.done)await submit(L.pending.text,L.pending.spoken)
+}
+async function handleLimit(k){
+ if(k==='limit-claude')return info.keys?.Claude?useClaude():connectClaude(useClaude)
+ stopVoice();close()
+ if(k==='limit-site'){S.mode='web';S.provider='Claude';S.directVersion=1;await save();draw();return}
+ if(!L?.pending)return
+ log('teacher',L.question);log('me',L.pending.text)
+ log('note',t('Без оценки. Лимит ChatGPT был исчерпан.','Not graded. The ChatGPT limit was used up.'))
+ delete L.pending
+ if(L.kind!=='free')next()
+ await save();draw()
 }
 async function api(path,data={},options={}){
  const r=await fetch('/api/'+path,{method:'POST',headers:{'X-Academy':$('meta[name=token]').content,'Content-Type':'application/json'},body:JSON.stringify(data),...options})
@@ -322,7 +352,7 @@ function lessonClock(l){
 function programmeOverview(current){
  const own=openCourse(),lessons=own?.lessons||[]
  const rows=lessonRows(own).map(({l,n,title})=>{
-  if(!l)return `<div class="programmeRow planned"><span class="lessonNumber">${pad(n)}</span><strong>${h(title)}</strong><span class="rowGoal">${plannedNote(own)}</span></div>`
+  if(!l)return `<div class="programmeRow planned"><span class="lessonNumber">${pad(n)}</span><strong>${h(title)}</strong><span class="rowGoal">${plannedNote(own,n)}</span></div>`
   const active=l===current,plan=l.plan
   const status=l.done?t('Завершён','Completed'):active?t('Текущий урок','Current lesson'):l.started?t('Начат','In progress'):''
   return `<button type="button" class="programmeRow${l.done?' completed':''}" data-do="${l.done?'past':'start'}:${h(l.id)}" ${active?'aria-current="step"':''}>
@@ -334,7 +364,7 @@ function programmeOverview(current){
  }).join('')
  return `<section class="card programme" id="courseBoard">
   <div class="spread wrap"><div class="fill"><h2>${own?h(own.title):t('План занятий','Lesson plan')}</h2>${own?`<small>${h(courseFacts(own))} · ${courseState(own)}</small>`:''}</div>
-   <div class="row tight">${lessons.indexOf(current)>5?B('current-row',t('К текущему','Current lesson'),'Target','smallbtn'):''}
+   <div class="row tight">${moreLessons(own)}${lessons.indexOf(current)>5?B('current-row',t('К текущему','Current lesson'),'Target','smallbtn'):''}
    ${B('course',(courses().length>1?t('Выбрать курс','Choose a course'):t('Страница курса','Course page'))+I('ArrowRight',16),'','smallbtn')}</div>
   </div>
   ${rows?`<div class="programmeHead"><span>№</span><span>${t('Урок','Lesson')}</span><span>${t('Грамматика','Grammar')}</span><span>${t('Лексика','Vocabulary')}</span></div>${rows}`:list([])}
@@ -411,9 +441,9 @@ const courseDate=x=>{const d=new Date(x.created);return x.created&&!isNaN(d)?d.t
 const lessonsWord=n=>S.ui==='ru'?n+' '+(n%10===1&&n%100!==11?'урок':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'урока':'уроков'):n+(n===1?' lesson':' lessons')
 // When it was made, level, step and size: enough to tell two courses apart.
 const courseFacts=x=>[x.key==='ready'||x.key==='start'?t('Встроен в приложение','Comes with the app'):courseDate(x)&&t('Создан ','Created ')+courseDate(x),x.level,lessonsWord(x.total)].filter(Boolean).join(' · ')
-const courseState=x=>x.job?(builds.has(x.key)?t('Создаётся','Being written'):t('Создание на паузе','Writing is paused'))+' · '+t(`готово ${x.lessons.length} из ${x.total}`,`${x.lessons.length} of ${x.total} ready`):
+const courseState=x=>x.job?(builds.has(x.key)?t('Создаётся','Being written'):x.job.resting?t('Создан частично','Partly written'):t('Создание на паузе','Writing is paused'))+' · '+t(`готово ${x.lessons.length} из ${x.total}`,`${x.lessons.length} of ${x.total} ready`):
  doneIn(x)===x.total?t('Курс пройден','Completed'):doneIn(x)?t(`Пройдено ${doneIn(x)} из ${x.total}`,`${doneIn(x)} of ${x.total} done`):x.lessons.some(l=>l.started)?t('Начат','In progress'):t('Ещё не начат','Not started yet')
-const plannedNote=x=>builds.has(x.key)?t('Создаётся, появится сам','Being written, will open by itself'):t('Ещё не создан','Not written yet')
+const plannedNote=(x,n)=>builds.has(x.key)&&n<=(x.job.upto||x.total)?t('Создаётся, появится сам','Being written, will open by itself'):t('Ещё не создан','Not written yet')
 // Lessons with their numbers. The planned ones of a course in the making keep their place.
 function lessonRows(x){
  if(!x)return []
@@ -421,7 +451,8 @@ function lessonRows(x){
  if(!x.job?.titles?.length||added.length!==x.lessons.length)return x.lessons.map((l,i)=>({l,n:i+1}))
  return x.job.titles.map((title,i)=>({l:x.lessons[added.indexOf(i+1)],n:i+1,title}))
 }
-const planned=(x,{n,title})=>`<div class="spread item planned"><span class="tile">${pad(n)}</span><div class="fill"><strong>${h(title)}</strong><small>${plannedNote(x)}</small></div></div>`
+const moreLessons=(x,style='smallbtn')=>x?.job&&!builds.has(x.key)?B('content-resume:'+x.key,t('Создать следующие уроки','Write the next lessons'),'Plus',style):''
+const planned=(x,{n,title})=>`<div class="spread item planned"><span class="tile">${pad(n)}</span><div class="fill"><strong>${h(title)}</strong><small>${plannedNote(x,n)}</small></div></div>`
 const courseGoals=x=>x.length&&x.length!=='topic'&&x.topic?`<p class="courseGoals">${t('Цели','Goals')} · ${h(goalsText(x.topic).split('\n').filter(Boolean).join(' · '))}</p>`:''
 const courseMeter=x=>`<div class="meter"><i style="width:${100*doneIn(x)/(x.total||1)}%"></i></div>`
 // The ready-made lessons are many and keep their modules.
@@ -452,6 +483,7 @@ function paintCourses(){
  if(screen==='home')draw();else board.outerHTML=courseBoard()
 }
 function lessonActions(l){
+ if(!l&&moreLessons(openCourse()))return moreLessons(openCourse(),'primary')+B('course',t('Выбрать курс','Choose a course'),'BookOpen','white')
  if(!l)return (courses().length>1||openCourse()?.job?B('course',t('Выбрать курс','Choose a course'),'BookOpen','primary'):'')+planButton(openCourse()?'white':'primary')
  const enabled=planMode()&&(cfg()||readyLive())
  const talk=enabled?(l.started?t('Продолжить с голосом','Continue with voice'):t('Начать с голосом','Start with voice'))+(readyLive()?' · Live':''):
@@ -476,6 +508,7 @@ function samMenu(){
 // What the home page says when the chosen course has nothing to start.
 function noLesson(){
  const own=openCourse()
+ if(own?.job?.resting&&own.lessons.length&&!builds.has(own.key))return [t('Готовые уроки пройдены','You have done all the lessons written so far'),t('Создайте следующие. ИИ учтёт пройденные уроки, слова и ваши ошибки.','Write the next ones. The AI takes the lessons, the words and your mistakes into account.')]
  if(own?.job)return builds.has(own.key)?[t('Урок создаётся','Your lesson is being written'),t('Он откроется здесь сам. Приложение должно оставаться открытым, свернуть его можно.','It will appear here by itself. Keep the app open, you can minimise it.')]:
   [t('Создание курса на паузе','Writing is paused'),t('Продолжить можно на странице курса.','You can continue it on the course page.')]
  if(own)return [t('Курс пройден','You have finished this course'),t('Выберите другой курс или создайте следующий: он учтёт всё пройденное.','Choose another course or create the next one. It will build on everything you have done.')]
@@ -588,7 +621,7 @@ function progress(){
  <p>${t('Оценка','Estimate')} · ${rates.length?'$'+amount.toFixed(4):'—'} ${rates.length<usage.length?t('(не все тарифы заданы)','(missing rates)'):''}</p>${B('settings',t('Настроить тарифы','Set prices'),'Settings','smallbtn')}</section>`}`
  return bookView()?spread(pageBody(head+results),pageBody(notes),'results'):`${head}<div class="split section top"><div class="stack">${notes}</div><aside class="stack">${results}</aside></div>`
 }
-const log=(role,text,extra={})=>L.chat.push({role,text,...extra})
+const log=(role,text,extra={})=>L.chat.push({role,text,stage:L.index,...extra})
 function transcript(l){
  return `<div class="journal">${l.chat.map(m=>`<div class="bubble ${m.role}">${h(m.text)}</div>`).join('')}</div>`
 }
@@ -922,12 +955,14 @@ async function reviewPractice(l,i,a){
 }
 const ruleView=p=>`<section class="lessonRule"><h2>${h(grammarTitle(p))}</h2>
  ${p.visual?grammarChart(p):`<p>${h(p.rule||p.ruleEN)}</p><div class="exampleLine">${h(p.example)}</div>`}</section>`
+// After the exercises the tutor asks two questions with the grammar, not a second warm-up.
+const grammarAnswers=l=>l.chat.filter(m=>m.role==='me'&&m.stage===1&&!m.written&&!m.live).length
 // The parts of a step. The two layouts and a call put them in different places.
 function stageParts(l){
  const task=activeTask(l),live=voice?.kind==='duplex',p=l.plan,rule=l.index===1&&p,current=l.contentVersion===2
  const title=l.index===2?t('Послушайте запись и ответьте','Listen and answer'):
   l.index===4&&!task.reading?t('Напишите ответ','Write a reply'):
-  l.index===1&&l.practiceTransfer?t('Вопрос преподавателя','Your tutor’s question'):t('Ваше задание','Your task')
+  l.index===1&&l.practiceTransfer?t('Вопрос преподавателя','Your tutor’s question')+(['course','extra'].includes(l.kind)?' · '+Math.min(2,grammarAnswers(l)+1)+t(' из ',' of ')+2:''):t('Ваше задание','Your task')
  return {
   // In the live demo the tutor reads the passage aloud.
   ...structuredParts(l,l.kind==='demo'&&live?{...task,audio:''}:task),
@@ -1157,7 +1192,7 @@ async function selectStage(i,round){
  if(round==null)round=roundAt(L,i)
  if(L.index===i&&roundAt(L)===round||round>=stageRounds(L,i).length)return
  if(webMode()&&C.exchange?.lesson===L.id)return webReturn()
- if(L.pending)return notice(t('Проверьте сохранённый ответ или нажмите «Изменить».','Check the saved answer or select Edit first.'))
+ if(L.pending){L.draft=L.pending.text;delete L.pending} // it waits in this step as a draft
  const v=voice
  if(v?.kind==='duplex')return advanceLive(v,true,i,round)
  if(v?.processing)return
@@ -1224,6 +1259,8 @@ async function grade(text,spoken){
     log('note',issues.map(err=>(err.critical?'! ':'')+err.original+' → '+err.better+'\n'+err.why).join('\n\n'),{feedback:true})
     if(strictness()===5){r.complete=false;r.success=false}
   }
+  // At the strictest level a mistake is repeated first, but not without end.
+  if(l.index===1&&['course','extra'].includes(l.kind)&&grammarAnswers(l)>=(strictness()===5&&!r.success?4:2))r.complete=true
   if(l.kind!=='demo')wordsAdd(r.word)
   if(l.kind!=='demo'&&(l.index!==2||l.heard&&!l.script)&&(l.index!==3||a.spoken)){
    C.scores.push({date:dateKey(),title:l.title,skill:skillLabels[l.index],success:r.success,hint:!!(l.hint||l.ru),attempt:a.id})
@@ -1622,6 +1659,7 @@ async function handle(act){
  if(k==='live-settings'){if(!voice)liveSettings();return}
  if(k==='live-step'){if(voice?.kind==='duplex')advanceLive(voice);return}
  if(k.startsWith('plan-'))return handlePlan(k)
+ if(k.startsWith('limit-'))return handleLimit(k)
  if(k.startsWith('call-'))return callControl(k)
  if(k.startsWith('web-'))return webHandle(k,v)
  if(busy&&!['close','pause','endvoice','mute','home','course','words','progress','speaking'].includes(k))return notice(message('WAIT'))
@@ -1941,7 +1979,7 @@ async function boot(){
 }
 
 const signinButton=()=>B('plan-login',t('Продолжить с ChatGPT','Continue with ChatGPT'),'','identity')
-const usageLink=()=>`<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">${t('Управление лимитами','Manage usage')} ↗</a>`
+const usageLink=()=>`<a class="green" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">${t('Управление лимитами','Manage usage')} ↗</a>`
 function planCard(){
  return `<section class="card planConnect mt"><div class="fill"><b>${t('Подключите ChatGPT один раз для разговора с преподавателем','Connect ChatGPT once to talk with your tutor')}</b><p>${t('Урок идёт здесь. ChatGPT получает текст реплик и использует лимит подписки. Браузер может распознавать речь онлайн.','Stay here for the lesson. ChatGPT uses your plan to respond to transcripts. Your browser may process audio online.')}</p></div>${signinButton()}</section>`
 }
@@ -1956,7 +1994,8 @@ function planSettings(renew=false){
  <div class="spread wrap">${usageLink()}${B('plan-logout',t('Отключить','Sign out'),'','smallbtn')}</div>`:
  `<p>${t('Разрешите English Academy использовать лимит вашей подписки ChatGPT. После входа вы вернётесь сюда.','Allow English Academy to use your ChatGPT plan. You will return here after sign-in.')}</p>
  ${signinButton()}${p.email?B('plan-other',t('Другой аккаунт','Another account'),'UserRound','smallbtn'):''}`
- modal(connected?t('Настройки','Settings'):t('Подключение ChatGPT','Connect ChatGPT'),account+`
+ const tutor=info.keys?.Claude?`<label>${t('Кто проверяет ответы и ведёт диалог','Who checks answers and talks with you')}<select name="tutor"><option value="">${t('ChatGPT · по подписке','ChatGPT · your plan')}</option><option value="Claude" ${claudeTutor()?'selected':''}>${t('Claude · платный API','Claude · paid API')}</option></select></label>`:''
+ modal(connected?t('Настройки','Settings'):t('Подключение ChatGPT','Connect ChatGPT'),account+tutor+`
  ${claudeRow()}
  ${liveLink()}
  <a href="/guide.docx" download="English Academy.docx" class="green">${t('Как начать урок · Word','Getting started · Word')}</a>
@@ -1971,6 +2010,7 @@ function planSettings(renew=false){
  ${B('plan-manual',t('Ручной обмен с сайтом','Manual website transfer'),'Globe2','smallbtn')}
  ${B('plan-other',t('Войти с другим аккаунтом','Sign in with another account'),'UserRound','smallbtn')}</details>`,
  saveLabel(),async d=>{
+  if(d.tutor)S.tutor=d.tutor;else delete S.tutor
   if(d.planModel&&d.planModel!==p.model)info.plan=await api('plan/select',{model:d.planModel})
   S.mascot=!!d.mascot;C.strictness=Number(d.strictness);await save();close();draw()
  })

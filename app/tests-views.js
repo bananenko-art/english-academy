@@ -21,6 +21,10 @@ async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFact
   if(name==='api/save'){if(box.slow)await new Promise(done=>setTimeout(done,box.slow));box.state=r.request().postDataJSON().state;return r.fulfill({json:{rev:++box.rev,status:'off'}})}
   if(name==='api/usage')return r.fulfill({json:[]})
   if(name==='api/content/list')return r.fulfill({json:[]})
+  if(name==='api/content/cancel')return r.fulfill({json:{}})
+  if(name==='api/content/preview')return r.fulfill({json:{prompt:'Prompt',prompts:[],files:[]}})
+  if(name==='api/connect'){status.keys={Claude:true};status.plan.connected=true;return r.fulfill({json:status})}
+  if(name==='api/ask'){box.asked=(box.asked||0)+1;return box.limit&&box.state.tutor!=='Claude'?r.fulfill({status:400,json:{error:'LIMIT'}}):r.fulfill({json:{feedback:'Good.',success:true,complete:false,next:'And then?',summary:'ok'}})}
   if(name==='api/content/dates')return r.fulfill({json:box.dates||{}})
   if(name==='api/writers')return r.fulfill({json:{models:[]}})
   errors.push(name);return r.abort()
@@ -70,6 +74,12 @@ const screens={
   builds.set(job.id,{job,since:Date.now()-6e5,from:0});C.programme='new'
   await go(name);if(name==='course'&&bookView())document.querySelector('.coursePicker').open=true
  },name)])),
+ limit:p=>p.evaluate(async()=>{await go('home');voice=null;limitDialog()}),
+ amount:p=>p.evaluate(async()=>{
+  await go('course')
+  const steps=[{id:'3-words',state:'ready'}],list=[{value:'plan|ChatGPT|m',name:'Astra',provider:'ChatGPT',mode:'plan',best:true}]
+  await renderContentGeneration({id:'part',cid:C.id,mode:'plan',provider:'ChatGPT',model:'m',writer:list[0].value,state:'draft',length:'full',topic:'Work',count:12,written:2,upto:2,resting:true,added:[1,2],done:14,total:14,next:[],later:'3-words',steps,used:14,budget:148,titles:Array.from({length:12},(x,i)=>'Lesson '+(i+1)),failures:{},review:[],prompts:[],sources:[],rules:{folder:'',files:[]}})
+  const field=dialog.querySelector('[name=lessons]');field.value='0';field.onchange()}),
  // The last ones: a second course, begun from zero.
  zero:p=>p.evaluate(async()=>{const c=course('Alex','French','fr-FR','A1','','Russian');await addBasics(c);S.courses.push(c);C=c;S.cid=c.id;basicOrder().slice(0,30).forEach((id,i)=>c.basics.words[id]={step:i%5,box:1,due:'2026-01-01'});c.basics.n=12;c.basics.script=true;await go('home');document.querySelector('.basicsBoard details').open=true}),
  zeroCourse:p=>p.evaluate(()=>go('course')),
@@ -449,6 +459,50 @@ checks['the chosen course fills the home page']=async browser=>{
  await p.evaluate(()=>{S.view='side';C.lessons=C.lessons.filter(l=>l.programme?.id!=='new');const{job}=builds.get('new');Object.assign(job,{added:[],done:3});C.programme='new';return go('home')})
  assert.match(await text('.hero'),/Your lesson is being written/)
  assert.equal(await p.locator('.programmeRow.planned').count(),12)
+ return p
+}
+
+checks['one or two lessons at a time, with a warning for the whole course']=async browser=>{
+ const p=await open(browser);await learner(p)
+ await screens.amount(p)
+ assert.deepEqual(await p.locator('dialog [name=lessons] option').allInnerTexts(),['1 lesson','2 lessons · recommended','All the rest · 10'])
+ assert.match(await p.locator('.limitNote').innerText(),/entire 5-hour ChatGPT limit[^]*tutor cannot check your answers/)
+ for(const n of ['1','2']){await p.selectOption('dialog [name=lessons]',n);assert.equal(await p.locator('.limitNote').count(),0)}
+ return p
+}
+checks['the lesson goes on when the limit is reached']=async browser=>{
+ const box={state:null,rev:0,limit:true},p=await open(browser,box);await learner(p)
+ await stage(p,1)
+ const label=()=>p.locator('.taskLabel').first().innerText()
+ const say=async text=>{await p.fill('#draft',text);await p.click('[data-do=answer]')}
+ assert.match(await label(),/1 of 2$/)
+ await say('One.')
+ await p.waitForSelector('dialog [data-do=limit-claude]')
+ // Going on without a check keeps the answer. Another step can be chosen as well, the answer stays as a draft.
+ await p.keyboard.press('Escape')
+ await p.click('[data-do=skip]')
+ assert.deepEqual(await p.evaluate(()=>[L.index,!!L.pending,Object.values(L.stageWork).some(x=>x.draft==='One.')]),[2,false,true])
+ await stage(p,1)
+ await p.click('[data-do=answer]')
+ await p.waitForSelector('dialog [data-do=limit-claude]')
+ // Claude is connected here, checks the waiting answer at once and stays until ChatGPT is chosen again.
+ await p.click('dialog [data-do=limit-claude]')
+ await p.fill('dialog [name=key]','sk-ant-test')
+ await p.click('dialog [type=submit]')
+ await p.waitForFunction(()=>!submitting&&/2 of 2$/.test(document.querySelector('.taskLabel').innerText))
+ assert.equal(await p.evaluate(()=>L.question),'And then?')
+ assert.deepEqual(await p.evaluate(()=>[tutorName(),S.mode,S.tutor]),['Claude','plan','Claude'])
+ await say('Two.')
+ await p.waitForFunction(()=>L.index===2&&!submitting)
+ await p.evaluate(()=>settings())
+ assert.equal(await p.locator('dialog [name=tutor]').inputValue(),'Claude')
+ await p.selectOption('dialog [name=tutor]','')
+ await p.click('dialog [type=submit]')
+ await p.waitForFunction(()=>!dialog.open&&tutorName()==='ChatGPT')
+ await stage(p,1)
+ await say('Three.')
+ await p.click('dialog [data-do=limit-skip]')
+ await p.waitForFunction(()=>!L.pending&&L.index===2&&L.chat.at(-1).text.includes('Not graded'))
  return p
 }
 

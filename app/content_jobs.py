@@ -44,17 +44,22 @@ def rule_files(job, step):
 def view(job):
     running = {step for ident, step in RUNNING if ident == job['id']}
     states = engine.states(job, running)
-    done = sum(state == 'done' for state in states.values())
+    upto = job.get('upto') or len(job['slots'])  # the learner decides how many lessons are written now
+    part = {step: state for step, state in states.items() if engine.split_step(step)[0] <= upto}
+    done = sum(state == 'done' for state in part.values())
     following = [step for step, state in states.items() if state in ('ready', 'failed') and job['state'] == 'draft']
     if job['mode'] != 'web':  # every word list makes other sections possible
         following.sort(key=urgency)
+    now, ready = [step for step in following if step in part], all(state == 'done' for state in states.values())
     return {**engine.pick(job, 'id', 'cid', 'mode', 'provider', 'model', 'writer', 'topic', 'custom', 'replace', 'state', 'revision', 'created',
                           'sources', 'prompts', 'stage'), 'level': job['brief']['level'],
             'titles': [row['title'] for row in job['rows']], 'count': len(job['slots']), 'length': job.get('length', ''),
             'added': added_lessons(job), 'finished': finished_lessons(job),
-            'steps': [dict(id=step, state=state) for step, state in states.items()], 'done': done, 'total': len(states), 'next': following,
+            'steps': [dict(id=step, state=state) for step, state in states.items()], 'done': done, 'total': len(part), 'next': now,
+            'upto': upto, 'written': sum(engine.lesson_ready(job, n) for n in range(1, len(job['slots'])+1)),
+            'resting': done == len(part) and not ready, 'later': following[0] if following and not now and not running else '',
             'parallel': 1 if job['mode'] == 'web' else PARALLEL, 'used': len(job['attempts']), 'budget': budget(job),
-            'outputLimit': OUTPUT_LIMIT if job['mode'] == 'api' else 0, 'ready': job['state'] == 'draft' and done == len(states),
+            'outputLimit': OUTPUT_LIMIT if job['mode'] == 'api' else 0, 'ready': job['state'] == 'draft' and ready,
             'failures': {step: text for step, text in job['failures'].items() if step not in running}, 'review': job['findings'],
             'rules': dict(folder=str(engine.DIRECTORY), files=rule_files(job, following[0]) if following else [])}
 
@@ -240,7 +245,7 @@ def route(app, action, data):
             return save(app, job)
         if action == 'list':
             return [engine.pick(view(job), 'id', 'topic', 'custom', 'replace', 'mode', 'state', 'created', 'titles', 'count', 'done', 'total',
-                                'length', 'stage', 'level', 'added', 'ready')
+                                'length', 'stage', 'level', 'added', 'ready', 'upto', 'resting', 'written')
                     for job in read_jobs(app, "cid=? AND state NOT IN ('published','dropped')", cid)[:12]]
         if action == 'dates':  # programmes made before the lessons carried their date
             return {job['id']: job['created'] for job in read_jobs(app, 'cid=?', cid)}
@@ -263,6 +268,11 @@ def route(app, action, data):
         if action == 'resume':
             job['state'] = 'draft' if job['state'] == 'cancelled' else job['state']
             follow_settings(app, state, job)
+            engine.refresh(course, job)
+            if 'lessons' in data:
+                amount, left = data['lessons'], [n for n in range(1, len(job['slots'])+1) if not engine.lesson_ready(job, n)]
+                engine.require(type(amount) is int and 0 <= amount <= len(job['slots']), 'wrong number of lessons')
+                job['upto'] = left[amount-1] if 0 < amount < len(left) else len(job['slots'])
             # The limit protects from endless automatic requests. Whoever continues a draft allows two more for every open section.
             job['extra'] = job.get('extra', 0)+max(0, len(job['attempts'])+2*sum(not engine.finished(job, name) for name in engine.steps(job))-budget(job))
             return save(app, job)

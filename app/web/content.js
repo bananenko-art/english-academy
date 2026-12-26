@@ -84,16 +84,17 @@ function watchWriter(list,changed=()=>{}){
  const field=dialog.querySelector('[name=writer]')
  if(field)field.onchange=()=>{$('#writerHint').textContent=writerHint(list.models.find(x=>x.value===field.value));changed(field.value)}
 }
-const claudeRow=()=>`<div class="spread wrap"><span>Claude · ${info.keys?.Claude?t('подключён для создания уроков','connected for writing lessons'):t('не подключён','not connected')}</span>
+const claudeRow=()=>`<div class="spread wrap"><span>Claude · ${info.keys?.Claude?t('подключён','connected'):t('не подключён','not connected')}</span>
  ${B('content-claude',info.keys?.Claude?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`
 let generationCustom=false,generationCourse=null,claudeBack=null
-function connectClaude(){
+function connectClaude(back){
  const form=dialog.open&&dialog.querySelector('form'),writer=form?.querySelector('[name=writer]'),state=contentDialog
  if(form?.querySelector('[name=topic]')){
   const kept=new FormData(form),custom=generationCustom,base=generationCourse
   claudeBack=()=>openContentGeneration(custom,kept,null,base)
  }else claudeBack=writer&&state?()=>renderContentGeneration(state.job):()=>settings()
- modal(t('Подключить Claude','Connect Claude'),`<p>${t('Claude сможет создавать программы и уроки. Нужен API-ключ из кабинета Claude Console, запросы оплачиваются там.','Claude can then write programmes and lessons. You need an API key from the Claude Console, where requests are billed.')}</p>
+ if(back)claudeBack=back
+ modal(t('Подключить Claude','Connect Claude'),`<p>${t('Claude сможет проверять ответы и создавать уроки. Нужен API-ключ из кабинета Claude Console, запросы оплачиваются там.','Claude can then check your answers and write lessons. You need an API key from the Claude Console, where requests are billed.')}</p>
  <a class="green" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">${t('Создать ключ в Claude Console','Create a key in the Claude Console')} ↗</a>
  ${input('key','API Key','',`type="password" autocomplete="off" maxlength="500" placeholder="${info.keys?.Claude?'••••••••':'sk-ant-…'}"`)}
  <small>${t('Войти с подпиской Claude нельзя: Anthropic не разрешает это другим приложениям. В планы Max, Ultra и Team входят ежемесячные кредиты API, их можно получить на claude.ai в разделе Settings → Billing.','Signing in with a Claude subscription is not possible: Anthropic does not allow it in other apps. The Max, Ultra and Team plans include monthly API credits, which you can claim on claude.ai under Settings → Billing.')}
@@ -196,23 +197,50 @@ function buildStatus(build){
 }
 const lessonTitles=job=>job.titles?.length?`<ol>${job.titles.map((item,n)=>`<li>${h(item)}${job.added?.includes(n+1)?` <small class="green">${t('в курсе','in your course')}</small>`:''}</li>`).join('')}</ol>${beginButton(job)}`:''
 
+// A whole course needs most of the allowance of a ChatGPT plan, and the tutor lives on the same allowance.
+// The learner decides how many lessons are written now. The others follow later and know what came before.
+let amountKept={}
+function amountField(job){
+ const left=job.count-(job.written||0)
+ if(left<2)return ''
+ const chosen=amountKept.id===job.id&&(amountKept.value!=='2'||left>2)?amountKept.value:left>2?'2':'0'
+ const row=(value,name)=>`<option value="${value}" ${value===chosen?'selected':''}>${name}</option>`
+ return `<label>${t('Сколько уроков создать сейчас?','How many lessons to write now?')}<select name="lessons">${row('1',t('1 урок','1 lesson'))}${left>2?row('2',t('2 урока · рекомендуем','2 lessons · recommended')):''}${row('0',(job.written?t('Все оставшиеся','All the rest'):t('Весь курс','The whole course'))+' · '+left)}</select></label>
+ <div id="amountNote"></div>`
+}
+function watchAmount(job,list){
+ const field=dialog.querySelector('[name=lessons]')
+ if(!field)return
+ const show=()=>{
+  amountKept={id:job.id,value:field.value}
+  const left=job.count-(job.written||0),writer=dialog.querySelector('[name=writer]')?.value||job.writer||''
+  const plan=writer?writer.startsWith('plan|'):job.mode==='plan'
+  $('#amountNote').innerHTML=field.value==='0'&&left>2?`<div class="tip limitNote" role="alert"><h3>${I('CircleAlert')} ${plan?t('Весь курс, скорее всего, израсходует весь 5-часовой лимит ChatGPT','The whole course will probably use up your entire 5-hour ChatGPT limit'):t('Весь курс — это много платных запросов','The whole course means many paid requests')}</h3>${plan?
+   t('Пока лимит не обновится, преподаватель не сможет проверять ответы, а новые уроки не создаются. Готовые части сохранятся. Чтобы заниматься без перерыва, создавайте по одному или два урока.','Until it resets, the tutor cannot check your answers and no lessons can be written. Finished parts are kept. To study without a break, write one or two lessons at a time.'):
+   t('Они оплачиваются через ваш API-ключ. Можно создавать по одному или два урока.','They are billed to your API key. You can write one or two lessons at a time.')}</div>`:
+   `<small>${field.value==='0'?'':t('Остальные можно создать позже. ','You can write the others later. ')}${t('ИИ увидит план курса, готовые уроки, их слова и сюжеты и ваши ошибки.','The AI sees the course plan, the finished lessons with their words and stories, and your mistakes.')}</small>`
+ }
+ field.onchange=show;show()
+}
+
 async function renderContentGeneration(job,current=()=>true){
  const building=builds.get(job.id)
  if(building)job=building.job
  const ready=!!job.ready,web=job.mode==='web'
- const step=ready||building?'':job.next[0]||''
+ const step=ready||building?'':job.next[0]||job.later||''
  const [record,list]=await Promise.all([step?contentAction('preview',job,{step}):null,step&&!web?loadWriters():null])
  if(!current())return
  const records=(record?.prompts||job.prompts||[]).filter(r=>!(r.step===step&&r.prompt===record.prompt))
  contentDialog={job,record,step,records}
  const status=building?buildStatus(building):ready?t('Готово к публикации','Ready to add to course'):step?
-  t('Далее — ','Next: ')+contentStepName(step)+' · '+job.done+t(' из ',' of ')+job.total:t('Запрос выполняется.','A request is still running.')
+  t('Далее — ','Next: ')+contentStepName(step)+' · '+(job.resting?t('готово уроков: ','lessons ready: ')+job.written+t(' из ',' of ')+job.count:job.done+t(' из ',' of ')+job.total):t('Запрос выполняется.','A request is still running.')
  const cost=web?t('Перенос через браузер','Browser handoff'):job.mode==='plan'?t('По подписке ChatGPT','ChatGPT plan'):t('Запросы API оплачиваются отдельно','Billable API requests')
  const failures=building?[]:Object.entries(job.failures||{})
  const fix=web&&job.failures?.[step]?.startsWith('CONTENT:')?
   'Your reply was rejected. Fix only these problems and return the complete JSON object again, with the same "request" value:\n'+job.failures[step].slice(8).trim():''
  modal(h(draftTitle(job)),`<p class="green" role="status">${h(status)}</p>
  <small>${h(job.provider)} · ${h(job.model)} · ${cost}${web?'':` · ${job.used}/${job.budget} ${t('запросов','requests')}`}${job.mode==='api'?` · ${job.outputLimit} ${t('токенов на ответ','output tokens per request')}`:''}</small>
+ ${step&&!web?amountField(job):''}
  ${writerField(list,job.writer||[job.mode,job.provider,job.model].join('|'))}
  <div id="lessonTitles">${lessonTitles(job)}</div>
  ${building?`<p>${job.custom||job.replace?t('Окно можно закрыть и заниматься дальше.','You can close this window and go on studying.'):
@@ -232,12 +260,12 @@ async function renderContentGeneration(job,current=()=>true){
   const state=contentDialog
   const submit=dialog.querySelector('[type=submit]')
   const live=()=>contentDialog===state&&dialog.open
-  const raw=$('#contentResult')?.value
+  const raw=$('#contentResult')?.value,amount=dialog.querySelector('[name=lessons]')?.value
   submit.disabled=true
   try{
    if(ready)return await publishContent(job)
    if(!web){
-    const open=await contentAction('resume',job)
+    const open=await contentAction('resume',job,amount?{lessons:Number(amount)}:{lessons:0})
     if(!live())return
     buildLessons(open).catch(fail)
     return await renderContentGeneration(open,live)
@@ -258,6 +286,7 @@ async function renderContentGeneration(job,current=()=>true){
    }
   }finally{submit.disabled=false}
  })
+ watchAmount(job)
  watchWriter(list,async writer=>{
   if(writer)await renderContentGeneration(await contentAction('writer',job,{writer}),()=>contentDialog===state&&dialog.open).catch(fail)
  })
@@ -322,6 +351,7 @@ async function buildLessons(job){
  const open=dialog.open&&contentDialog?.job.id===job.id,failure=build.failure||last
  if(build.failure==='CONFLICT')return fail(Error('CONFLICT'))
  if(build.job.state==='published')return programmeReady(open)
+ if(!failure&&!build.stop&&build.job.resting)return programmeReady(open,build.job)
  if(open)await renderContentGeneration(build.job)
  await loadDrafts()
  if(build.stop)return
@@ -344,12 +374,13 @@ function offerFirst(job){
  if(!lesson||dialog.open)return
  if(screen==='lesson')return notice(t('Первый урок новой программы готов. Он ждёт на странице «Мой курс».','The first lesson of your new programme is ready on the Course page.'))
  modal(t('Первый урок готов','Your first lesson is ready'),`<p><b>${h(lesson.title)}</b><br>${h(trGoal(lesson))}</p>
- <p>${job.state==='published'?'':t('Остальные уроки создаются в фоне и появятся в курсе сами.','The other lessons are being created in the background and will appear in your course.')}</p>`,
+ <p>${job.state==='published'||(job.written||0)>=(job.upto||job.count)?'':t('Остальные уроки создаются в фоне и появятся в курсе сами.','The other lessons are being created in the background and will appear in your course.')}</p>`,
  t('Начать урок','Start lesson'),()=>{close();return start(lesson)})
 }
 
-async function programmeReady(open){
+async function programmeReady(open,part){
  if(open){contentDialog=null;close();await go('course')}else await loadDrafts()
+ if(part)return notice(t(`Готово уроков: ${part.written} из ${part.count}. Следующие можно создать, когда они понадобятся.`,`${part.written} of ${part.count} lessons are ready. Write the next ones when you need them.`),true)
  notice(t('Все уроки программы готовы и добавлены в курс.','All lessons of the programme are ready and in your course.'),true)
 }
 
@@ -384,11 +415,11 @@ function draftRows(){
  if(drafts.cid!==C.id)return ''
  return drafts.list.filter(job=>job.done||builds.has(job.id)).map(item=>{
   const build=builds.get(item.id),job=build?.job||item,several=job.count>1
-  const state=build?t('Создаётся','In progress'):job.ready?t('Готово','Ready'):t('Приостановлено','Paused')
+  const state=build?t('Создаётся','In progress'):job.ready?t('Готово','Ready'):job.resting?t('Создан частично','Partly written'):t('Приостановлено','Paused')
   return `<div class="note spread wrap mt"><div class="fill"><b>${h(draftTitle(job))}</b><br><small>${state} · ${several?t(`готово уроков ${job.added?.length||0} из ${job.count}`,`${job.added?.length||0} of ${job.count} lessons ready`)+(build?' · '+
    (minutesLeft(build)?t(`осталось примерно ${minutesLeft(build)} мин`,`about ${minutesLeft(build)} min left`)+'. ':'')+t('Не закрывайте приложение, свернуть можно.','Keep the app open, you can minimise it.'):''):
    t('части ','sections ')+job.done+t(' из ',' of ')+job.total}</small></div>
-  ${beginButton(job)}${build?B('content-show:'+job.id,t('Открыть','Open'),'','smallbtn'):B('content-resume:'+job.id,job.ready?t('Открыть','Open'):t('Продолжить','Continue'),'Play','smallbtn')+
+  ${beginButton(job)}${build?B('content-show:'+job.id,t('Открыть','Open'),'','smallbtn'):B('content-resume:'+job.id,job.ready?t('Открыть','Open'):job.resting?t('Создать следующие','Write the next ones'):t('Продолжить','Continue'),job.resting?'Plus':'Play','smallbtn')+
    iconBtn('content-drop:'+job.id,'Trash2',t('Удалить черновик','Delete draft'))}</div>`
  }).join('')
 }
@@ -492,6 +523,7 @@ async function handleContent(kind,value){
  if(kind==='content-claude-remove'){
   if(!confirm(t('Удалить ключ Claude с этого компьютера?','Remove the Claude key from this computer?')))return
   info=await api('connect',{provider:'Claude',remove:true})
+  if(S.tutor){delete S.tutor;await save()}
   return claudeBack()
  }
  if(kind==='content-resume')return renderContentGeneration(await contentAction('resume',{id:value}))

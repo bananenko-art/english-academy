@@ -99,6 +99,12 @@ def options(app, state):
     return dict(models=rows, selected=selected, claude=any(group['provider'] == 'Claude' for group in groups))
 
 
+def tutor_model(app, key):
+    """Claude as the tutor: the newest model of the middle tier. It answers fast and costs less than the strongest."""
+    found = [m['id'] for m in listed(app, 'Claude', key) if (rank(m['id']) or [0])[0] == 2]
+    return max(found, key=lambda ident: rank(ident)[2], default=app.get('models', ai.MODELS)['Claude'])
+
+
 def chosen(app, writer):
     """The connection behind a value of the list, if it can be used."""
     mode, _, rest = str(writer).partition('|')

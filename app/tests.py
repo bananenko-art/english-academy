@@ -1,5 +1,5 @@
 """Run with the app's interpreter. No microphone or external API access."""
-import unittest, tempfile, json, sys, subprocess
+import unittest, tempfile, json, sys, subprocess, time
 from unittest.mock import patch
 from pathlib import Path
 import academy, basics, providers, tutor, office
@@ -118,6 +118,37 @@ class BasicsTest(unittest.TestCase):
         text=live.teaching(course,lesson)
         for part in ('FIRST_PHRASES','Привет!','give a hint','Never say correct'): self.assertIn(part,text)
         self.assertIn('begin the session plan',json.dumps(live.config(course,lesson)['input']))
+
+class TutorTest(unittest.TestCase):
+    """What the tutor sees of a lesson, and Claude in the place of ChatGPT."""
+    def setUp(self):
+        tasks=[dict(ask=f'Task {n}',ru='',hint='',audio='') for n in range(6)]
+        said=lambda text,stage,role='me',**more: dict(role=role,text=text,stage=stage,**more)
+        self.l=dict(id='l',kind='course',title='t',goal='g',index=1,done=False,question='Q',tasks=tasks,words=[],exercises=[],
+            chat=[dict(role='me',text='OLD WARMUP'),said('NEW WARMUP',0),said('GRAMMAR ONE',1),said('OWN TEXT',1,written=True)])
+        self.c=dict(id='c',name='Alex',language='English',locale='en-US',level='B1',goals='',prompt='',lessons=[self.l],words=[],errors=[],strictness=3)
+    def test_each_step_has_its_own_talk(self):
+        text=tutor.prompt('grade',self.c,self.l,dict(answer='x'))
+        for part in ('GRAMMAR ONE','answer 2 of 2','Do not return to the questions of the warm-up'): self.assertIn(part,text)
+        for part in ('OLD WARMUP','NEW WARMUP'): self.assertNotIn(part,text)
+        text=tutor.prompt('grade',self.c,{**self.l,'index':0},dict(answer='x'))
+        for part in ('OLD WARMUP','NEW WARMUP','answer 3 in this stage'): self.assertIn(part,text)
+        self.assertIn('GRAMMAR ONE',tutor.prompt('grade',self.c,{**self.l,'kind':'free','index':0},dict(answer='x')))
+    def test_claude_takes_the_place_of_chatgpt(self):
+        good=json.dumps(dict(feedback='Good.',success=True,complete=True,summary='ok',error=None,word=None))
+        lists={'Claude':dict(time=time.time(),models=[dict(id=x,name=x) for x in ('claude-opus-5-6','claude-sonnet-5','claude-sonnet-5-6','claude-haiku-5-5')])}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(academy,'ROOT',Path(tmp)), patch.object(academy,'attempts',set()):
+            academy.init(); academy.put('catalogue',lists)
+            state=dict(mode='plan',provider='OpenAI',tutor='Claude',courses=[self.c])
+            ask=lambda n: academy.route('ask',dict(action='grade',request=f'r{n}',rev=1,cid='c',lid='l',answer='x'))
+            with patch.object(academy,'current',return_value=(1,state)), patch.object(academy,'bill') as billed, \
+                 patch.object(academy.ai,'completion',return_value=(good,{})) as claude, patch.object(academy.plan,'complete',return_value=(good,{})) as plan:
+                with patch.object(academy.ai,'key',return_value='k'): self.assertTrue(ask(1)['complete'])
+                self.assertEqual((claude.call_args.args[:3],plan.call_count),(('Claude','claude-sonnet-5-6','k'),0))
+                with patch.object(academy.ai,'key',return_value=''): ask(2)  # the key was removed
+                state.pop('tutor')
+                with patch.object(academy.ai,'key',return_value='k'): ask(3)
+                self.assertEqual((claude.call_count,plan.call_count,billed.call_count),(1,2,3))
 
 class AcademyTest(unittest.TestCase):
     def setUp(self):

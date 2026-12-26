@@ -1113,9 +1113,22 @@ def same_course(course, job):
     return all(now[key] == job['brief'][key] for key in ('language', 'locale', 'level', 'explanationLanguage'))
 
 
+def stories(lesson):
+    """The situation of a lesson and how its texts begin, so that later lessons tell something else."""
+    texts = []
+    for stage, name in ((2, 'listening'), (4, 'reading')):
+        for task in rounds_of(lesson['tasks'][stage]) if len(lesson.get('tasks') or []) > stage else []:
+            content = task.get(name) if isinstance(task.get(name), dict) else {}
+            start = ' '.join(clean(turn.get('text')) for turn in content.get('turns') or [] if isinstance(turn, dict)) or ' '.join(map(clean, content.get('paragraphs') or []))
+            line = '. '.join(filter(None, [clean(content.get('title')), start]))[:160]
+            texts += [line] if line else []
+    found = dict(scenario=clean((lesson.get('curriculum') or {}).get('scenario'))[:600], texts=texts)
+    return {key: value for key, value in found.items() if value}
+
+
 def taught_row(lesson):
     return dict(id=lesson['id'], title=lesson['title'], grammar=(lesson.get('plan') or {}).get('grammar', ''),
-                lexis=(lesson.get('plan') or {}).get('lexis', ''), goal=clean(lesson.get('goalEN') or lesson.get('goal'))[:200],
+                lexis=(lesson.get('plan') or {}).get('lexis', ''), goal=clean(lesson.get('goalEN') or lesson.get('goal'))[:200], **stories(lesson),
                 words=[dict(id=word.get('id') or f'legacy-{n}', term=word['term'], meaning=word.get('meaning', ''), variants=word.get('variants', []))
                        for n, word in enumerate(lesson.get('words') or [], 1) if word.get('status') != 'review'])
 
@@ -1163,6 +1176,17 @@ def new_job(course, data, connection):
     if job['catalogue']:
         job['sources'] = matching_sources(brief, topic)
     return job
+
+
+def refresh(course, job):
+    """The learner may have studied for weeks between two parts of a programme. The next lessons take that into account."""
+    if job['replace']:
+        return
+    known = {lesson['id'] for lesson in job['taught']} | {slot['id'] for slot in job['slots']}
+    others = [lesson for lesson in course['lessons'] if lesson['kind'] in ('course', 'extra') and lesson['id'] not in known]
+    job['taught'] += [taught_row(lesson) for lesson in others if met(lesson)]
+    job.update(waiting=[taught_row(lesson) for lesson in others if not met(lesson)], weak=weak_points(course),
+               mistakes=mistakes_of(course, 20 if job.get('stage', 0) > 1 else 6))
 
 
 def job_from_rows(brief, rows, name, zero=False, review=False):
@@ -1266,8 +1290,9 @@ def require_open(job, step):
 
 def lessons_before(job, n):
     """Everything taught before lesson n: the course, then the earlier lessons of the batch."""
-    batch = [dict(id=slot['id'], **pick(row, 'title', 'grammar', 'lexis'), goal=row['goalEN'], words=[word for word in parts['words']['words'] if word['status'] == 'new'])
-             for slot, row, parts in zip(job['slots'][:n-1], job['rows'], job['parts']) if 'words' in parts]
+    batch = [dict(id=slot['id'], **pick(row, 'title', 'grammar', 'lexis'), goal=row['goalEN'], words=[word for word in parts['words']['words'] if word['status'] == 'new'],
+                  **pick(row, 'scenario'), **(pick(stories(assemble(job, at)), 'texts') if len(parts) == len(PARTS) else {}))
+             for at, (slot, row, parts) in enumerate(zip(job['slots'][:n-1], job['rows'], job['parts']), 1) if 'words' in parts]
     return job['taught']+batch
 
 
@@ -1352,7 +1377,8 @@ def step_data(job, step):
     policy = policy_of(job, n) if n else levels['A1-zero' if all('starter' in slot for slot in job['slots']) else brief['level']]
     data = base_data(f'{job["id"]}:{step}', brief, policy, job['rules']['languages'], job['mistakes'])
     before, waiting = lessons_before(job, n or 1), job.get('waiting', [])
-    data['taught'] = [dict(title=lesson['title'], grammar=lesson['grammar'], words=[word['term'] for word in lesson['words']]) for lesson in before[-8:]]
+    data['taught'] = [dict(title=lesson['title'], grammar=lesson['grammar'], words=[word['term'] for word in lesson['words']], **pick(lesson, 'scenario'),
+                          **(pick(lesson, 'texts') if name in ('outline', 'listening', 'reading', 'speaking') else {})) for lesson in before[-8:]]
     if not n or name in ('words', 'language'):
         data.update(history_data(before[:-8], waiting))
         data['weak'] = job.get('weak', {})
@@ -1405,14 +1431,18 @@ def compile_step(job, step):
         stored = assemble(job, n)
         notes = [f'- {item["part"]}, {item["item"]} ({item["severity"]}): {item["problem"]} Suggested correction: {item["fix"]}'
                  for item in job['findings'] if item['lesson'] == n and item['part'] in sent_back]
-        prompt += ('\n\nCORRECTIONS\nThe section exists already. An editor found the faults below. Correct them, keep everything else, and return '
-                   'the complete section.\n'+'\n'.join(notes)+'\nPREVIOUS VERSION\n'
+        prompt += ('\n\nCORRECTIONS\nThe section exists already. An editor found the faults below. Correct them and keep everything else. '
+                   'Do not write the section again: return only the values that change, in this shape instead of the one above:\n'
+                   + json.dumps({'request': f'{job["id"]}:{step}', **{part: {'changes': [{'path': '', 'value': '...'}]} for part in sent_back}})
+                   + '\n"path" leads to a value of PREVIOUS VERSION, with list items counted from 1: "choose.4" is the whole fourth item of "choose", '
+                   '"rounds.2.questions.3.answers" only its answers. "value" is the complete new value for this place.\n'+'\n'.join(notes)+'\nPREVIOUS VERSION\n'
                    + json.dumps({part: export_part(stored, part) for part in sent_back}, ensure_ascii=False))
         if 'words' in sent_back:
             prompt += '\nThe other sections already use this word list: keep every term and add none.'
     if rejected:
         prompt += (f'\n\nREJECTED REPLY\nYour previous reply was rejected for these faults:\n{faults}\nThe reply was:\n{rejected["raw"]}\n\n'
-                   'Correct every fault and return the complete corrected object, not only the changed items.')
+                   + ('Correct every fault and return all changes again, with "path" and "value".' if sent_back else
+                      'Correct every fault and return the complete corrected object, not only the changed items.'))
     return prompt
 
 
@@ -1456,6 +1486,8 @@ def read_reply(job, step, raw):
     names, faults = open_parts(job, step), []
     for part in names:
         section, check = reply.get(part, reply if len(names) == 1 else None), section_check(job, n, part)
+        if f'{n}-{part}' in job['repairs'] and isinstance(section, dict) and 'changes' in section:
+            section = corrected(export_part(assemble(job, n), part), section['changes'], check)
         fresh = check.read(part, section) if isinstance(section, dict) else check.fault('section', 'is missing')
         if check.found:
             faults += [f'{part}, {fault}' if len(names) > 1 else fault for fault in check.faults]
@@ -1468,6 +1500,24 @@ def read_reply(job, step, raw):
                     item['state'] = 'fixed'
     if faults:
         raise Rejected(faults)
+
+
+def corrected(section, changes, check):
+    """The stored section with the editor's corrections. A path that leads nowhere is a fault."""
+    section = json.loads(json.dumps(section))
+    for change in changes if isinstance(changes, list) and changes else [None]:
+        path = str(change.get('path') or '') if isinstance(change, dict) else ''
+        place, keys = section, [int(key)-1 if key.isdecimal() else key for key in path.split('.')]
+        try:
+            for key in keys[:-1]:
+                place = place[key]
+            if isinstance(place, list) != isinstance(keys[-1], int) or -1 in keys or 'value' not in change:
+                raise KeyError
+            place[keys[-1]]  # corrections replace, they add nothing
+            place[keys[-1]] = change['value']
+        except (KeyError, IndexError, TypeError):
+            check.fault('changes', f'“{path[:80]}” is not a place in the section')
+    return section
 
 
 def send_back(job, n, findings):

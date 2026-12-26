@@ -467,6 +467,28 @@ class CheckTests(unittest.TestCase):
         exercises = self.take(job, '1-grammar', situations)['grammar']['exercises']
         self.assertEqual(exercises[11]['prompt'], '(Вечером у входа.) ___ (привет), Anna!')
 
+    def test_corrections_name_only_what_changes(self):
+        job = complete(engine.new_job(new_course(), dict(custom=True, topic='Travel', review=True), PLAN), 'outline', *('1-'+part for part in engine.PARTS))
+        finding = dict(part='grammar', item='choose 4', severity='critical', problem='Two answers fit.', fix='New reason.')
+        engine.accept(job, '1-review', json.dumps(dict(findings=[finding])))
+        prompt, before = engine.compile_step(job, '1-grammar'), engine.assemble(job, 1)
+        self.assertIn('return only the values that change', prompt)
+        why = before['exercises'][5]['why']
+        for path in ('', 'choose', 'choose.0', 'choose.0.why', 'choose.40.why', 'choose.x', 'nothing', 'choose.4.why.1', 'rule.a', 7):
+            with self.subTest(path=path), self.assertRaisesRegex(providers.Problem, 'CONTENT'):
+                engine.accept(deepcopy(job), '1-grammar', json.dumps(dict(grammar=dict(changes=[dict(path=path, value='x')]))))
+        for wrong in ([], None, ['x'], [dict(path='choose.4.why')]):
+            tried = deepcopy(job)
+            with self.assertRaisesRegex(providers.Problem, 'CONTENT'):
+                engine.accept(tried, '1-grammar', json.dumps(dict(grammar=dict(changes=wrong))))
+        self.assertIn('return all changes again', engine.compile_step(tried, '1-grammar'))
+        self.assertEqual(engine.assemble(tried, 1), before)
+        engine.accept(job, '1-grammar', json.dumps(dict(grammar=dict(changes=[dict(path='choose.4.why', value=why)]))))
+        after = engine.assemble(job, 1)
+        self.assertEqual(after['exercises'][3]['why'], why)
+        before['exercises'][3]['why'] = why
+        self.assertEqual((after, job['repairs'], job['findings'][0]['state']), (before, [], 'fixed'))
+
     def test_repairs(self):
         def words(data):
             entry, item = data['words']['list'][0], data['words']['recall'][-1]
@@ -845,6 +867,85 @@ class JobCase(OfflineCase):
             step = prompt_data(prompt)['request'].rpartition(':')[2]
             return reply(prompt, change if step in steps else None), self.usage()
         return answer
+
+
+class PartTests(JobCase):
+    """The learner decides how many lessons are written now. The rest of the programme follows later."""
+    def write(self, **data):
+        view = self.action('resume', **data)
+        while view['next'] or view['finished']:
+            if view['finished']:
+                self.action('publish', rev=academy.current()[0])
+                view = self.action('status')
+            else:
+                view = self.action('run', step=view['next'][0])
+        return view
+
+    def study(self, change):
+        rev, state = academy.current()
+        change(state['courses'][0])
+        academy.route('save', dict(state=state, rev=rev))
+
+    def test_two_lessons_then_the_next(self):
+        asked = []
+        def answer(prompt, **options):
+            asked.append(prompt)
+            return reply(prompt), self.usage()
+        self.connect(answer)
+        self.begin(mode='plan', custom=False, length='recap', review=True)
+        view = self.write(lessons=2)
+        self.assertEqual((view['added'], view['done'], view['total'], view['resting'], view['written'], view['later'], view['ready']), ([1, 2], 14, 14, True, 2, '3-words', False))
+        self.assertTrue(academy.route('content/list', dict(cid=self.cid))[0]['resting'])
+        before = academy.current()[1]['courses'][0]['lessons']
+        def studied(course):
+            course['lessons'][0].update(done=True, seconds=2000)
+            course['errors'] = [dict(original='He work', better='He works', why='s', date='2026-12-26')]
+        self.study(studied)
+        asked.clear()
+        view = self.write(lessons=1)
+        self.assertEqual((view['added'], view['resting']), ([1, 2, 3], True))
+        data = prompt_data(asked[0])
+        self.assertEqual([row['title'] for row in data['taught']], [lesson['title'] for lesson in before])
+        self.assertEqual(data['taught'][0]['scenario'], before[0]['curriculum']['scenario'])
+        self.assertEqual(data['mistakes'], [dict(original='He work', better='He works')])
+        texts = next(prompt_data(prompt) for prompt in asked if prompt_data(prompt)['request'].endswith('3-reading'))['taught'][1]['texts']
+        self.assertTrue(before[1]['tasks'][4]['reading']['paragraphs'][0][:20] in ' '.join(texts))
+        view = self.write(lessons=0)
+        self.assertEqual((view['state'], view['added']), ('published', [1, 2, 3, 4, 5, 6]))
+        lessons = academy.current()[1]['courses'][0]['lessons']
+        self.assertEqual(lessons[1], before[1])
+        self.assertEqual([lesson['id'] for lesson in lessons[:2]], [lesson['id'] for lesson in before])
+        for wrong in (-1, 7, True, '2', None):
+            self.job = academy.route('content/start', dict(cid=self.cid, topic='Travel', length='recap'))['id']
+            self.refused('wrong number of lessons', 'resume', lessons=wrong)
+
+    def test_a_draft_of_the_earlier_version_goes_on(self):
+        """Stopped by the limit in the middle of a lesson, before the number of lessons could be chosen."""
+        left = [2+4*6+3]
+        def answer(prompt, **options):
+            if not left[0]:
+                raise providers.Problem('LIMIT')
+            left[0] -= 1
+            return reply(prompt), self.usage()
+        self.connect(answer)
+        self.begin(mode='plan', custom=False, length='recap', review=True)
+        with self.assertRaisesRegex(providers.Problem, 'LIMIT'):
+            self.write()
+        with academy.connect() as db:
+            job = json.loads(db.execute('SELECT payload FROM content_jobs WHERE id=?', (self.job,)).fetchone()[0])
+            job.pop('upto', None)
+            for row in job['taught']+job['waiting']:
+                row.pop('scenario', None), row.pop('texts', None)
+            content_jobs.store(db, job)
+        before = academy.current()[1]['courses'][0]['lessons']
+        view = self.action('status')
+        self.assertEqual((view['upto'], view['resting'], view['written'], len(before)), (6, False, 4, 4))
+        self.action('cancel')
+        left[0] = 99
+        view = self.write(lessons=1)
+        self.assertEqual((view['added'], view['resting']), ([1, 2, 3, 4, 5], True))
+        self.assertEqual(self.write(lessons=1)['state'], 'published')
+        self.assertEqual(academy.current()[1]['courses'][0]['lessons'][:4], before)
 
 
 class BrowserTests(JobCase):

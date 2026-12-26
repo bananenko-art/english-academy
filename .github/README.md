@@ -28,6 +28,8 @@ The app includes 32 English lessons at B1 and four starter lessons each for Engl
 
 **My courses** on the Course page lists every course with its date, level, number of lessons and progress. The home page shows only the lessons of the one you select. A course that is still being written is listed from the start, and each lesson opens when it is ready.
 
+You choose how many lessons to write at a time: one, two or the whole course. A whole course can use up the 5-hour limit of a ChatGPT plan, which the tutor also needs. The next lessons take the finished ones and your mistakes into account. If the limit is reached during a lesson, **Continue with Claude** lets Claude check your answers through your own API key (paid by use).
+
 **New course** builds on what you have already done. The app knows your earlier topics, words and mistakes and passes them to the AI, together with lessons that are still waiting. If you have several courses, choose the one to build on; the open one is preselected. Three steps lead through a level: **Foundation**, **Strengthening** and **Expansion**. The app suggests the step from your finished lessons. The home page and **Progress** show your hours against the rough size of the level.
 
 At C1 and C2 lessons are longer (over two hours) and different: long articles with an answer that disagrees, talks and fast private conversations, sentences to rewrite with a given word, and a text you revise in a second draft. The tutor also comments on correct language that is below your level.

@@ -651,6 +651,8 @@ html{scrollbar-gutter:stable;background:var(--ground)}
 #courseDrafts .fill{min-width:200px}
 .programme h2+small{display:block;color:var(--muted)}
 .item.planned,.courseGoals{color:var(--muted)}
+.limitNote h3{display:flex;gap:9px;align-items:center;margin:0 0 6px;color:inherit;font-size:18px}
+.limitNote{border:2px solid currentColor;white-space:normal}
 .courseGoals{margin:6px 0;font-size:14px}
 .coursePicker .moduleList{display:grid;gap:2px;padding-bottom:10px}
 /* An open lesson in the menu */

@@ -358,7 +358,7 @@ def route(path,d):
     action=d['action']
     with lock:
         while requests and requests[0]<time.time()-60: requests.popleft()
-        if len(requests)>36: raise Problem('LIMIT')
+        if len(requests)>36: raise Problem('BUSY')  # LIMIT means the allowance of the service
         rev,state=current()
         if rev!=d['rev']: raise Problem('CONFLICT')
         if d['request'] in attempts: raise Problem('REPEAT')
@@ -396,7 +396,11 @@ def route(path,d):
     prompt=tutor.prompt(action,c,l,d)
     if state.get('mode')=='plan':
         if action=='live': raise Problem('CONFIG')
-        content,record=plan.complete(prompt)
+        secret=ai.key(get('keys',{}),'Claude') if state.get('tutor')=='Claude' else ''
+        if secret:  # the learner has put Claude in the place of ChatGPT, for example after its limit
+            import writers
+            content,record=ai.completion('Claude',writers.tutor_model(sys.modules[__name__],secret),secret,prompt)
+        else: content,record=plan.complete(prompt)
         bill(c['id'],record)
         return tutor.validate(action,content,d,l,c)
     if state.get('mode')!='api': raise Problem('CONFIG')
