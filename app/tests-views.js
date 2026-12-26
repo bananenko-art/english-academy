@@ -21,6 +21,7 @@ async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFact
   if(name==='api/save'){if(box.slow)await new Promise(done=>setTimeout(done,box.slow));box.state=r.request().postDataJSON().state;return r.fulfill({json:{rev:++box.rev,status:'off'}})}
   if(name==='api/usage')return r.fulfill({json:[]})
   if(name==='api/content/list')return r.fulfill({json:[]})
+  if(name==='api/content/dates')return r.fulfill({json:box.dates||{}})
   if(name==='api/writers')return r.fulfill({json:{models:[]}})
   errors.push(name);return r.abort()
  })
@@ -59,6 +60,16 @@ const screens={
  intro:p=>p.evaluate(()=>{voice=null;L={kind:'intro',id:'w',guide:{target:'w',details:['The timer runs only during a lesson.','Your answers stay on this computer.']},chat:[],seconds:0,index:0,question:'',title:'Meet your tutor'};screen='lesson';paused=false;draw()}),
  trainer:p=>p.evaluate(()=>{const l=lesson({...localTrainer(),level:C.level,homework:'',turns:0,when:lessonTime(),liveStyle:randomVoice()},'trainer');l.initialStyle={...l.liveStyle};C.lessons.push(l);L=l;draw()}),
  done:p=>p.evaluate(async()=>{const l=C.lessons.pop()&&regular()[0];Object.assign(l,{done:true,summary:'Good work.',homework:'Write five sentences.',chat:[{role:'teacher',text:'How did you meet?'},{role:'me',text:'At work.'}]});await start(l)}),
+ // Three courses: the ready-made lessons, a finished one and one that is being written.
+ ...Object.fromEntries(['home','course'].map(name=>[name+'Chosen',p=>p.evaluate(async name=>{
+  const add=(id,title,done,programme)=>C.lessons.some(l=>l.id===id)||C.lessons.push({...structuredClone(regular()[1]),unit:undefined,sample:undefined,started:false,id,title,done,level:'B2',programme})
+  for(let i=0;i<4;i++)add('old'+i,'Travel '+i,true,{id:'old',length:'topic',topic:'Travelling for work'})
+  const planned=Array.from({length:12},(x,i)=>'Planned lesson '+(i+1)),made={length:'full',stage:1,topic:'Speak at work\nTell stories',created:'2026-12-26T09:00:00+00:00'}
+  for(let i=0;i<2;i++)add('new'+i,planned[i],false,{id:'new',...made})
+  const job={id:'new',cid:C.id,state:'draft',level:'B2',titles:planned,count:12,done:14,total:74,added:[1,2],finished:[],...made}
+  builds.set(job.id,{job,since:Date.now()-6e5,from:0});C.programme='new'
+  await go(name);if(name==='course'&&bookView())document.querySelector('.coursePicker').open=true
+ },name)])),
  // The last ones: a second course, begun from zero.
  zero:p=>p.evaluate(async()=>{const c=course('Alex','French','fr-FR','A1','','Russian');await addBasics(c);S.courses.push(c);C=c;S.cid=c.id;basicOrder().slice(0,30).forEach((id,i)=>c.basics.words[id]={step:i%5,box:1,due:'2026-01-01'});c.basics.n=12;c.basics.script=true;await go('home');document.querySelector('.basicsBoard details').open=true}),
  zeroCourse:p=>p.evaluate(()=>go('course')),
@@ -401,6 +412,43 @@ for(const view of ['side','book'])for(const accent of accents)checks[`${view} ${
  const p=await open(browser),faults=[];await learner(p,{view,accent})
  for(const name in screens){await screens[name](p);for(const x of await p.evaluate(pale))faults.push(name+' '+x)}
  assert.deepEqual(faults,[])
+ return p
+}
+
+checks['the chosen course fills the home page']=async browser=>{
+ const box={state:null,rev:0,dates:{old:'2026-11-02T10:00:00+00:00'}},p=await open(browser,box);await learner(p)
+ const text=q=>p.locator(q).innerText(),rows=()=>p.locator('.programmeRow').count()
+ assert.equal(await rows(),32)
+ await screens.homeChosen(p)
+ assert.equal(await rows(),12)
+ assert.equal(await p.locator('.programmeRow.planned').count(),10)
+ assert.match(await text('.hero'),/Full course · Foundation · Lesson 1 of 12/)
+ assert.match(await text('#courseBoard'),/Created 26 Dec 2026 · B2 · 12 lessons · Being written · 2 of 12 ready/)
+ await p.click('#courseBoard [data-do=course]')
+ const list=p.locator('.moduleList button')
+ assert.equal(await list.count(),3)
+ assert.match(await list.nth(1).innerText(),/Travelling for work\s+Created 2 Nov 2026 · B2 · 4 lessons\s+Completed/)
+ assert.equal(await p.locator('.moduleList [aria-current]').count(),1)
+ // The choice is kept, moves nothing and changes no lesson.
+ const before=await p.evaluate(()=>JSON.stringify(C.lessons))
+ await list.nth(1).click()
+ await p.evaluate(()=>go('home'))
+ assert.equal(await rows(),4)
+ assert.match(await text('.hero'),/You have finished this course/)
+ assert.equal(await p.evaluate(()=>JSON.stringify(C.lessons)),before)
+ await p.evaluate(()=>queue)
+ assert.equal(box.state.courses[0].programme,'old')
+ // The book opens the same choice, and a lesson started elsewhere brings its course along.
+ await p.evaluate(()=>{S.view='book';draw()})
+ await p.click('.hero [data-do=course]')
+ await p.locator('.coursePicker [data-do="programme:ready"]').click()
+ assert.match(await text('.hero'),/Ready-made lessons · Lesson 1 of 32/)
+ await p.evaluate(()=>start(C.lessons.find(l=>l.id==='new1')))
+ assert.equal(await p.evaluate(()=>C.programme),'new')
+ // Before its first lesson is there, a course already has its place and its titles.
+ await p.evaluate(()=>{S.view='side';C.lessons=C.lessons.filter(l=>l.programme?.id!=='new');const{job}=builds.get('new');Object.assign(job,{added:[],done:3});C.programme='new';return go('home')})
+ assert.match(await text('.hero'),/Your lesson is being written/)
+ assert.equal(await p.locator('.programmeRow.planned').count(),12)
  return p
 }
 

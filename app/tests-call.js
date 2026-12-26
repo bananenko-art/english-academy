@@ -62,7 +62,7 @@ function jobServer(){
    return {json:server.view(server.create({...d,mode:server.web?'web':'plan'}))}
   }
   if(action==='rules')return {json:{folder:'C:/rules',files:['common.txt']}}
-  if(action==='audit')return {json:{}}
+  if(['audit','dates'].includes(action))return {json:{}}
   const job=server.jobs[d.job]
   if(action==='cancel'){job.state='cancelled';return {json:server.view(job)}}
   if(action==='drop'){job.state='dropped';return {json:server.view(job)}}

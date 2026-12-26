@@ -49,7 +49,7 @@ def view(job):
     if job['mode'] != 'web':  # every word list makes other sections possible
         following.sort(key=urgency)
     return {**engine.pick(job, 'id', 'cid', 'mode', 'provider', 'model', 'writer', 'topic', 'custom', 'replace', 'state', 'revision', 'created',
-                          'sources', 'prompts'),
+                          'sources', 'prompts', 'stage'), 'level': job['brief']['level'],
             'titles': [row['title'] for row in job['rows']], 'count': len(job['slots']), 'length': job.get('length', ''),
             'added': added_lessons(job), 'finished': finished_lessons(job),
             'steps': [dict(id=step, state=state) for step, state in states.items()], 'done': done, 'total': len(states), 'next': following,
@@ -240,8 +240,10 @@ def route(app, action, data):
             return save(app, job)
         if action == 'list':
             return [engine.pick(view(job), 'id', 'topic', 'custom', 'replace', 'mode', 'state', 'created', 'titles', 'count', 'done', 'total',
-                                'length', 'added', 'ready')
+                                'length', 'stage', 'level', 'added', 'ready')
                     for job in read_jobs(app, "cid=? AND state NOT IN ('published','dropped')", cid)[:12]]
+        if action == 'dates':  # programmes made before the lessons carried their date
+            return {job['id']: job['created'] for job in read_jobs(app, 'cid=?', cid)}
         if action == 'audit':
             return next((view(job) for job in read_jobs(app, 'cid=?', cid)
                          if any(job['slots'][n-1]['id'] == data['lid'] for n in added_lessons(job))), {})

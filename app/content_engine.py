@@ -1525,7 +1525,7 @@ def insert(course, job, numbers=None):
         slot, places = job['slots'][n-1], {lesson['id']: at for at, lesson in enumerate(course['lessons'])}
         lesson = assemble(job, n)
         if job.get('length'):
-            lesson['programme'] = dict(id=job['id'], length=job['length'], topic=job['topic'], **({'stage': job['stage']} if job.get('stage') else {}))
+            lesson['programme'] = dict(id=job['id'], length=job['length'], topic=job['topic'], created=job['created'], **({'stage': job['stage']} if job.get('stage') else {}))
         lesson.update(id=slot['id'], kind='extra' if job['custom'] else 'course', index=0, seconds=0, done=False, chat=[],
                       question=lesson['tasks'][0]['ask'], draft='', hint=False)
         if not job['replace']:

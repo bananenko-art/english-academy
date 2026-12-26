@@ -242,7 +242,7 @@ class LessonTests(unittest.TestCase):
         self.assertEqual(data['stage'], 2)
         complete(job)
         engine.insert(course, job)
-        self.assertEqual(course['lessons'][-1]['programme'], dict(id=job['id'], length='recap', topic=job['topic'], stage=2))
+        self.assertEqual(course['lessons'][-1]['programme'], dict(id=job['id'], length='recap', topic=job['topic'], created=job['created'], stage=2))
         for wrong in ('2', 7, None):
             self.assertEqual(engine.new_job(course, dict(length='full', stage=wrong), PLAN)['stage'], 0)
 
@@ -951,6 +951,8 @@ class BrowserTests(JobCase):
         for action in ('preview', 'status', 'cancel', 'resume', 'submit', 'sent', 'run', 'publish'):
             self.refused('CONTENT:unknown draft', action, cid=self.other['id'], step='outline', raw='{}')
         self.assertEqual(self.action('list', cid=self.other['id']), [])
+        self.assertEqual(self.action('dates', cid=self.other['id']), {})
+        self.assertEqual(list(self.action('dates').values()), [self.action('status')['created']])
         self.refused('CONTENT:unknown course', 'list', cid='nobody')
         self.refused('CONTENT:unknown action', 'delete', step='outline')
         self.assertEqual(self.action('status')['state'], 'draft')
@@ -1364,6 +1366,10 @@ class ProgrammeFileTests(OfflineCase):
         self.assertEqual(json.loads(programmes.read_file(again.getvalue())), packed)
         loaded = academy.route('programme/load', dict(cid=target['id'], file=saved))['lessons']
         self.assertFalse(set(idents) & {lesson['id'] for lesson in loaded})
+        # A copy is a course of its own, also beside the original, and keeps its date.
+        groups = {lesson['programme']['id'] for lesson in loaded[:4]}
+        self.assertEqual((len(groups), loaded[0]['programme']['created']), (1, source['lessons'][0]['programme']['created']))
+        self.assertNotIn(source['lessons'][0]['programme']['id'], groups)
         self.assertEqual([engine.check_lesson(lesson) for lesson in loaded[:4]], [[]]*4)
         self.assertEqual(loaded[3]['curriculum']['reviewOf'], [lesson['id'] for lesson in loaded[:3]])
         self.assertEqual((loaded[0]['done'], loaded[0]['chat'], loaded[4]['title']), (False, [], source['lessons'][4]['title']))

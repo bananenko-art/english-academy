@@ -216,8 +216,8 @@ async function renderContentGeneration(job,current=()=>true){
  ${writerField(list,job.writer||[job.mode,job.provider,job.model].join('|'))}
  <div id="lessonTitles">${lessonTitles(job)}</div>
  ${building?`<p>${job.custom||job.replace?t('Окно можно закрыть и заниматься дальше.','You can close this window and go on studying.'):
-  t('Окно можно закрыть и заниматься: готовые уроки сами появятся в курсе. Первый обычно готов минут через десять.','You can close this window and study: finished lessons appear in your course by themselves. The first one usually takes about ten minutes.')}
- ${t('Приложение и эту вкладку оставьте открытыми. Если что-то прервётся, готовые части сохранятся.','Keep the app and this tab open. If anything is interrupted, the finished sections are kept.')}</p>`:''}
+  t(`Это сообщение можно закрыть и заниматься: готовые уроки сами появляются в курсе. Первый обычно готов минут через десять.`,`You can close this message and study: finished lessons appear in the course by themselves. The first one usually takes about ten minutes.`)}
+ ${t('Само приложение не закрывайте, свернуть его можно. Если что-то прервётся, готовые части сохранятся.','Keep the app itself open, you can minimise it. If anything is interrupted, the finished sections are kept.')}</p>`:''}
  ${failures.map(([id,text])=>`<p class="error">${h(contentStepName(id))} — ${h(message(text))}</p>`).join('')}
  ${fix?`<label>${t('Сообщение для чата об ошибке','Correction message for the chat')}<textarea id="contentFix" rows="4" readonly>${h(fix)}</textarea></label>${B('content-copy:contentFix',t('Копировать сообщение','Copy message'),'FileText','smallbtn')}`:''}
  ${record?showPrompt(record):''}
@@ -269,7 +269,7 @@ async function renderContentGeneration(job,current=()=>true){
 // a paid service is never called again without the learner. Every section is stored on arrival, so any end is only a pause.
 async function buildLessons(job){
  if(builds.has(job.id))return
- const running=new Map(),build={job,running,stop:false,failure:''}
+ const running=new Map(),build={job,running,stop:false,failure:'',since:Date.now(),from:job.done}
  builds.set(job.id,build)
  const done=new Set(),given=new Set(),tries={},again=[],pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
  let last=''
@@ -358,17 +358,35 @@ async function loadDrafts(){
  const cid=C.id
  try{
   const list=await contentApi('list')
-  if(C.id===cid)drafts={cid,list}
+  if(C.id===cid){drafts={cid,list};await dateProgrammes().catch(()=>{})}
  }catch{return}
  paintDrafts()
 }
-function paintDrafts(){if($('#courseDrafts'))$('#courseDrafts').innerHTML=draftRows()}
+// Older programmes do not carry their date. The drafts they were made from know it.
+async function dateProgrammes(){
+ const course=C,bare=C.lessons.filter(l=>l.programme&&!l.programme.created)
+ if(!bare.length||bare.every(l=>undated.has(l.programme.id)))return
+ const dates=await contentApi('dates')
+ for(const l of bare)if(dates[l.programme.id])l.programme.created=dates[l.programme.id];else undated.add(l.programme.id)
+ if(C===course&&bare.some(l=>l.programme.created))await save()
+}
+const undated=new Set()
+// Minutes the rest of a programme will take, from the pace of this run. Too few sections say nothing yet.
+function minutesLeft(build){
+ const job=build.job,made=job.done-build.from
+ return made<6||job.done>=job.total?0:Math.max(5,5*Math.ceil((Date.now()-build.since)/60000/made*(job.total-job.done)/5))
+}
+function paintDrafts(){
+ if($('#courseDrafts'))$('#courseDrafts').innerHTML=draftRows()
+ paintCourses()
+}
 function draftRows(){
  if(drafts.cid!==C.id)return ''
  return drafts.list.filter(job=>job.done||builds.has(job.id)).map(item=>{
   const build=builds.get(item.id),job=build?.job||item,several=job.count>1
   const state=build?t('Создаётся','In progress'):job.ready?t('Готово','Ready'):t('Приостановлено','Paused')
-  return `<div class="note spread wrap mt"><div class="fill"><b>${h(draftTitle(job))}</b><br><small>${state} · ${several?t('готово уроков ','lessons ready ')+(job.added?.length||0)+t(' из ',' of ')+job.count+' · ':''}${
+  return `<div class="note spread wrap mt"><div class="fill"><b>${h(draftTitle(job))}</b><br><small>${state} · ${several?t(`готово уроков ${job.added?.length||0} из ${job.count}`,`${job.added?.length||0} of ${job.count} lessons ready`)+(build?' · '+
+   (minutesLeft(build)?t(`осталось примерно ${minutesLeft(build)} мин`,`about ${minutesLeft(build)} min left`)+'. ':'')+t('Не закрывайте приложение, свернуть можно.','Keep the app open, you can minimise it.'):''):
    t('части ','sections ')+job.done+t(' из ',' of ')+job.total}</small></div>
   ${beginButton(job)}${build?B('content-show:'+job.id,t('Открыть','Open'),'','smallbtn'):B('content-resume:'+job.id,job.ready?t('Открыть','Open'):t('Продолжить','Continue'),'Play','smallbtn')+
    iconBtn('content-drop:'+job.id,'Trash2',t('Удалить черновик','Delete draft'))}</div>`
@@ -410,16 +428,16 @@ async function publishContent(job){
 // A programme as a file, without answers and results.
 function programmeFile(){
  const lessons=C.lessons.filter(l=>['course','extra'].includes(l.kind))
- const parts=[...new Map(lessons.filter(l=>l.programme).map(l=>[l.programme.id,programmeLabel(l.programme)]))]
+ const parts=courses().filter(x=>x.lessons.length).map(x=>[x.key,[x.title,x.level,courseDate(x)].filter(Boolean).join(' · '),x.lessons])
  modal(t('Программа в файле','Programme file'),`<p>${t('Документ Word: уроки, задания и ответы в конце. Его можно читать, распечатать, отправить другому и снова загрузить в приложение. Ваших ответов, результатов и записей голосов в нём нет.',
   'A Word document with the lessons, the exercises and a key at the end. Read it, print it, share it or load it back into the app. Your answers, your results and voice recordings are not included.')}</p>
  <label>${t('Загрузить из документа Word','Load from a Word document')}<input type="file" id="programmeInput" accept=".docx,.json"></label>
  ${lessons.length?`<label>${t('Сохранить в Word','Save as a Word document')}<select name="part"><option value="">${t('Все уроки курса','All lessons of the course')} · ${lessons.length}</option>${
-  parts.map(([key,name])=>`<option value="${h(key)}">${h(name)} · ${lessons.filter(l=>l.programme?.id===key).length}</option>`).join('')}</select></label>`:''}`,
+  parts.map(([key,name,own])=>`<option value="${h(key)}">${h(name)} · ${own.length}</option>`).join('')}</select></label>`:''}`,
  lessons.length?t('Сохранить в Word','Save as Word'):'',async data=>{
   await save()
-  const chosen=lessons.filter(l=>!data.part||l.programme?.id===data.part)
-  const name=[C.language,C.level,data.part?parts.find(([key])=>key===data.part)[1]:t('все уроки','all lessons')].join(' · ')
+  const chosen=data.part?parts.find(([key])=>key===data.part)[2]:lessons
+  const name=[C.language,...data.part?[]:[C.level],data.part?parts.find(([key])=>key===data.part)[1]:t('все уроки','all lessons')].join(' · ')
   const {file}=await api('programme/save',{cid:C.id,lessons:chosen.map(l=>l.id),name})
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file),x=>x.charCodeAt(0))],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}))
@@ -445,8 +463,10 @@ async function loadProgramme(field){
   (data.level!==C.level?'\n'+t('Уровень вашего курса — ','Your course level is ')+C.level:'')+
   (data.baseLanguage!==base?'\n'+t('Язык объяснений в файле — ','Explanations in the file are in ')+data.baseLanguage:'')))return
  C.lessons.push(...data.lessons)
+ const own=data.lessons.find(l=>l.kind==='course')
+ if(own)C.programme=courseKey(own)
  await save();close();await go('course')
- notice(t('Уроки добавлены в конец программы.','The lessons are at the end of your programme.'))
+ notice(t('Уроки добавлены в «Мои курсы».','The lessons are in My courses.'))
 }
 
 async function upgradeLesson(l){

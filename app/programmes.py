@@ -195,6 +195,7 @@ def unpack(text, course, validate):
         idents = [lesson['id'] for lesson in lessons]
         if len(set(idents)) != len(idents) or not all(isinstance(ident, str) and IDENT.fullmatch(ident) for ident in idents):
             raise Problem('PROGRAMME')
+        idents += [lesson['programme']['id'] for lesson in lessons if lesson.get('programme')]  # a copy is a course of its own
         fresh = {ident: str(uuid4()) for ident in idents}
         # Lessons and their words refer to each other by these ids.
         lessons = json.loads(re.sub(IDENT, lambda found: fresh.get(found[0], found[0]), json.dumps(lessons, ensure_ascii=False)))

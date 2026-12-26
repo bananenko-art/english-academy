@@ -94,6 +94,7 @@ async function run(){
       return pc.localDescription.sdp
      },d.sdp)
      return json({sdp:answer,budget:100,spent:seconds,limit:120000-seconds-5})
+    case 'content/list':return json([])
     default:errors.push(name);return route.abort()
    }
   })
