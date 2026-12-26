@@ -87,7 +87,8 @@ function watchWriter(list,changed=()=>{}){
 const claudeRow=()=>{
  const state=claudePlan()?t('подписка подключена','subscription connected'):info.keys?.Claude?t('платный API подключён','paid API connected'):''
  return `<div class="spread wrap"><span>Claude · ${state||t('не подключён','not connected')}</span>
- ${B('content-claude',state?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`
+ ${B('content-claude',state?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>
+ <small id="claudeNeeds">${t('Для Claude по подписке на этом компьютере должна быть установлена программа Claude Code.','Claude with your subscription requires the Claude Code app installed on this computer.')}</small>`
 }
 let generationCustom=false,generationCourse=null,claudeBack=null,claudeWaits=false
 // Two ways: the learner's own subscription through the program Claude Code, or a paid key. Nothing is used before a click here.

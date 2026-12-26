@@ -523,6 +523,7 @@ checks['Claude helps with the learner\'s own subscription']=async browser=>{
  await stage(p,1)
  await say('One.')
  // Not installed, installed, signed in: each step is explained, and nothing is switched on without a click.
+ assert.match(await p.locator('dialog [data-do=limit-claude]').innerText(),/Requires the Claude Code app installed on this computer/)
  await p.click('dialog [data-do=limit-claude]')
  await p.waitForSelector('#claudeInstall')
  assert.equal(box.state.tutor,undefined)
@@ -545,6 +546,7 @@ checks['Claude helps with the learner\'s own subscription']=async browser=>{
  await p.evaluate(()=>{info.plan.models=[{id:'a',name:'Astra'}];info.plan.model='a'})
  await p.click('#look .tutorNow')
  assert.deepEqual(await p.locator('dialog [name=tutor] option').allInnerTexts(),['Astra','Claude Opus','Claude Sonnet','Claude Haiku'])
+ assert.match(await p.locator('#claudeNeeds').innerText(),/requires the Claude Code app installed on this computer/)
  await p.selectOption('dialog [name=tutor]','claude|haiku')
  await p.click('dialog [type=submit]')
  await p.waitForFunction(()=>!dialog.open&&S.tutorModel==='haiku')
