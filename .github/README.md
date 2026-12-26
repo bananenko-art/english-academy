@@ -16,7 +16,7 @@ The power button also saves everything and closes the application.
 
 ## What a lesson contains
 
-The top right corner is the same on every page: language, settings, exit, learner, layout and colour. The layout switch offers two views: **Menu** keeps pages, stages and tools at the side, **Book** shows the material on the left page and the work on the right. Both have the same functions.
+The top right corner is the same on every page: tutor in use (GPT or Claude), language, settings, exit, learner, layout and colour. The layout switch offers two views: **Menu** keeps pages, stages and tools at the side, **Book** shows the material on the left page and the work on the right. Both have the same functions.
 
 A full lesson has six stages: words and warm-up, grammar, listening, role play, reading and writing, and a final task. It starts with the list of words, marked new or review. Grammar opens with a chart: the idea in one sentence, a timeline or steps, a table of forms, a comparison and a typical mistake. The full explanation opens on request. It has ten items to choose from, ten to form, and an independent task. Listening, role play, reading and writing, and the final task have two rounds with different texts or situations.
 
@@ -28,7 +28,7 @@ The app includes 32 English lessons at B1 and four starter lessons each for Engl
 
 **My courses** on the Course page lists every course with its date, level, number of lessons and progress. The home page shows only the lessons of the one you select. A course that is still being written is listed from the start, and each lesson opens when it is ready.
 
-You choose how many lessons to write at a time: one, two or the whole course. A whole course can use up the 5-hour limit of a ChatGPT plan, which the tutor also needs. The next lessons take the finished ones and your mistakes into account. If the limit is reached during a lesson, **Continue with Claude** lets Claude check your answers through your own API key (paid by use).
+You choose how many lessons to write at a time: one, two or the whole course. A whole course can use up the 5-hour limit of a ChatGPT plan, which the tutor also needs. The next lessons take the finished ones and your mistakes into account. If the limit is reached during a lesson, **Continue with Claude** lets Claude check your answers, and an unfinished course can go on with Claude as well.
 
 **New course** builds on what you have already done. The app knows your earlier topics, words and mistakes and passes them to the AI, together with lessons that are still waiting. If you have several courses, choose the one to build on; the open one is preselected. Three steps lead through a level: **Foundation**, **Strengthening** and **Expansion**. The app suggests the step from your finished lessons. The home page and **Progress** show your hours against the rough size of the level.
 
@@ -44,7 +44,7 @@ The prompts, level requirements and lengths are plain text files in `app/content
 
 ## Voice and sign-in
 
-Sign in to ChatGPT in the app. Lessons can also be written by Claude: select Connect Claude in Settings and add an API key from the Claude Console. Claude subscriptions cannot be used for signing in. When you build a course, choose the model that writes it; the strongest one is marked as recommended. Configure paid Live voice separately with an API key and check the spending limit on each PC. Allow microphone access for voice practice. Pause Live to stop the paid connection.
+Sign in to ChatGPT in the app. Claude can check your answers and write lessons too: select **Connect Claude** in Settings. It works with your own Claude subscription through [Claude Code](https://code.claude.com/docs/en/setup), Anthropic’s program, which you install and sign in to on the same PC. The app never sees your account, and the requests count towards the limits of your Claude plan. A paid API key from the Claude Console works as well. When you build a course, choose the model that writes it; the strongest one is marked as recommended. Configure paid Live voice separately with an API key and check the spending limit on each PC. Allow microphone access for voice practice. Pause Live to stop the paid connection.
 
 Listening tasks have a player with pause, rewind, speed and transcript. By default they use the free natural voices of Microsoft Edge, which need an internet connection. Windows voices are the fallback. **Voices** under the player offers Google Gemini, which acts out the whole conversation, or OpenAI. Both need your own key, are off by default and record each track once. All voices are AI-generated.
 

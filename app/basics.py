@@ -4,6 +4,7 @@ The screens and exercises are in web/basics.js. The ready phrases for English an
 import json
 import re
 
+import claude_code
 import content_engine as engine
 import content_jobs
 from providers import Problem
@@ -105,6 +106,8 @@ def create(app, state, course, topic, writer):
         if not app.plan.status().get('connected'):
             raise Problem('SIGNIN')
         raw, usage = app.plan.complete(text, timeout=content_jobs.TIMEOUT, **({'model': chosen['model']} if writer else {}))
+    elif chosen['mode'] == 'claude':
+        raw, usage = claude_code.complete(app, text, chosen['model'], timeout=content_jobs.TIMEOUT)
     else:
         key = app.ai.key(app.get('keys', {}), chosen['provider'])
         if not key:

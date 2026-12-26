@@ -139,7 +139,8 @@ def choose(mode):
     return res.stdout.decode('utf-8-sig').strip()
 def info():
     secret=get('keys',{})
-    return dict(plan=plan.status(),live=live.status(),folder=get('folder',''),backup=stat,keys={k:bool(secret.get(k) or os.getenv(ai.ENV[k])) for k in ai.MODELS},
+    import claude_code
+    return dict(plan=plan.status(),claude=claude_code.view(sys.modules[__name__]),live=live.status(),folder=get('folder',''),backup=stat,keys={k:bool(secret.get(k) or os.getenv(ai.ENV[k])) for k in ai.MODELS},
                 models=get('models',ai.MODELS),liveModel=get('liveModel',ai.VOICE),rates=get('rates',{}),speech=speech_status(),**shown)
 
 def speech_status():
@@ -256,6 +257,10 @@ def route(path,d):
     if path=='basics':
         import basics
         return basics.route(sys.modules[__name__],d)
+    if path=='claude':
+        import claude_code
+        claude_code.route(sys.modules[__name__],d)
+        return info()
     if path=='connect':
         import writers
         writers.connect(sys.modules[__name__],d)
@@ -396,8 +401,13 @@ def route(path,d):
     prompt=tutor.prompt(action,c,l,d)
     if state.get('mode')=='plan':
         if action=='live': raise Problem('CONFIG')
+        import claude_code
+        own=state.get('tutor')=='ClaudePlan' and claude_code.view(sys.modules[__name__])['connected']
         secret=ai.key(get('keys',{}),'Claude') if state.get('tutor')=='Claude' else ''
-        if secret:  # the learner has put Claude in the place of ChatGPT, for example after its limit
+        if own:  # the learner's own Claude subscription
+            model=state.get('tutorModel')
+            content,record=claude_code.complete(sys.modules[__name__],prompt,model if model in claude_code.MODELS else claude_code.TUTOR,effort='low')
+        elif secret:  # the learner has put Claude in the place of ChatGPT, for example after its limit
             import writers
             content,record=ai.completion('Claude',writers.tutor_model(sys.modules[__name__],secret),secret,prompt)
         else: content,record=plan.complete(prompt)

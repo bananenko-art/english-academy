@@ -11,8 +11,10 @@ const fmt=s=>pad(Math.floor(s/60))+':'+pad(s%60)
 const options=(values,val)=>values.map(x=>`<option ${x===val?'selected':''}>${h(x)}</option>`).join('')
 const webMode=()=>S.mode==='web'
 const planMode=()=>S.mode==='plan'
-// Claude can take the place of ChatGPT as the tutor. Everything else in the lesson stays as it is.
-const claudeTutor=()=>planMode()&&S.tutor==='Claude'&&!!info.keys?.Claude
+// Claude can take the place of ChatGPT as the tutor: by the learner's own subscription ('ClaudePlan') or by a paid key ('Claude').
+const claudeModels={opus:'Claude Opus',sonnet:'Claude Sonnet',haiku:'Claude Haiku'}
+const claudePlan=()=>!!info.claude?.connected
+const claudeTutor=()=>planMode()&&(S.tutor==='ClaudePlan'?claudePlan():S.tutor==='Claude'&&!!info.keys?.Claude)
 const cfg=()=>planMode()?claudeTutor()||!!info.plan?.connected:!webMode()&&info.keys[S.provider]
 const webSites={OpenAI:['ChatGPT','https://chatgpt.com/'],Claude:['Claude','https://claude.ai/new'],Gemini:['Gemini','https://gemini.google.com/app']}
 const siteName=()=>webSites[S.provider][0]
@@ -56,8 +58,12 @@ function corrections(result){
 }
 function message(code){
  if(String(code).startsWith('CONTENT:'))return t('Ответ ИИ не прошёл проверку и не сохранён. Причина — ','The AI reply failed the check and was not saved. Reason — ')+code.slice(8).trim().slice(0,400)
- if(code==='LIMIT'&&planMode()&&!claudeTutor())return t('Лимит ChatGPT исчерпан. Он обновляется сам, обычно в течение пяти часов.','Your ChatGPT limit is used up. It resets by itself, usually within five hours.')
+ if(code==='LIMIT'&&planMode()&&!claudeTutor())code='PLAN_LIMIT'
  const messages={
+ PLAN_LIMIT:['Лимит ChatGPT исчерпан. Он обновляется сам, обычно в течение пяти часов.','Your ChatGPT limit is used up. It resets by itself, usually within five hours.'],
+ CLAUDE_LIMIT:['Лимит подписки Claude исчерпан. Он обновляется сам, обычно в течение пяти часов.','Your Claude limit is used up. It resets by itself, usually within five hours.'],
+ CLAUDE_SIGNIN:['Подключите Claude в настройках.','Connect Claude in Settings.'],
+ CLAUDE_MISSING:['На этом компьютере нет программы Claude Code. Подключите Claude в настройках.','Claude Code is not installed on this computer. Connect Claude in Settings.'],
  LIVE_LIMIT:['Лимит Live или баланс API исчерпан.','Live allowance or API balance exhausted.'],
  LIVE_KEY:['Проверьте ключ в настройках GPT-Live.','Check the key in GPT-Live settings.'],
  LIVE_CONFIG:['Сервис отклонил настройку Live.','Live settings rejected.'],
@@ -105,31 +111,40 @@ function fail(err){
  if(err.name==='AbortError')return
  if(err.message==='SIGNIN'&&planMode()){planSettings(true);return}
  if(err.message==='LIMIT'&&planMode()&&!claudeTutor()&&!dialog.open)return limitDialog()
+ if(err.message==='CLAUDE_LIMIT'&&!dialog.open)return limitDialog(true)
+ if(['CLAUDE_SIGNIN','CLAUDE_MISSING'].includes(err.message)&&!dialog.open)return connectClaude(useClaude).catch(fail)
  if(err.message==='CONFLICT'){conflict=true;paused=true;stopVoice();stopSound()}
  notice(message(err.message),conflict)
 }
-// ChatGPT has no allowance left. The lesson can go on at once in three ways, or later.
-function limitDialog(){
+// ChatGPT or Claude has no allowance left. The lesson can go on at once in some other way, or later.
+function limitDialog(claude=false){
  const way=(act,icon,name,text)=>B(act,`<span>${name}<small>${text}</small></span>${I('ChevronRight')}`,icon,'white drillOption')
- modal(t('Лимит ChatGPT исчерпан','Your ChatGPT limit is used up'),`<p>${t('Ваша работа сохранена. Лимит обновляется сам, обычно в течение пяти часов. До этого ChatGPT не проверяет ответы и не создаёт уроки. Упражнения с готовыми ответами работают.','Your work is saved. The limit resets by itself, usually within five hours. Until then ChatGPT cannot check answers or write lessons. Exercises with a ready key still work.')}<br>${usageLink()}</p>
- <h3>${t('Как продолжить сейчас?','How would you like to go on?')}</h3>
- ${way('limit-claude','Sparkles',t('Продолжить с Claude','Continue with Claude'),info.keys?.Claude?t('Claude проверяет ответы прямо здесь. Запросы оплачиваются через ваш API-ключ.','Claude checks your answers right here. Requests are billed to your API key.'):t('Нужен API-ключ Claude Console. Запросы оплачиваются там.','You need an API key from the Claude Console. Requests are billed there.'))}
- ${way('limit-site','Globe2',t('Продолжить через сайт Claude','Continue on the Claude website'),t('Без ключа, с вашим аккаунтом Claude. Запрос и ответ вы копируете сами.','No key, with your own Claude account. You copy the request and the reply yourself.'))}
- ${L?.pending?way('limit-skip','ArrowRight',t('Дальше без проверки ответа','Go on without a check'),t('Ответ сохранится в журнале без оценки.','Your answer is kept in the journal, ungraded.')):''}`)
+ const name=claude?'Claude':'ChatGPT',ways=(claude?[
+  info.plan?.connected&&way('limit-gpt','TutorGPT',t('Вернуться к ChatGPT','Go back to ChatGPT'),t('ChatGPT проверяет ответы прямо здесь, если его лимит уже обновился.','ChatGPT checks your answers right here, if its limit has reset by now.'))]:[
+  way('limit-claude','TutorClaude',t('Продолжить с Claude','Continue with Claude'),claudePlan()?t('Claude проверяет ответы прямо здесь, в пределах вашей подписки Claude.','Claude checks your answers right here, within your Claude subscription.'):
+   info.keys?.Claude?t('Claude проверяет ответы прямо здесь. Запросы оплачиваются через ваш API-ключ.','Claude checks your answers right here. Requests are billed to your API key.'):
+   t('С вашей подпиской Claude. Подключить её нужно один раз.','With your Claude subscription. You connect it once.')),
+  way('limit-site','Globe2',t('Продолжить через сайт Claude','Continue on the Claude website'),t('Запрос и ответ вы копируете сами.','You copy the request and the reply yourself.'))]).concat(
+  L?.pending?way('limit-skip','ArrowRight',t('Дальше без проверки ответа','Go on without a check'),t('Ответ сохранится в журнале без оценки.','Your answer is kept in the journal, ungraded.')):'').filter(Boolean)
+ modal(t(`Лимит ${name} исчерпан`,`Your ${name} limit is used up`),`<p>${t(`Ваша работа сохранена. Лимит обновляется сам, обычно в течение пяти часов. До этого ${name} не проверяет ответы и не создаёт уроки. Упражнения с готовыми ответами работают.`,`Your work is saved. The limit resets by itself, usually within five hours. Until then ${name} cannot check answers or write lessons. Exercises with a ready key still work.`)}${claude?'':'<br>'+usageLink()}</p>
+ ${ways.length?`<h3>${t('Как продолжить сейчас?','How would you like to go on?')}</h3>${ways.join('')}`:''}`)
 }
-async function useClaude(){
- S.tutor='Claude'
+// The waiting answer goes to the new tutor at once.
+async function setTutor(tutor){
+ if(tutor)S.tutor=tutor;else delete S.tutor
  await save();close();draw()
- notice(t('Теперь ответы проверяет Claude. Вернуть ChatGPT можно в настройках.','Claude checks your answers now. You can go back to ChatGPT in Settings.'))
+ notice(tutor?t('Теперь ответы проверяет Claude. Вернуть ChatGPT можно в настройках.','Claude checks your answers now. You can go back to ChatGPT in Settings.'):t('Теперь ответы проверяет ChatGPT.','ChatGPT checks your answers now.'))
  if(L?.pending&&!paused&&!L.done)await submit(L.pending.text,L.pending.spoken)
 }
+const useClaude=()=>setTutor(claudePlan()?'ClaudePlan':'Claude')
 async function handleLimit(k){
- if(k==='limit-claude')return info.keys?.Claude?useClaude():connectClaude(useClaude)
+ if(k==='limit-claude')return claudePlan()||info.keys?.Claude?useClaude():connectClaude(useClaude)
+ if(k==='limit-gpt')return setTutor('')
  stopVoice();close()
  if(k==='limit-site'){S.mode='web';S.provider='Claude';S.directVersion=1;await save();draw();return}
  if(!L?.pending)return
  log('teacher',L.question);log('me',L.pending.text)
- log('note',t('Без оценки. Лимит ChatGPT был исчерпан.','Not graded. The ChatGPT limit was used up.'))
+ log('note',t(`Без оценки. Лимит ${tutorName()} был исчерпан.`,`Not graded. The ${tutorName()} limit was used up.`))
  delete L.pending
  if(L.kind!=='free')next()
  await save();draw()
@@ -275,7 +290,13 @@ const lettersPage=()=>onePage(lettersView())
 const liveTag=()=>readyLive()?'<span class="welcomeLive">Live</span>':''
 const menuItem=(act,icon,name,extra='',on=false)=>B(act,`<span class="fill">${name}</span>${extra}`,icon,on?'on':'',`title="${name}"${on?' aria-current="page"':''}`)
 const logo=()=>B('home',`<span class="mark">${I('AudioLines',22)}</span><span class="fill">English Academy</span>`,'','logo','title="English Academy"')
-const appTools=()=>B('lang',S.ui==='ru'?'EN':'RU','Languages','',`title="${S.ui==='ru'?'English':'Русский'}"`)+iconBtn('settings','Settings',t('Настройки','Settings'))+iconBtn('quit','Power',t('Закрыть приложение','Close the application'))
+// Who checks the answers now. It opens the settings, where the tutor is chosen.
+function tutorButton(){
+ const name=tutorName(),own=claudeTutor()&&S.tutor==='ClaudePlan',on=cfg()||webMode()
+ const kind={Claude:'Claude',Gemini:'Gemini'}[name]||'GPT',model=own?claudeModels[S.tutorModel]||claudeModels.sonnet:planMode()&&!claudeTutor()&&info.plan?.models?.find(m=>m.id===info.plan.model)?.name||name
+ return B('provider',`<span>${kind}</span>`,'Tutor'+kind,'tutorNow'+(on?'':' off'),`title="${on?t('Преподаватель','Tutor')+' · '+h(model):t('Преподаватель не подключён','No tutor connected')}" aria-label="${on?t('Преподаватель','Tutor')+' · '+h(model):t('Преподаватель не подключён','No tutor connected')}"`)
+}
+const appTools=()=>tutorButton()+B('lang',S.ui==='ru'?'EN':'RU','Languages','',`title="${S.ui==='ru'?'English':'Русский'}"`)+iconBtn('settings','Settings',t('Настройки','Settings'))+iconBtn('quit','Power',t('Закрыть приложение','Close the application'))
 const learnerButton=()=>B('profiles',`<span class="avatar">${h(displayName(C)[0].toUpperCase())}</span><span class="fill"><b>${h(displayName(C).slice(0,24))}</b><small>${h(C.language)} · ${h(levelName())}</small></span>${I('ChevronDown',15)}`,'','learner',`title="${t('Ученики и языки','Learners and languages')}"`)
 const courseCount=()=>{const own=openCourse();return own?`<small>${doneIn(own)} / ${own.total}</small>`:''}
 const wordCount=()=>C.words.length?`<small>${C.words.length}</small>`:''
@@ -1984,22 +2005,29 @@ function planCard(){
  return `<section class="card planConnect mt"><div class="fill"><b>${t('Подключите ChatGPT один раз для разговора с преподавателем','Connect ChatGPT once to talk with your tutor')}</b><p>${t('Урок идёт здесь. ChatGPT получает текст реплик и использует лимит подписки. Браузер может распознавать речь онлайн.','Stay here for the lesson. ChatGPT uses your plan to respond to transcripts. Your browser may process audio online.')}</p></div>${signinButton()}</section>`
 }
 function planStats(){
- const turns=usage.filter(x=>x.provider==='ChatGPT')
- return liveStats()+`<section class="card stack"><h3>ChatGPT</h3><p>${t('Запросы по подписке','Plan requests')} · ${turns.length}</p><small>${t('Общий лимит подписки показан в ChatGPT.','View your shared allowance in ChatGPT.')}</small>${usageLink()}</section>`
+ const turns=usage.filter(x=>x.provider==='ChatGPT'),own=usage.filter(x=>x.provider==='Claude plan')
+ return liveStats()+`<section class="card stack"><h3>ChatGPT</h3><p>${t('Запросы по подписке','Plan requests')} · ${turns.length}</p><small>${t('Общий лимит подписки показан в ChatGPT.','View your shared allowance in ChatGPT.')}</small>${usageLink()}
+ ${own.length?`<h3>Claude</h3><p>${t('Запросы по подписке','Plan requests')} · ${own.length}</p>`:''}</section>`
 }
 function planSettings(renew=false){
  const p=info.plan||{},connected=p.connected&&!renew
  const account=connected?`<div class="note"><span class="green bold">${I('CheckCircle2')} ChatGPT · ${t('Подключено','Connected')}</span><p>${h(p.email)}</p></div>
- ${p.models.length?`<label>${t('Модель преподавателя','Tutor model')}<select name="planModel">${p.models.map(m=>`<option value="${h(m.id)}" ${m.id===p.model?'selected':''}>${h(m.name)}</option>`).join('')}</select></label>`:B('plan-refresh',t('Получить список моделей','Load models'),'RefreshCw','outline')}
+ ${p.models.length?'':B('plan-refresh',t('Получить список моделей','Load models'),'RefreshCw','outline')}
  <div class="spread wrap">${usageLink()}${B('plan-logout',t('Отключить','Sign out'),'','smallbtn')}</div>`:
  `<p>${t('Разрешите English Academy использовать лимит вашей подписки ChatGPT. После входа вы вернётесь сюда.','Allow English Academy to use your ChatGPT plan. You will return here after sign-in.')}</p>
  ${signinButton()}${p.email?B('plan-other',t('Другой аккаунт','Another account'),'UserRound','smallbtn'):''}`
- const tutor=info.keys?.Claude?`<label>${t('Кто проверяет ответы и ведёт диалог','Who checks answers and talks with you')}<select name="tutor"><option value="">${t('ChatGPT · по подписке','ChatGPT · your plan')}</option><option value="Claude" ${claudeTutor()?'selected':''}>${t('Claude · платный API','Claude · paid API')}</option></select></label>`:''
+ // One list for everything that can check the answers. Claude stands in it before it is connected as well.
+ const now=claudeTutor()?S.tutor==='Claude'?'api':'claude|'+(claudeModels[S.tutorModel]?S.tutorModel:'sonnet'):'plan|'+(p.model||'')
+ const group=(label,rows)=>`<optgroup label="${label}">${rows.map(([value,name])=>`<option value="${h(value)}" ${value===now?'selected':''}>${h(name)}</option>`).join('')}</optgroup>`
+ const tutor=!connected&&!claudePlan()&&!info.keys?.Claude?'':`<label>${t('Модель преподавателя','Tutor model')}<select name="tutor">
+ ${connected?group('ChatGPT · '+t('по подписке','your plan'),p.models.length?p.models.map(m=>['plan|'+m.id,m.name]):[['plan|'+(p.model||''),'ChatGPT']]):claudeTutor()?'':`<option value="plan|">${t('Выберите модель','Choose a model')}</option>`}
+ ${group('Claude · '+t('по подписке','your plan'),claudePlan()?Object.entries(claudeModels).map(([id,name])=>['claude|'+id,name]):[['connect',t('Подключить Claude…','Connect Claude…')]])}
+ ${info.keys?.Claude?group('Claude · '+t('платный API','paid API'),[['api','Claude API']]):''}</select></label>`
  modal(connected?t('Настройки','Settings'):t('Подключение ChatGPT','Connect ChatGPT'),account+tutor+`
  ${claudeRow()}
  ${liveLink()}
  <a href="/guide.docx" download="English Academy.docx" class="green">${t('Как начать урок · Word','Getting started · Word')}</a>
- <small>${t('Подключение общее для всех учеников на этом компьютере. ChatGPT получает имя, контекст урока и текст ответов. Браузер может отправлять звук на распознавание онлайн.','All learners on this PC share this connection. ChatGPT receives the name, lesson context and transcripts. The browser may process audio online.')}</small>
+ <small>${t('Подключение общее для всех учеников на этом компьютере. Преподаватель (ChatGPT или Claude) получает имя, контекст урока и текст ответов. Браузер может отправлять звук на распознавание онлайн.','All learners on this PC share this connection. The tutor (ChatGPT or Claude) receives the name, lesson context and transcripts. The browser may process audio online.')}</small>
  ${!connected&&L&&!L.done&&!L.pending&&!paused?B('plan-practice',t('Практика без ИИ и оценки','Practise without AI or grading'),'Mic','outline'):''}
  ${check('mascot',t('Показывать лиса','Show the fox'),S.mascot)}
  ${strictControl()}
@@ -2010,10 +2038,18 @@ function planSettings(renew=false){
  ${B('plan-manual',t('Ручной обмен с сайтом','Manual website transfer'),'Globe2','smallbtn')}
  ${B('plan-other',t('Войти с другим аккаунтом','Sign in with another account'),'UserRound','smallbtn')}</details>`,
  saveLabel(),async d=>{
-  if(d.tutor)S.tutor=d.tutor;else delete S.tutor
-  if(d.planModel&&d.planModel!==p.model)info.plan=await api('plan/select',{model:d.planModel})
+  if(d.tutor==='connect')return connectClaude(useClaude)
+  const [kind,model]=(d.tutor||'').split('|')
+  if(kind==='api')S.tutor='Claude'
+  else if(kind==='claude'){S.tutor='ClaudePlan';S.tutorModel=model}
+  else if(kind==='plan'){
+   delete S.tutor
+   if(model&&model!==p.model)info.plan=await api('plan/select',{model})
+  }
   S.mascot=!!d.mascot;C.strictness=Number(d.strictness);await save();close();draw()
  })
+ const list=dialog.querySelector('[name=tutor]')
+ if(list)list.onchange=()=>{if(list.value==='connect')connectClaude(useClaude).catch(fail)}
 }
 async function handlePlan(action){
  if(busy||conflict)return

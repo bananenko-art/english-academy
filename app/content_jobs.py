@@ -3,6 +3,7 @@ import json
 import os
 import time
 
+import claude_code
 import content_engine as engine
 from providers import Problem
 import writers
@@ -138,6 +139,8 @@ def begin(app, state, course, job, step):
     require_current(course, job)
     if job['mode'] == 'plan' and not app.plan.status().get('connected'):
         raise Problem('SIGNIN')
+    if job['mode'] == 'claude' and not claude_code.view(app)['connected']:
+        raise Problem('CLAUDE_SIGNIN')
     key = app.ai.key(app.get('keys', {}), job['provider']) if job['mode'] == 'api' else ''
     if job['mode'] == 'api' and not key:
         raise Problem('KEY')
@@ -181,6 +184,8 @@ def run(app, cid, job, step, prompt, key):
     try:
         if job['mode'] == 'plan':
             raw, usage = app.plan.complete(prompt, timeout=timeout, **({'model': job['model']} if job.get('writer') else {}))
+        elif job['mode'] == 'claude':
+            raw, usage = claude_code.complete(app, prompt, job['model'], timeout=timeout*2)
         else:
             raw, usage = app.ai.completion(job['provider'], job['model'], key, prompt, max_output=OUTPUT_LIMIT, timeout=TIMEOUT*2)
         app.bill(cid, {**usage, 'purpose': 'lesson generation', 'job': job['id'], 'section': step})

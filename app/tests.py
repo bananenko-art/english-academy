@@ -1,8 +1,8 @@
 """Run with the app's interpreter. No microphone or external API access."""
-import unittest, tempfile, json, sys, subprocess, time
+import unittest, tempfile, json, sys, subprocess, time, os
 from unittest.mock import patch
 from pathlib import Path
-import academy, basics, providers, tutor, office
+import academy, basics, claude_code, providers, tutor, office
 import plan, live
 import lesson_start
 from uuid import uuid4
@@ -149,6 +149,72 @@ class TutorTest(unittest.TestCase):
                 state.pop('tutor')
                 with patch.object(academy.ai,'key',return_value='k'): ask(3)
                 self.assertEqual((claude.call_count,plan.call_count,billed.call_count),(1,2,3))
+
+class ClaudePlanTest(unittest.TestCase):
+    """Claude through the learner's own subscription. The program is replaced here, nothing is called."""
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        for change in (patch.object(academy,'ROOT',Path(tmp.name)),patch.object(academy,'attempts',set()),
+                       patch.object(claude_code,'program',lambda: 'claude.exe'),patch.object(claude_code.subprocess,'run',self.answer)):
+            change.start(); self.addCleanup(change.stop)
+        academy.init()
+        self.calls=[]; self.status=dict(loggedIn=True,authMethod='claude.ai',subscriptionType='pro',email='a@b.c'); self.reply=dict(is_error=False,result='Hello')
+    def answer(self,command,**options):
+        self.calls.append((command,options))
+        found=self.status if command[1]=='auth' else self.reply
+        if isinstance(found,Exception): raise found
+        return subprocess.CompletedProcess(command,0,found if isinstance(found,bytes) else json.dumps(found).encode())
+    def act(self,act): return academy.route('claude',dict(act=act))['claude']
+    def test_nothing_runs_before_it_is_switched_on(self):
+        self.assertEqual((academy.info()['claude']['connected'],self.calls),(False,[]))
+        with self.assertRaisesRegex(providers.Problem,'CLAUDE_SIGNIN'): claude_code.complete(academy,'x')
+        found=self.act('check')
+        self.assertEqual((found['signed'],found['plan'],found['connected']),(True,'pro',False))
+        with self.assertRaisesRegex(providers.Problem,'CLAUDE_SIGNIN'): claude_code.complete(academy,'x')
+        self.assertTrue(self.act('on')['connected'])
+        self.assertNotIn('a@b.c',json.dumps(academy.get('claudePlan',{})))
+        calls=len(self.calls); academy.info(); self.assertEqual(len(self.calls),calls)
+        self.assertFalse(self.act('off')['connected'])
+    def test_only_a_subscription_counts(self):
+        for status in (dict(loggedIn=False,authMethod='none'),dict(loggedIn=True,authMethod='api_key'),b'no json'):
+            self.status=status
+            with self.assertRaisesRegex(providers.Problem,'CLAUDE_SIGNIN'): self.act('on')
+        with patch.object(claude_code,'program',lambda: None):
+            self.assertFalse(self.act('check')['installed'])
+            for act in ('on','login'):
+                with self.assertRaisesRegex(providers.Problem,'CLAUDE_MISSING'): self.act(act)
+    def test_request(self):
+        self.act('on'); self.reply=dict(is_error=False,result='Привет',usage=dict(input_tokens=5,cache_read_input_tokens=7,output_tokens=3))
+        extra=dict(ANTHROPIC_API_KEY='paid',ANTHROPIC_BASE_URL='x',CLAUDECODE='1',CLAUDE_CODE_USE_BEDROCK='1',CLAUDE_CONFIG_DIR='kept')
+        with patch.dict(os.environ,extra): text,usage=claude_code.complete(academy,'Вопрос','opus',timeout=9)
+        command,options=self.calls[-1]
+        self.assertEqual((text,usage),('Привет',dict(provider='Claude plan',model='opus',inp=12,out=3)))
+        self.assertEqual((options['input'].decode(),options['timeout']),('Вопрос',9))
+        self.assertNotIn('Вопрос',command)
+        self.assertEqual({k for k in options['env'] if k.upper().startswith(('ANTHROPIC','CLAUDE'))},{'CLAUDE_CONFIG_DIR'})
+        self.assertEqual((command[command.index('--tools')+1],command[command.index('--model')+1],list(options['cwd'].iterdir())),('','opus',[]))
+        claude_code.complete(academy,'x','haiku'); self.assertNotIn('--effort',self.calls[-1][0])
+        with self.assertRaisesRegex(providers.Problem,'CONFIG'): claude_code.complete(academy,'x','--help')
+    def test_errors(self):
+        self.act('on')
+        for reply,code in ((dict(is_error=True,result="You've hit your limit · resets 3pm"),'CLAUDE_LIMIT'),(dict(is_error=True,api_error_status=429,result='x'),'CLAUDE_LIMIT'),
+                           (dict(is_error=True,api_error_status=529,result='Overloaded'),'BUSY'),(dict(is_error=True,result='Other'),'NETWORK'),(dict(result='No mark'),'NETWORK'),
+                           (b'','NETWORK'),(b'[]','NETWORK'),(dict(is_error=False,result=' '),'FORMAT'),(subprocess.TimeoutExpired('claude',1),'NETWORK'),
+                           (dict(is_error=True,result='Not logged in · Please run /login'),'CLAUDE_SIGNIN')):
+            self.reply=reply
+            with self.subTest(code=code,reply=str(reply)), self.assertRaises(providers.Problem) as caught: claude_code.complete(academy,'x')
+            self.assertEqual(str(caught.exception),code)
+        self.assertFalse(academy.info()['claude']['connected'])
+    def test_tutor(self):
+        self.act('on'); self.reply=dict(is_error=False,result=json.dumps(dict(feedback='Good.',success=True,complete=True,summary='ok',error=None,word=None)))
+        case=TutorTest(); case.setUp()
+        state=dict(mode='plan',provider='OpenAI',tutor='ClaudePlan',tutorModel='opus',courses=[case.c])
+        ask=lambda n: academy.route('ask',dict(action='grade',request=f'p{n}',rev=1,cid='c',lid='l',answer='x'))
+        with patch.object(academy,'current',return_value=(1,state)), patch.object(academy.plan,'complete',return_value=(self.reply['result'],dict(provider='ChatGPT',inp=1,out=1))) as plan:
+            self.assertTrue(ask(1)['complete']); self.assertIn('opus',self.calls[-1][0])
+            state['tutorModel']='unknown'; ask(2); self.assertIn('sonnet',self.calls[-1][0])
+            self.assertEqual(plan.call_count,0)
+            self.act('off'); ask(3); self.assertEqual(plan.call_count,1)
 
 class AcademyTest(unittest.TestCase):
     def setUp(self):

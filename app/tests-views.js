@@ -24,7 +24,15 @@ async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFact
   if(name==='api/content/cancel')return r.fulfill({json:{}})
   if(name==='api/content/preview')return r.fulfill({json:{prompt:'Prompt',prompts:[],files:[]}})
   if(name==='api/connect'){status.keys={Claude:true};status.plan.connected=true;return r.fulfill({json:status})}
-  if(name==='api/ask'){box.asked=(box.asked||0)+1;return box.limit&&box.state.tutor!=='Claude'?r.fulfill({status:400,json:{error:'LIMIT'}}):r.fulfill({json:{feedback:'Good.',success:true,complete:false,next:'And then?',summary:'ok'}})}
+  if(name==='api/claude'){
+   const {act}=r.request().postDataJSON(),c=box.claude||={};(box.acts||=[]).push(act)
+   if(act==='login')c.signed=true
+   if(act==='on'||act==='off')c.on=act==='on'
+   Object.assign(c,{plan:c.signed?'pro':'',connected:!!(c.on&&c.signed)})
+   status.plan.connected=true
+   return r.fulfill({json:{...status,claude:{...c}}})
+  }
+  if(name==='api/ask'){box.asked=(box.asked||0)+1;if(box.claudeLimit&&box.state.tutor==='ClaudePlan')return r.fulfill({status:400,json:{error:'CLAUDE_LIMIT'}});return box.limit&&!/^Claude/.test(box.state.tutor)?r.fulfill({status:400,json:{error:'LIMIT'}}):r.fulfill({json:{feedback:'Good.',success:true,complete:false,next:'And then?',summary:'ok'}})}
   if(name==='api/content/dates')return r.fulfill({json:box.dates||{}})
   if(name==='api/writers')return r.fulfill({json:{models:[]}})
   errors.push(name);return r.abort()
@@ -257,7 +265,7 @@ const checks={
     assert.deepEqual(under,[],at)
    }
    assert.deepEqual(spots[0],spots[1],name+width)
-   assert.deepEqual(await p.locator('#look>[data-do]').evaluateAll(all=>all.map(x=>x.dataset.do)),['lang','settings','quit','profiles'])
+   assert.deepEqual(await p.locator('#look>[data-do]').evaluateAll(all=>all.map(x=>x.dataset.do)),['provider','lang','settings','quit','profiles'])
   }
   return p
  },
@@ -487,22 +495,81 @@ checks['the lesson goes on when the limit is reached']=async browser=>{
  await p.waitForSelector('dialog [data-do=limit-claude]')
  // Claude is connected here, checks the waiting answer at once and stays until ChatGPT is chosen again.
  await p.click('dialog [data-do=limit-claude]')
+ await p.click('dialog details summary')
  await p.fill('dialog [name=key]','sk-ant-test')
- await p.click('dialog [type=submit]')
+ await p.click('dialog [data-do=content-claude-key]')
  await p.waitForFunction(()=>!submitting&&/2 of 2$/.test(document.querySelector('.taskLabel').innerText))
  assert.equal(await p.evaluate(()=>L.question),'And then?')
  assert.deepEqual(await p.evaluate(()=>[tutorName(),S.mode,S.tutor]),['Claude','plan','Claude'])
  await say('Two.')
  await p.waitForFunction(()=>L.index===2&&!submitting)
  await p.evaluate(()=>settings())
- assert.equal(await p.locator('dialog [name=tutor]').inputValue(),'Claude')
- await p.selectOption('dialog [name=tutor]','')
+ assert.equal(await p.locator('dialog [name=tutor]').inputValue(),'api')
+ await p.selectOption('dialog [name=tutor]','plan|')
  await p.click('dialog [type=submit]')
  await p.waitForFunction(()=>!dialog.open&&tutorName()==='ChatGPT')
  await stage(p,1)
  await say('Three.')
  await p.click('dialog [data-do=limit-skip]')
  await p.waitForFunction(()=>!L.pending&&L.index===2&&L.chat.at(-1).text.includes('Not graded'))
+ return p
+}
+
+checks['Claude helps with the learner\'s own subscription']=async browser=>{
+ const box={state:null,rev:0,limit:true},p=await open(browser,box);await learner(p)
+ const now=()=>p.locator('#look .tutorNow').getAttribute('title'),name=()=>p.locator('#look .tutorNow').textContent()
+ const say=async text=>{await p.fill('#draft',text);await p.click('[data-do=answer]')}
+ assert.deepEqual([await name(),await now()],['GPT','Tutor · ChatGPT'])
+ await stage(p,1)
+ await say('One.')
+ // Not installed, installed, signed in: each step is explained, and nothing is switched on without a click.
+ await p.click('dialog [data-do=limit-claude]')
+ await p.waitForSelector('#claudeInstall')
+ assert.equal(box.state.tutor,undefined)
+ box.claude={installed:true}
+ await p.click('dialog [type=submit]')
+ await p.evaluate(()=>{window.open=()=>{throw Error('no other window')}})
+ await p.click('dialog [data-do=content-claude-login]')
+ await p.waitForFunction(()=>/Pro · signed in/.test(dialog.innerText))
+ assert.deepEqual([box.acts,box.claude.on],[['check','check','login','check'],undefined])
+ await p.click('dialog [type=submit]')
+ await p.waitForFunction(()=>!submitting&&!dialog.open&&/2 of 2$/.test(document.querySelector('.taskLabel').innerText))
+ assert.deepEqual([box.state.tutor,await name(),await now()],['ClaudePlan','Claude','Tutor · Claude Sonnet'])
+ // The other way round: Claude has no allowance left, ChatGPT takes the same answer.
+ box.claudeLimit=true;box.limit=false
+ await say('Two.')
+ await p.click('dialog [data-do=limit-gpt]')
+ await p.waitForFunction(()=>!L.pending&&!submitting)
+ assert.deepEqual([box.state.tutor,await name()],[undefined,'GPT'])
+ // One list holds all models. The button at the top opens it.
+ await p.evaluate(()=>{info.plan.models=[{id:'a',name:'Astra'}];info.plan.model='a'})
+ await p.click('#look .tutorNow')
+ assert.deepEqual(await p.locator('dialog [name=tutor] option').allInnerTexts(),['Astra','Claude Opus','Claude Sonnet','Claude Haiku'])
+ await p.selectOption('dialog [name=tutor]','claude|haiku')
+ await p.click('dialog [type=submit]')
+ await p.waitForFunction(()=>!dialog.open&&S.tutorModel==='haiku')
+ assert.equal(await now(),'Tutor · Claude Haiku')
+ // Switched off, everything goes back to ChatGPT, and the list offers to connect Claude.
+ await p.click('#look .tutorNow');await p.click('dialog [data-do=content-claude]')
+ await p.click('dialog [data-do=content-claude-off]')
+ await p.waitForFunction(()=>!S.tutor&&/Pro · signed in/.test(dialog.innerText))
+ await p.evaluate(()=>{info.plan.models=[{id:'a',name:'Astra'}];settings()})
+ await p.selectOption('dialog [name=tutor]','connect')
+ await p.waitForFunction(()=>/Your Claude subscription/.test(dialog.innerText))
+ // A draft that stopped at the ChatGPT limit goes on with Claude.
+ const sent=[]
+ await p.exposeFunction('sent',x=>sent.push(x))
+ await p.evaluate(()=>{
+  info.claude={installed:true,signed:true,on:true,connected:true,plan:'pro'}
+  const job={id:'j',cid:C.id,state:'draft',mode:'plan',provider:'ChatGPT',model:'a',count:2,done:3,total:12,used:3,budget:30,next:['1-words'],steps:[],lessons:[],added:[],prompts:[],failures:{'1-words':'LIMIT'},title:'Course'}
+  const real=api
+  api=async(path,data)=>{const act=path.split('/')[1];if(!path.startsWith('content/')||act==='preview')return real(path,data);window.sent([act,data?.writer]);return {...job,mode:'claude',provider:'Claude',model:'opus',writer:data?.writer}}
+  return renderContentGeneration(job)
+ })
+ assert.match(await p.locator('dialog .error').first().innerText(),/Your ChatGPT limit is used up/)
+ await p.click('dialog [data-do=content-claude-draft]')
+ await p.waitForFunction(()=>/Claude plan/.test(dialog.innerText)&&!dialog.querySelector('[data-do=content-claude-draft]'))
+ assert.ok(sent.some(([act,writer])=>act==='writer'&&writer==='claude|Claude|opus'))
  return p
 }
 

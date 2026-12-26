@@ -575,8 +575,9 @@ html{scrollbar-gutter:stable;background:var(--ground)}
 #look .learner .fill{display:flex;gap:7px;align-items:baseline;min-width:0}
 #look .learner b{max-width:150px}
 #look .viewSwitch{margin-right:4px}
+#look .tutorNow.off{color:var(--muted)}#look .tutorNow.off svg{stroke-dasharray:3 3}
 /* The name needs a wide window. In others the letter stands for it. */
-@media(max-width:1239px),(max-width:1499px) and (min-height:761px),(max-width:1499px) and (max-resolution:1.49dppx){#look .learner{padding-right:4px}#look .learner>:not(.avatar){display:none}}
+@media(max-width:1239px),(max-width:1499px) and (min-height:761px),(max-width:1499px) and (max-resolution:1.49dppx){#look .learner{padding-right:4px}#look .learner>:not(.avatar),#look .tutorNow span{display:none}}
 .viewSwitch{display:flex;gap:2px;height:40px;padding:3px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px var(--line)}
 .viewSwitch button{min-height:0;padding:0 12px 0 10px;gap:6px;border-radius:17px;font-size:13px;color:var(--muted)}
 .viewSwitch svg{width:17px;height:17px}

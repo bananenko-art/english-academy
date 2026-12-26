@@ -69,14 +69,14 @@ function writerHint(x){
  const level=x.best?t('Рекомендуем: самая сильная модель сервиса, ошибок в уроках меньше.','Recommended: the strongest model of this service, fewest mistakes in lessons.'):
   x.tier>2?t('Сильная модель. Обычно быстрее и дешевле самой старшей.','A strong model, usually faster and cheaper than the top one.'):
   x.tier?t('Облегчённая модель. Для программы лучше взять модель уровнем выше.','A lighter model. For a programme, a higher tier is the better choice.'):''
- return level+' '+(x.mode==='plan'?t('Расходует лимит подписки ChatGPT.','Uses your ChatGPT plan allowance.'):
+ return level+' '+(x.mode==='plan'?t('Расходует лимит подписки ChatGPT.','Uses your ChatGPT plan allowance.'):x.mode==='claude'?t('Расходует лимит вашей подписки Claude.','Uses your Claude plan allowance.'):
   t('Запросы оплачиваются через ваш API-ключ, старшие модели стоят дороже.','Requests are billed to your API key, higher tiers cost more.'))
 }
 function writerField(list,selected=list?.selected){
  if(!list)return ''
  const groups=[...new Set(list.models.map(x=>x.provider+'|'+x.mode))],now=list.models.find(x=>x.value===selected)
  return `${list.models.length?`<label>${t('Модель для создания уроков','Model that writes the lessons')}<select name="writer" required>${now?'':`<option value="">${t('Выберите модель','Choose a model')}</option>`}
- ${groups.map(g=>`<optgroup label="${g.split('|')[0]} · ${g.endsWith('plan')?t('по подписке','your plan'):t('платный API','paid API')}">${list.models.filter(x=>x.provider+'|'+x.mode===g).map(x=>
+ ${groups.map(g=>`<optgroup label="${g.split('|')[0]} · ${g.endsWith('api')?t('платный API','paid API'):t('по подписке','your plan')}">${list.models.filter(x=>x.provider+'|'+x.mode===g).map(x=>
   `<option value="${h(x.value)}" ${x===now?'selected':''}>${h(x.name)}${x.best?' ★ '+t('рекомендуем','recommended'):''}</option>`).join('')}</optgroup>`).join('')}</select></label>
  <small id="writerHint">${writerHint(now)}</small>`:''}${list.claude?'':`<div>${B('content-claude',t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`}`
 }
@@ -84,30 +84,88 @@ function watchWriter(list,changed=()=>{}){
  const field=dialog.querySelector('[name=writer]')
  if(field)field.onchange=()=>{$('#writerHint').textContent=writerHint(list.models.find(x=>x.value===field.value));changed(field.value)}
 }
-const claudeRow=()=>`<div class="spread wrap"><span>Claude · ${info.keys?.Claude?t('подключён','connected'):t('не подключён','not connected')}</span>
- ${B('content-claude',info.keys?.Claude?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`
-let generationCustom=false,generationCourse=null,claudeBack=null
-function connectClaude(back){
+const claudeRow=()=>{
+ const state=claudePlan()?t('подписка подключена','subscription connected'):info.keys?.Claude?t('платный API подключён','paid API connected'):''
+ return `<div class="spread wrap"><span>Claude · ${state||t('не подключён','not connected')}</span>
+ ${B('content-claude',state?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>`
+}
+let generationCustom=false,generationCourse=null,claudeBack=null,claudeWaits=false
+// Two ways: the learner's own subscription through the program Claude Code, or a paid key. Nothing is used before a click here.
+async function connectClaude(back){
  const form=dialog.open&&dialog.querySelector('form'),writer=form?.querySelector('[name=writer]'),state=contentDialog
  if(form?.querySelector('[name=topic]')){
   const kept=new FormData(form),custom=generationCustom,base=generationCourse
   claudeBack=()=>openContentGeneration(custom,kept,null,base)
- }else claudeBack=writer&&state?()=>renderContentGeneration(state.job):()=>settings()
+ }else claudeBack=writer&&state?()=>renderContentGeneration(state.job):planMode()&&!info.plan?.connected?useClaude:()=>settings()
+ claudeWaits=!!back
  if(back)claudeBack=back
- modal(t('Подключить Claude','Connect Claude'),`<p>${t('Claude сможет проверять ответы и создавать уроки. Нужен API-ключ из кабинета Claude Console, запросы оплачиваются там.','Claude can then check your answers and write lessons. You need an API key from the Claude Console, where requests are billed.')}</p>
+ notice(t('Проверяю подключение Claude…','Checking the Claude connection…'))
+ await claudeCheck()
+ $('#notice').className=''
+ showClaude()
+}
+async function claudeCheck(act='check'){
+ info=await api('claude',{act})
+ paintLook()
+}
+function showClaude(){
+ const c=info.claude||{},plan=c.plan?' · '+h(c.plan[0].toUpperCase()+c.plan.slice(1)):''
+ const command='irm https://claude.ai/install.ps1 | iex'
+ const state=c.connected?`<div class="note"><span class="green bold">${I('CheckCircle2')} Claude${plan} · ${t('Подключено','Connected')}</span></div>`:
+  c.signed?`<div class="note"><span class="green bold">${I('CheckCircle2')} Claude Code${plan} · ${t('вход выполнен','signed in')}</span></div>`:
+  c.installed?`<p>${t('Войдите в свой аккаунт Claude. Откроются окно программы и страница входа Anthropic, пароль приложение не видит.','Sign in to your Claude account. A program window and the sign-in page of Anthropic open, this app never sees your password.')}</p>
+  ${B('content-claude-login',t('Войти в Claude','Sign in to Claude'),'ArrowUpRight','outline')}`:
+  `<p>${t('Сначала установите Claude Code, бесплатную программу Anthropic. Откройте PowerShell в меню «Пуск», вставьте эту строку и нажмите Enter.','First install Claude Code, the free program by Anthropic. Open PowerShell from the Start menu, paste this line and press Enter.')}</p>
+  <label>${t('Команда установки','Install command')}<input id="claudeInstall" readonly value="${command}"></label>
+  <div class="row wrap">${B('content-copy:claudeInstall',t('Копировать','Copy'),'FileText','smallbtn')}<a class="green" href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener noreferrer">${t('Инструкция Anthropic','Instructions by Anthropic')} ↗</a></div>`
+ modal(t('Подключить Claude','Connect Claude'),`<h3>${t('Ваша подписка Claude','Your Claude subscription')}</h3>
+ <p>${t('Claude проверяет ответы и создаёт уроки в пределах вашей подписки, ключ не нужен. Запросы выполняет Claude Code на этом компьютере.','Claude checks your answers and writes lessons within your subscription, no key needed. Claude Code does the work on this computer.')}</p>
+ ${state}
+ <small>${t('Лимит общий с сайтом Claude и самой программой Claude Code. На плане Pro он небольшой: создавайте по одному уроку.','The limit is shared with the Claude website and Claude Code itself. On the Pro plan it is small, so write one lesson at a time.')}</small>
+ ${c.signed?`<div class="row wrap">${B('content-claude-login',t('Войти заново','Sign in again'),'ArrowUpRight','smallbtn')}${c.connected?B('content-claude-off',t('Отключить подписку Claude','Disconnect the Claude subscription'),'X','smallbtn'):''}</div>`:''}
+ <details ${info.keys?.Claude&&!c.connected?'open':''}><summary>${t('Вместо этого платный API-ключ','A paid API key instead')}</summary>
  <a class="green" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">${t('Создать ключ в Claude Console','Create a key in the Claude Console')} ↗</a>
- ${input('key','API Key','',`type="password" autocomplete="off" maxlength="500" placeholder="${info.keys?.Claude?'••••••••':'sk-ant-…'}"`)}
- <small>${t('Войти с подпиской Claude нельзя: Anthropic не разрешает это другим приложениям. В планы Max, Ultra и Team входят ежемесячные кредиты API, их можно получить на claude.ai в разделе Settings → Billing.','Signing in with a Claude subscription is not possible: Anthropic does not allow it in other apps. The Max, Ultra and Team plans include monthly API credits, which you can claim on claude.ai under Settings → Billing.')}
- ${t('Ключ хранится в зашифрованном виде на этом компьютере. Проверка ключа бесплатна.','The key is stored encrypted on this computer. Checking it is free.')}</small>
- ${info.keys?.Claude?B('content-claude-remove',t('Удалить ключ','Remove key'),'Trash2','smallbtn'):''}`,t('Подключить','Connect'),async d=>{
-  $('#modalMsg').textContent=t('Проверяю ключ…','Checking the key…')
-  try{info=await api('connect',{provider:'Claude',key:d.key})}
-  catch(err){
-   if(err.message!=='KEY')throw err
-   return notice(t('Claude не принял этот ключ. Скопируйте его ещё раз целиком.','Claude did not accept this key. Copy the whole key again.'))
-  }
-  await claudeBack()
+ ${input('key','API Key','',`type="password" autocomplete="off" maxlength="500" placeholder="${info.keys?.Claude?'••••••••':'sk-ant-…'}"`,false)}
+ <small>${t('Запросы оплачиваются в Claude Console. Ключ хранится в зашифрованном виде на этом компьютере, проверка бесплатна.','Requests are billed in the Claude Console. The key is stored encrypted on this computer, checking it is free.')}</small>
+ <div class="row wrap">${B('content-claude-key',t('Подключить ключ','Connect the key'),'Link2','smallbtn')}${info.keys?.Claude?B('content-claude-remove',t('Удалить ключ','Remove key'),'Trash2','smallbtn'):''}</div></details>`,
+ c.connected?claudeWaits?t('Продолжить с Claude','Continue with Claude'):'':c.signed?t('Использовать подписку Claude','Use my Claude subscription'):t('Проверить снова','Check again'),async()=>{
+  $('#modalMsg').textContent=t('Проверяю подключение Claude…','Checking the Claude connection…')
+  await claudeCheck(c.signed?'on':'check')
+  if(c.signed&&claudePlan())return await claudeBack()
+  showClaude()
+  if(!info.claude?.signed)notice(info.claude?.installed?t('Вход в Claude пока не выполнен.','You are not signed in to Claude yet.'):t('Claude Code пока не найден.','Claude Code was not found yet.'))
  })
+}
+// The sign-in happens in the window of Claude Code. The dialog notices by itself when it is done.
+async function claudeLogin(){
+ await api('claude',{act:'login'})
+ const form=dialog.querySelector('form')
+ if(info.claude?.signed)return notice(t('Завершите вход в открывшемся окне, затем продолжайте здесь.','Finish signing in in the window that has opened, then go on here.'))
+ notice(t('Завершите вход в открывшемся окне. Здесь всё обновится само.','Finish signing in in the window that has opened. This page updates by itself.'))
+ for(let n=0;n<60;n++){
+  await new Promise(resolve=>setTimeout(resolve,loginPause))
+  if(!dialog.open||dialog.querySelector('form')!==form)return
+  await claudeCheck()
+  if(info.claude?.signed&&dialog.open&&dialog.querySelector('form')===form)return showClaude()
+ }
+}
+const loginPause=4000
+async function claudeKey(){
+ const key=dialog.querySelector('[name=key]').value.trim()
+ if(!key)return
+ $('#modalMsg').textContent=t('Проверяю ключ…','Checking the key…')
+ try{info=await api('connect',{provider:'Claude',key})}
+ catch(err){
+  if(err.message!=='KEY')throw err
+  return notice(t('Claude не принял этот ключ. Скопируйте его ещё раз целиком.','Claude did not accept this key. Copy the whole key again.'))
+ }
+ await claudeBack()
+}
+// A draft that ChatGPT cannot finish today goes on with Claude, from the section where it stopped.
+async function draftToClaude(){
+ const job=contentDialog.job
+ const go=async()=>renderContentGeneration(await contentAction('writer',job,{writer:'claude|Claude|opus'}))
+ return claudePlan()?go():connectClaude(()=>claudePlan()?go():renderContentGeneration(job))
 }
 // base is the course the new lessons go on from: the open one, unless the learner picks another.
 async function openContentGeneration(custom,kept,size,base=C){
@@ -214,8 +272,8 @@ function watchAmount(job,list){
  const show=()=>{
   amountKept={id:job.id,value:field.value}
   const left=job.count-(job.written||0),writer=dialog.querySelector('[name=writer]')?.value||job.writer||''
-  const plan=writer?writer.startsWith('plan|'):job.mode==='plan'
-  $('#amountNote').innerHTML=field.value==='0'&&left>2?`<div class="tip limitNote" role="alert"><h3>${I('CircleAlert')} ${plan?t('Весь курс, скорее всего, израсходует весь 5-часовой лимит ChatGPT','The whole course will probably use up your entire 5-hour ChatGPT limit'):t('Весь курс — это много платных запросов','The whole course means many paid requests')}</h3>${plan?
+  const plan=(writer?writer.split('|')[0]:job.mode)!=='api',name=(writer?writer.split('|')[0]:job.mode)==='claude'?'Claude':'ChatGPT'
+  $('#amountNote').innerHTML=field.value==='0'&&left>2?`<div class="tip limitNote" role="alert"><h3>${I('CircleAlert')} ${plan?t(`Весь курс, скорее всего, израсходует весь 5-часовой лимит ${name}`,`The whole course will probably use up your entire 5-hour ${name} limit`):t('Весь курс — это много платных запросов','The whole course means many paid requests')}</h3>${plan?
    t('Пока лимит не обновится, преподаватель не сможет проверять ответы, а новые уроки не создаются. Готовые части сохранятся. Чтобы заниматься без перерыва, создавайте по одному или два урока.','Until it resets, the tutor cannot check your answers and no lessons can be written. Finished parts are kept. To study without a break, write one or two lessons at a time.'):
    t('Они оплачиваются через ваш API-ключ. Можно создавать по одному или два урока.','They are billed to your API key. You can write one or two lessons at a time.')}</div>`:
    `<small>${field.value==='0'?'':t('Остальные можно создать позже. ','You can write the others later. ')}${t('ИИ увидит план курса, готовые уроки, их слова и сюжеты и ваши ошибки.','The AI sees the course plan, the finished lessons with their words and stories, and your mistakes.')}</small>`
@@ -234,7 +292,7 @@ async function renderContentGeneration(job,current=()=>true){
  contentDialog={job,record,step,records}
  const status=building?buildStatus(building):ready?t('Готово к публикации','Ready to add to course'):step?
   t('Далее — ','Next: ')+contentStepName(step)+' · '+(job.resting?t('готово уроков: ','lessons ready: ')+job.written+t(' из ',' of ')+job.count:job.done+t(' из ',' of ')+job.total):t('Запрос выполняется.','A request is still running.')
- const cost=web?t('Перенос через браузер','Browser handoff'):job.mode==='plan'?t('По подписке ChatGPT','ChatGPT plan'):t('Запросы API оплачиваются отдельно','Billable API requests')
+ const cost=web?t('Перенос через браузер','Browser handoff'):job.mode==='plan'?t('По подписке ChatGPT','ChatGPT plan'):job.mode==='claude'?t('По подписке Claude','Claude plan'):t('Запросы API оплачиваются отдельно','Billable API requests')
  const failures=building?[]:Object.entries(job.failures||{})
  const fix=web&&job.failures?.[step]?.startsWith('CONTENT:')?
   'Your reply was rejected. Fix only these problems and return the complete JSON object again, with the same "request" value:\n'+job.failures[step].slice(8).trim():''
@@ -246,7 +304,8 @@ async function renderContentGeneration(job,current=()=>true){
  ${building?`<p>${job.custom||job.replace?t('Окно можно закрыть и заниматься дальше.','You can close this window and go on studying.'):
   t(`Это сообщение можно закрыть и заниматься: готовые уроки сами появляются в курсе. Первый обычно готов минут через десять.`,`You can close this message and study: finished lessons appear in the course by themselves. The first one usually takes about ten minutes.`)}
  ${t('Само приложение не закрывайте, свернуть его можно. Если что-то прервётся, готовые части сохранятся.','Keep the app itself open, you can minimise it. If anything is interrupted, the finished sections are kept.')}</p>`:''}
- ${failures.map(([id,text])=>`<p class="error">${h(contentStepName(id))} — ${h(message(text))}</p>`).join('')}
+ ${failures.map(([id,text])=>`<p class="error">${h(contentStepName(id))} — ${h(message(text==='LIMIT'&&job.mode==='plan'?'PLAN_LIMIT':text))}</p>`).join('')}
+ ${job.mode==='plan'&&failures.some(([,text])=>text==='LIMIT')?B('content-claude-draft',t('Продолжить с Claude','Continue with Claude'),'TutorClaude','outline'):''}
  ${fix?`<label>${t('Сообщение для чата об ошибке','Correction message for the chat')}<textarea id="contentFix" rows="4" readonly>${h(fix)}</textarea></label>${B('content-copy:contentFix',t('Копировать сообщение','Copy message'),'FileText','smallbtn')}`:''}
  ${record?showPrompt(record):''}
  ${web&&step?`<p>${t('Откройте чат, вставьте запрос, затем перенесите весь ответ сюда.','Paste the prompt into chat, then bring the whole reply back here.')}</p>
@@ -294,7 +353,7 @@ async function renderContentGeneration(job,current=()=>true){
 }
 
 // Requests the open sections, several at a time, until the draft is complete. Closing the window does not stop it.
-// A rejected reply is asked for again, twice at most. With the ChatGPT plan a lost connection is tried again as well,
+// A rejected reply is asked for again, twice at most. With a subscription a lost connection is tried again as well,
 // a paid service is never called again without the learner. Every section is stored on arrival, so any end is only a pause.
 async function buildLessons(job){
  if(builds.has(job.id))return
@@ -311,7 +370,7 @@ async function buildLessons(job){
   if(err.message.startsWith('CONTENT:')){
    if(tries[step]<3)again.push(step)
    else{given.add(step);last=err.message}
-  }else if(job.mode==='plan'&&tries[step]<4&&(err instanceof TypeError||['NETWORK','BUSY'].includes(err.message))){
+  }else if(job.mode!=='api'&&tries[step]<4&&(err instanceof TypeError||['NETWORK','BUSY'].includes(err.message))){
    await pause(retryPause*tries[step])
    again.push(step)
   }else build.failure||=err.message
@@ -520,10 +579,19 @@ async function upgradeLesson(l){
 async function handleContent(kind,value){
  if(kind==='content-upgrade')return upgradeLesson(L)
  if(kind==='content-claude')return connectClaude()
+ if(kind==='content-claude-login'){claudeLogin().catch(fail);return} // waits on its own, everything else stays usable
+ if(kind==='content-claude-key')return claudeKey()
+ if(kind==='content-claude-draft')return draftToClaude()
+ if(kind==='content-claude-off'){
+  await claudeCheck('off')
+  if(S.tutor==='ClaudePlan'){delete S.tutor;await save()}
+  draw()
+  return showClaude()
+ }
  if(kind==='content-claude-remove'){
   if(!confirm(t('Удалить ключ Claude с этого компьютера?','Remove the Claude key from this computer?')))return
   info=await api('connect',{provider:'Claude',remove:true})
-  if(S.tutor){delete S.tutor;await save()}
+  if(S.tutor==='Claude'){delete S.tutor;await save()}
   return claudeBack()
  }
  if(kind==='content-resume')return renderContentGeneration(await contentAction('resume',{id:value}))

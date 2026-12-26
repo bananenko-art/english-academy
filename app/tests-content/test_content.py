@@ -886,6 +886,29 @@ class PartTests(JobCase):
         change(state['courses'][0])
         academy.route('save', dict(state=state, rev=rev))
 
+    def test_claude_goes_on_after_the_chatgpt_limit(self):
+        import claude_code
+        def limit(prompt, **options):
+            raise providers.Problem('LIMIT')
+        self.connect(limit)
+        view = self.begin(mode='plan', custom=False, length='recap', review=False)
+        with self.assertRaisesRegex(providers.Problem, 'LIMIT'):
+            self.action('run', step=view['next'][0])
+        writer = 'claude|Claude|opus'
+        with self.assertRaisesRegex(providers.Problem, 'CLAUDE_SIGNIN'):
+            self.action('writer', writer=writer)
+        claude_code.note(academy, installed=True, signed=True, on=True)
+        listing = academy.route('writers', {})
+        self.assertEqual([m['name'] for m in listing['models'] if m['mode'] == 'claude' and m['best']], ['Claude Opus'])
+        self.action('writer', writer=writer)
+        with patch.object(claude_code, 'complete', side_effect=lambda app, prompt, model, **options: (reply(prompt), dict(provider='Claude plan', model=model, inp=1, out=1))) as claude:
+            view = self.write(lessons=1)
+        self.assertEqual((view['added'], view['mode'], view['resting'], {call.args[2] for call in claude.call_args_list}), ([1], 'claude', True, {'opus'}))
+        claude_code.note(academy, on=False)
+        self.action('resume', lessons=1)
+        with self.assertRaisesRegex(providers.Problem, 'CLAUDE_SIGNIN'):
+            self.action('run', step=self.action('status')['next'][0])
+
     def test_two_lessons_then_the_next(self):
         asked = []
         def answer(prompt, **options):

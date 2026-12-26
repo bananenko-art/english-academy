@@ -1,5 +1,6 @@
 """The models that can write lessons: those the connected services really offer, the strongest first."""
 import json, re, time
+import claude_code
 import providers as ai
 from providers import Problem
 
@@ -73,6 +74,9 @@ def options(app, state):
         if models and not any(m['tier'] for m in models):
             models = [{**m, 'best': False} for m in models]
         groups.append(dict(mode='plan', provider='ChatGPT', models=models))
+    if claude_code.view(app)['connected']:
+        groups.append(dict(mode='claude', provider='Claude', models=[dict(id=ident, name=name, tier=TIERS[ident], best=n == 0)
+                                                                    for n, (ident, name) in enumerate(claude_code.MODELS.items())]))
     settings = app.get('models', ai.MODELS)
     for provider in ('Claude', 'OpenAI', 'Gemini'):
         try:
@@ -93,7 +97,7 @@ def options(app, state):
     values = [row['value'] for row in rows]
     saved = app.get('writer', '')
     # Nothing paid is preselected unless it was chosen before, here or as the tutor.
-    first = [row['value'] for row in rows if row['mode'] == 'plan'] if mode == 'plan' else \
+    first = [row['value'] for row in rows if row['mode'] in ('plan', 'claude')] if mode == 'plan' else \
         ['|'.join(('api', str(tutor), settings.get(tutor, '')))]
     selected = next((value for value in [saved, *first[:1]] if value in values), '')
     return dict(models=rows, selected=selected, claude=any(group['provider'] == 'Claude' for group in groups))
@@ -114,6 +118,11 @@ def chosen(app, writer):
         if not status.get('connected'):
             raise Problem('SIGNIN')
         if model not in [m['id'] for m in status.get('models', [])]:
+            raise Problem('CONFIG')
+    elif mode == 'claude' and provider == 'Claude':
+        if not claude_code.view(app)['connected']:
+            raise Problem('CLAUDE_SIGNIN')
+        if model not in claude_code.MODELS:
             raise Problem('CONFIG')
     elif mode == 'api' and provider in ai.MODELS:
         if not ai.key(app.get('keys', {}), provider):
