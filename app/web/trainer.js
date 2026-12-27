@@ -164,7 +164,7 @@ async function trainerReview(){
   const result=await promise
   if(L!==l)return
   l.summary=result.summary;l.corrections=result.errors
-  C.errors.push(...result.errors.map(e=>({...e,date:dateKey(),trainerId:l.id})))
+  logErrors(result.errors,{trainerId:l.id})
   await save()
  }finally{if(L===l)draw()}
 }

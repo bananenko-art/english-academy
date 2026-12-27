@@ -314,6 +314,15 @@ dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 .writingActions button.primary{padding:10px 14px;min-height:42px;font-size:14px}
 .writingResult{background:var(--wash);border-radius:13px;padding:12px 14px;overflow-wrap:anywhere}
 .writingResult [hidden]{display:none}
+.checkedText{display:grid;gap:6px;margin-top:10px;overflow-wrap:anywhere}
+.writingResult .checkedText{margin:0 0 14px}
+.checkedText>b{color:var(--teal);font-size:14px}
+.checkedText .outcome{display:flex;gap:6px;align-items:center;font-size:15px}
+.checkedText .outcome.warn{color:#964b17}
+.checkedText p{white-space:pre-wrap;color:var(--ink);margin-top:0}
+.checkedText details p{margin-top:8px;font-size:14px;white-space:normal}
+.checkedText s{color:#984825}
+.checkedText mark{background:var(--tint);color:var(--deep);font-weight:600;border-radius:4px;padding:0 2px}
 .writingResult b{color:var(--teal);font-size:14px}
 .writingResult p{white-space:pre-wrap;margin-top:5px}
 .writingResult p+b{display:block;margin-top:12px}
@@ -511,6 +520,7 @@ dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 .module[open] summary>svg{transform:rotate(180deg)}
 .moduleBody{padding:0 0 16px}
 .flash{max-width:680px;margin:30px auto;padding:35px;text-align:center}
+.flash .tip,.flash h2,.flash input{overflow-wrap:anywhere}
 .lessonTools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .lessonTools button,.teacherAsk{min-height:41px;font-size:14px;padding:9px 14px}
 .teacherAsk{background:var(--light);color:var(--teal);border:1px solid var(--edge)}

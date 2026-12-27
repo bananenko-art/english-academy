@@ -32,7 +32,7 @@ async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFact
    status.plan.connected=true
    return r.fulfill({json:{...status,claude:{...c}}})
   }
-  if(name==='api/ask'){box.asked=(box.asked||0)+1;if(box.claudeLimit&&box.state.tutor==='ClaudePlan')return r.fulfill({status:400,json:{error:'CLAUDE_LIMIT'}});return box.limit&&!/^Claude/.test(box.state.tutor)?r.fulfill({status:400,json:{error:'LIMIT'}}):r.fulfill({json:{feedback:'Good.',success:true,complete:false,next:'And then?',summary:'ok'}})}
+  if(name==='api/ask'){box.asked=(box.asked||0)+1;if(box.claudeLimit&&box.state.tutor==='ClaudePlan')return r.fulfill({status:400,json:{error:'CLAUDE_LIMIT'}});return box.limit&&!/^Claude/.test(box.state.tutor)?r.fulfill({status:400,json:{error:'LIMIT'}}):r.fulfill({json:box.reply?.(r.request().postDataJSON())||{feedback:'Good.',success:true,complete:false,next:'And then?',summary:'ok'}})}
   if(name==='api/content/dates')return r.fulfill({json:box.dates||{}})
   if(name==='api/writers')return r.fulfill({json:{models:[]}})
   errors.push(name);return r.abort()
@@ -572,6 +572,72 @@ checks['Claude helps with the learner\'s own subscription']=async browser=>{
  await p.click('dialog [data-do=content-claude-draft]')
  await p.waitForFunction(()=>/Claude plan/.test(dialog.innerText)&&!dialog.querySelector('[data-do=content-claude-draft]'))
  assert.ok(sent.some(([act,writer])=>act==='writer'&&writer==='claude|Claude|opus'))
+ return p
+}
+
+checks['a written answer is corrected once and never holds the lesson up']=async browser=>{
+ const wrong={original:'He go',better:'He goes',why:'Third person -s.',critical:false}
+ const box={state:null,rev:0,reply:d=>d.action==='practice'?{success:false,feedback:'Word order.'}:
+  d.action==='content_check'?{success:true,feedback:'Clear.',corrected:'She goes home.',errors:[{...wrong,original:'She go',better:'She goes'}]}:
+  {feedback:'You answered the question.',success:false,complete:false,next:'And then?',summary:'ok',corrected:'He goes to work.',error:wrong,moreErrors:[]}}
+ const p=await open(browser,box);await learner(p)
+ await p.evaluate(()=>{C.strictness=5;C.errors=[]})
+ await stage(p,1)
+ const items=()=>p.evaluate(()=>L.practice.items[L.practice.index])
+ // One attempt in the workbook: the model answer, a saved mistake, and the way on.
+ const at=kinds=>p.evaluate(async kinds=>{L.practice.index=L.exercises.findIndex((q,i)=>kinds.includes(q.kind)&&!L.practice.items[i]);draw();return L.practice.index},kinds)
+ const gap=await at(['gap','lex']),count=await p.evaluate(()=>practiceCount(L))
+ await p.fill('#practiceInput','zzz');await p.press('#practiceInput','Enter')
+ await p.waitForSelector('.checkResult .modelText')
+ assert.deepEqual(await p.evaluate(i=>[L.practice.items[i].done,practiceCount(L),C.errors.length,C.errors[0].better.includes('___'),C.errors[0].due],gap),[true,count+1,1,false,2])
+ assert.ok(await p.locator('.checkResult [data-next]').count())
+ // Trying again is possible and does not take the step back.
+ await p.click('[data-do=practice-retry]')
+ assert.equal(await p.evaluate(()=>practiceCount(L)),count+1)
+ await p.fill('#practiceInput',await p.evaluate(()=>L.exercises[L.practice.index].answers[0]));await p.press('#practiceInput','Enter')
+ assert.equal((await items()).ok,true)
+ // The tutor looks at a whole sentence, a wrong one is not asked for again.
+ await p.evaluate(()=>{const i=L.exercises.findIndex((q,i)=>q.kind!=='choice'&&!L.practice.items[i]);Object.assign(L.exercises[i],{kind:'translate',prompt:'Она идёт домой.',answers:['She goes home.']});L.practice.index=i;draw()})
+ await p.fill('#practiceInput','Home she go');await p.click('[data-do=check-practice]')
+ await p.waitForSelector('.checkResult .modelText')
+ assert.deepEqual(await p.evaluate(()=>[C.errors.at(-1).why,!!C.errors.at(-1).task]),['Word order.',true])
+ // Two answers finish the grammar talk, also at the strictest level and with mistakes.
+ const say=async text=>{await p.fill('#draft',text);await p.click('[data-do=answer]');await p.waitForFunction(()=>!submitting&&!L.pending)}
+ await say('He go to work.')
+ assert.equal(await p.locator('.checkedText s').first().innerText(),'go')
+ assert.equal(await p.locator('.checkedText mark').first().innerText(),'goes')
+ assert.match(await p.locator('.checkedText .outcome').innerText(),/Not accepted, but you can go on/)
+ await say('He go to work.')
+ assert.equal(await p.evaluate(()=>L.index),2)
+ assert.equal(await p.evaluate(()=>C.errors.filter(e=>e.better==='He goes').length),1)
+ // Role play stops after six answers.
+ await stage(p,3)
+ for(let n=0;n<6;n++){assert.deepEqual(await p.evaluate(()=>[L.index,roundAt(L)]),[3,0]);await say('He go to work.')}
+ assert.notDeepEqual(await p.evaluate(()=>[L.index,roundAt(L)]),[3,0])
+ // The writing step shows the text with its corrections and leaves the choice to the learner.
+ await stage(p,4)
+ await p.fill('#draft','He go to work.\n<b>Bye</b>');await p.click('[data-do=writing-send]')
+ await p.waitForSelector('.writingResult .checkedText')
+ assert.equal(await p.locator('.writingResult .checkedText details[open]').count(),1)
+ assert.equal(await p.locator('.writingResult b b').count(),0)
+ assert.ok(await p.locator('[data-do=skip]').isEnabled()&&await p.locator('[data-do=writing-edit]').isVisible())
+ // The mistakes come back in the cards with one attempt each.
+ await p.evaluate(async()=>{C.words=[];C.errors.forEach(e=>e.due=1);await go('words')})
+ const left=await p.evaluate(()=>dueErrors().length)
+ await p.click('[data-do=cards]')
+ const model=await p.evaluate(()=>flash.items[0].better)
+ await p.fill('#fixInput',model);await p.press('#fixInput','Enter')
+ assert.match(await p.locator('.flash').innerText(),/Correct!/)
+ await p.click('[data-do=hit]')
+ assert.deepEqual(await p.evaluate(m=>{const e=C.errors.find(e=>e.better===m);return [e.hits,e.due,e.fixed,flash.items.length]},model),[1,4,false,left-1])
+ await p.fill('#fixInput','something else');await p.click('[data-do=fix-check]')
+ assert.match(await p.locator('.flash').innerText(),/Compare with the model/)
+ await p.click('[data-do=miss]')
+ // From the list of mistakes the card leads back to it.
+ await p.evaluate(()=>go('progress'))
+ await p.locator('[data-do^="fix:"]').first().click()
+ await p.click('[data-do=show]');await p.click('[data-do=miss]')
+ assert.equal(await p.evaluate(()=>screen),'progress')
  return p
 }
 

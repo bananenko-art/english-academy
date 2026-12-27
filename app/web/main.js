@@ -35,15 +35,15 @@ const strictNames=()=>t(['Мягко','Бережно','Баланс','Стро�
 const strictTips=()=>t([
  'Только если ошибка меняет смысл. Без повторений.',
  'Важные ошибки сразу, повторяющиеся — в паузах.',
- 'Ошибки по теме и частые промахи. Преподаватель предложит повторить фразу.',
- 'Разбор после каждой реплики. Повторите исправленную фразу.',
- 'Преподаватель исправляет каждую ошибку. В Live просит повторять фразу до точного произношения.'
+ 'Ошибки по теме и частые промахи. В Live преподаватель предложит повторить фразу.',
+ 'Подробный разбор каждого ответа. В Live — с повтором исправленной фразы.',
+ 'Самый подробный разбор, с правилами. В Live просит повторять фразу до точного произношения.'
 ],[
  'Only mistakes that affect meaning. No retries.',
  'Major errors immediately, recurring ones at a pause.',
- 'Target and recurring mistakes, with a chance to try again.',
- 'Feedback after every turn. Repeat the corrected phrase.',
- 'Every error, including pronunciation in Live. Repeat until correct.'
+ 'Target and recurring mistakes. In Live you may repeat the phrase.',
+ 'Detailed feedback on every answer. In Live you repeat the corrected phrase.',
+ 'The most detailed feedback, with rules. In Live you repeat until it is correct.'
 ])
 function strictLabel(n){return strictNames()[n-1]+' · '+n+'/5'}
 function strictControl(){
@@ -55,6 +55,50 @@ function strictControl(){
 }
 function corrections(result){
  return [result.error,...(result.moreErrors||[])].filter(Boolean)
+}
+// Mistakes come back in the flashcards from the next lesson on. The same one is kept only once.
+function logErrors(items,extra={}){
+ for(const e of items){
+  if(e.original===e.better)continue
+  const same=C.errors.findIndex(x=>!x.fixed&&(e.item?x.item===e.item:x.original===e.original&&x.better===e.better))
+  if(same>=0)C.errors.splice(same,1)
+  C.errors.push({...e,...extra,date:dateKey(),due:num()+1,hits:0})
+ }
+}
+const dueErrors=()=>C.errors.filter(e=>!e.fixed&&(e.due||0)<=num()).slice(-10)
+const cardCount=()=>due().length+dueErrors().length||C.words.length
+// The learner's text with the corrections in place: what went out is crossed out, what came in is marked.
+function markedText(text,better,locale){
+ const cut=x=>[...new Intl.Segmenter(locale,{granularity:'word'}).segment(x)].map(x=>x.segment)
+ const a=cut(text.trim()),b=cut(better.trim()),head=[],tail=[]
+ while(a.length&&b.length&&a[0]===b[0]){head.push(a.shift());b.shift()}
+ while(a.length&&b.length&&a.at(-1)===b.at(-1)){tail.unshift(a.pop());b.pop()}
+ if(a.length*b.length>4e6)return h(better)
+ const w=b.length+1,same=new Uint16Array((a.length+1)*w)
+ for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
+  same[i*w+j]=a[i]===b[j]?same[(i+1)*w+j+1]+1:Math.max(same[(i+1)*w+j],same[i*w+j+1])
+ let out='',gone='',come='',kept=head.length+tail.length,i=0,j=0
+ const wrap=(tag,x)=>x.trim()?x.match(/^\s*/)[0]+`<${tag}>${h(x.trim())}</${tag}>`+x.match(/\s*$/)[0]:''
+ const flush=()=>{out+=wrap('s',gone)+(gone.trim()&&come.trim()&&!/\s$/.test(gone)?' ':'')+(come.trim()?wrap('mark',come):h(come));gone=come=''}
+ while(i<a.length||j<b.length){
+  if(i<a.length&&j<b.length&&a[i]===b[j]){flush();out+=h(a[i]);i++;j++;kept++}
+  else if(j>=b.length||i<a.length&&same[(i+1)*w+j]>=same[i*w+j+1])gone+=a[i++]
+  else come+=b[j++]
+ }
+ flush()
+ // A text that changed almost everywhere reads better without the marks.
+ return kept<(head.length+tail.length+b.length)*.4?h(better):h(head.join(''))+out+h(tail.join(''))
+}
+let markedLast=['','']
+function checkedText(x,open=false){
+ if(typeof x?.ok!=='boolean')return ''
+ const issues=x.issues||[],locale=L?.contentLanguages?.locale||C.locale,changed=x.corrected&&x.corrected.trim()!==x.text.trim()
+ const key=changed?locale+'\n'+x.text+'\n'+x.corrected:''
+ if(changed&&markedLast[0]!==key)markedLast=[key,markedText(x.text,x.corrected,locale)]
+ return `<div class="checkedText"><b class="outcome ${x.ok?'':'warn'}">${x.ok?I('Check',16)+t('Зачтено','Accepted'):t('Не зачтено, но можно идти дальше','Not accepted, but you can go on')}</b>
+ ${changed?`<b>${t('Ваш текст с исправлениями','Your text, corrected')}</b><p lang="${h(locale)}">${markedLast[1]}</p>`:''}
+ ${issues.length?`<details ${open?'open':''}><summary>${t('Почему так','Why')} · ${issues.length}</summary>${issues.map(e=>`<p><s>${h(e.original)}</s> → <span class="green bold">${h(e.better)}</span><br>${h(e.why)}</p>`).join('')}</details>
+ ${L?.kind==='demo'?'':`<small>${t('Эти ошибки сохранены и вернутся в карточках.','These mistakes are saved and will come back in your flashcards.')}</small>`}`:''}</div>`
 }
 function message(code){
  if(String(code).startsWith('CONTENT:'))return t('Ответ ИИ не прошёл проверку и не сохранён. Причина — ','The AI reply failed the check and was not saved. Reason — ')+code.slice(8).trim().slice(0,400)
@@ -243,7 +287,7 @@ window.addEventListener('resize',()=>{if(S)measureLook()})
 // Under the block the page slides behind a strip in the colour of the ground.
 window.addEventListener('scroll',()=>document.documentElement.toggleAttribute('data-scrolled',scrollY>24),{passive:true})
 // A redraw keeps the cursor in the field the learner is typing in.
-const typingField=x=>x?.matches?.('#practiceInput,#draft,#transferDraft,[data-activity]')?[x.id,x.dataset.place,x.dataset.activity,x.dataset.item].join():''
+const typingField=x=>x?.matches?.('#practiceInput,#fixInput,#draft,#transferDraft,[data-activity]')?[x.id,x.dataset.place,x.dataset.activity,x.dataset.item].join():''
 function keepCursor(render){
  const old=document.activeElement,mark=typingField(old)
  const at=mark&&[old.selectionStart,old.selectionEnd],top=mark&&old.scrollTop
@@ -514,7 +558,7 @@ function lessonActions(l){
 const greeting=()=>`<div class="inline greeting"><h1>${!preferredName()?t('Добро пожаловать','Welcome'):t('Привет','Hello')+', '+h(C.name)+'!'}</h1>${preferredName()?iconBtn('rename','PencilLine',t('Изменить имя','Change name')):''}</div>`
 const homeSetup=()=>(!preferredName()?`<form id="intro" class="card mt"><div class="fill"><b>${nameLabel()}</b><small>${nameNote()}</small></div>${nameInput()}<button class="primary" type="submit">${saveLabel()}</button></form>`:'')+(planMode()&&!cfg()?planCard():'')
 const homeNote=()=>planMode()?'':webMode()?webInfo():!cfg()?`<div class="mt spread wrap note"><span>${t('Доступны стартовые задания. Для диалога и проверки ответов подключите ИИ.','Starter exercises available. Connect AI for conversation and feedback.')}</span>${B('settings',t('Подключить ИИ','Connect AI'),'Settings','smallbtn')}</div>`:''
-// A tick stands for a step the learner has worked in and moved on from. Grammar has it once every exercise is right.
+// A tick stands for a step the learner has worked in and moved on from. Grammar has it once every exercise is answered.
 const stagePassed=(l,i)=>i===1&&l.exercises?.length?practiceCount(l)===l.exercises.length:i<l.index&&Object.keys(l.stageWork||{}).some(key=>key[0]===String(i))
 const stageNote=(l,i)=>i===1&&l.exercises?.length?practiceCount(l)+' / '+l.exercises.length:stageMinutes(l)[i]+t(' мин',' min')
 const stageMark=(l,i)=>`<span class="step${stagePassed(l,i)?' passed':''}">${stagePassed(l,i)?I('Check',14):i+1}</span>`
@@ -576,7 +620,7 @@ function weekCard(){
  return `<section class="card weekly"><h2>${t('Эта неделя','This week')}</h2>
  <div class="week">${week.map(x=>`<div><small>${x.toLocaleString(S.ui,{weekday:'short'})}</small><span class="dot ${C.activity[dateKey(x)]?'current':''} ${dateKey(x)===dateKey()?'today':''}">${C.activity[dateKey(x)]?I('Check',16):x.getDate()}</span></div>`).join('')}</div>
  <div class="stats"><div><b>${Math.round(minutes/60)}</b><small>${t('минут','minutes')}</small></div><div><b>${week.filter(x=>C.activity[dateKey(x)]).length}/7</b><small>${t('дней','days')}</small></div><div><b>${C.lessons.filter(x=>x.kind!=='trainer'&&week.some(a=>dateKey(a)===x.finished)).length}</b><small>${t('уроков','lessons')}</small></div></div>${levelLine()}
- <div class="weekActions">${C.words.length?B('cards',t('Карточки','Flashcards')+' · '+(due().length||C.words.length),'Layers3','outline'):''}${bookView()?'':planButton('outline')}</div></section>`
+ <div class="weekActions">${cardCount()?B('cards',t('Карточки','Flashcards')+' · '+cardCount(),'Layers3','outline'):''}${bookView()?'':planButton('outline')}</div></section>`
 }
 function home(){
  const l=actLesson()
@@ -600,15 +644,26 @@ function courseView(){
 function wordView(){
  const asking=screen==='flash' // the list beside the cards must not give the answers away
  const title=`<h1>${t('Мой словарь','Vocabulary')}</h1>`,add=B('word',t('Добавить','Add'),'Plus',bookView()?'smallbtn':'white')
- const start=C.words.length?B('cards',t('Карточки','Flashcards')+' · '+(due().length||C.words.length),'Layers3','primary'):''
+ const start=cardCount()?B('cards',t('Карточки','Flashcards')+' · '+cardCount(),'Layers3','primary'):''
  const rows=C.words.length?C.words.map((w,i)=>`<div class="row item">${iconBtn('sayword:'+i,'Volume2',t('Прослушать','Listen'))}<div class="fill"><b>${h(w.term)}</b>${asking?'':` — ${h(w.meaning)}<p>${h(w.example)}</p>`}</div><small>${w.due<=num()?t('Пора повторить','Due now'):t('Урок ','Lesson ')+w.due}</small></div>`).join(''):`<p>${t('Здесь появятся выражения из ваших уроков.','Expressions from lessons will appear here.')}</p>`
  if(!bookView())return `<div class="spread wrap mb">${title}<div class="row wrap">${add}${start}</div></div><div class="card">${rows}</div>`
  return spread(pageBody(`<div class="spread wrap">${title}<div class="row wrap tight">${lettersOffered()?B('letters',t('Буквы и звуки','Letters and sounds'),'AudioLines','smallbtn'):''}${add}</div></div>${rows}`),pageBody(screen==='flash'?flashCard():
-  `<div class="stack flash"><h2>${t('Карточки','Flashcards')}</h2><p>${t('Слово на лицевой стороне, перевод и пример на обратной. Слова, которые вы не вспомнили, вернутся на следующем уроке.','The word is on the front, its meaning and an example on the back. Words you miss come back in the next lesson.')}</p>
-  <p><b>${t('К повторению','Due for review')} · ${due().length}</b></p><div>${start}</div></div>`),'words')
+  `<div class="stack flash"><h2>${t('Карточки','Flashcards')}</h2><p>${t('Слово на лицевой стороне, перевод и пример на обратной. Слова, которые вы не вспомнили, вернутся на следующем уроке. Здесь же вы исправляете свои прежние ошибки.','The word is on the front, its meaning and an example on the back. Words you miss come back in the next lesson. Your earlier mistakes come here to be corrected as well.')}</p>
+  <p><b>${t('К повторению','Due for review')} · ${due().length+dueErrors().length}</b></p><div>${start}</div></div>`),'words')
+}
+// A mistake from an earlier answer: one attempt, then the model. The learner decides about other wording.
+function fixCard(e){
+ const typed=flash.text?.trim(),model=`<h2 lang="${h(C.locale)}">${h(e.better)}</h2><p class="break">${h(e.why)}</p>`
+ return `<div class="card stack flash"><div class="spread">${B(flash.back||'words',flash.back?t('Прогресс','Progress'):t('Словарь','Vocabulary'),'ArrowLeft','smallbtn')}<small>${t('Осталось','Remaining')} · ${flash.items.length}</small></div>
+ <p>${t('Исправьте свою фразу','Correct your own phrase')}</p>${e.task?`<p class="bold">${h(e.task)}</p>`:''}<div class="tip" lang="${h(C.locale)}">${h(e.original)}</div>
+ ${flash.shown?`<strong role="status" class="green">${flash.ok?t('Верно!','Correct!'):typed?t('Сравните с образцом.','Compare with the model.'):t('Образец ответа','Model answer')}</strong>${typed&&!flash.ok?`<p class="break">${h(typed)}</p>`:''}${model}
+ ${flash.ok?B('hit',t('Дальше','Next')+I('ArrowRight'),'','primary'):typed?`<div class="grid2">${B('miss',t('Повторить позже','Again later'),'RotateCcw','white')}${B('hit',t('Мой вариант подходит','My version is fine'),'Check','primary')}</div>`:B('miss',t('Повторить позже','Again later'),'RotateCcw','primary')}`:
+ `<input id="fixInput" autocomplete="off" spellcheck="false" maxlength="1500" aria-label="${t('Исправленная фраза','Corrected phrase')}" placeholder="${t('Ваш вариант','Your answer')}" value="${h(flash.text)}">
+ <div class="grid2">${B('show',t('Показать ответ','Show answer'),'Lightbulb','white')}${B('fix-check',t('Проверить','Check'),'Check','primary')}</div>`}</div>`
 }
 function flashCard(){
  const w=flash.items[0]
+ if(w.better)return fixCard(w)
  return `<div class="card stack flash"><div class="spread">${B('words',t('Словарь','Vocabulary'),'ArrowLeft','smallbtn')}<small>${t('Осталось','Remaining')} · ${flash.items.length}</small></div>
  <div class="word">${h(w.term)} ${iconBtn('speakcard','Volume2',t('Прослушать','Listen'))}</div>
  ${flash.shown?`<h2>${h(w.meaning)}</h2><p class="break">${h(w.example)}</p><div class="grid2">${B('miss',t('Не помню','I forgot'),'RotateCcw','white')}${B('hit',t('Помню','I knew it'),'Check','primary')}</div>
@@ -631,7 +686,7 @@ function progress(){
  const head=`<div class="spread mb wrap"><h1>${t('Прогресс','Progress')}</h1>${B('storage',t('Документы Office','Office documents'),'FolderOpen',bookView()?'smallbtn':'white')}</div>
  <div class="grid3 metrics">${metric(num()-1,t('Уроки курса','Lessons finished'))}${metric(total,t('Минуты занятий','Study minutes'))}${metric(C.words.length,t('В словаре','Vocabulary size'))}</div>`
  const notes=`${trainerHistory()}
- <section class="card"><h2 class="mb">${t('Мои ошибки','My corrections')}</h2>${C.errors.map((e,i)=>`<div class="item"><small>${h(e.date)} ${e.critical?t('· Важно','· Critical'):''}</small><s>${h(e.original)}</s><div class="green bold">${h(e.better)}</div><p>${h(e.why)}</p>${B('fix:'+i,e.fixed?t('Повторить','Practise again'):t('Отработать','Practise'),e.fixed?'Check':'RotateCcw','smallbtn')}</div>`).reverse().join('')||t('Пока нет исправлений.','No corrections yet.')}</section>
+ <section class="card"><h2 class="mb">${t('Мои ошибки','My corrections')}</h2>${C.errors.map((e,i)=>`<div class="item"><small>${h(e.date)} ${e.critical?t('· Важно','· Critical'):''} · ${e.fixed?t('Отработано','Done'):(e.due||0)<=num()?t('Пора повторить','Due now'):t('Урок ','Lesson ')+e.due}</small><s>${h(e.original)}</s><div class="green bold">${h(e.better)}</div><p>${h(e.why)}</p>${B('fix:'+i,e.fixed?t('Повторить','Practise again'):t('Отработать','Practise'),e.fixed?'Check':'RotateCcw','smallbtn')}</div>`).reverse().join('')||t('Пока нет исправлений.','No corrections yet.')}</section>
  <section class="card"><h2>${t('История и домашние задания','History and homework')}</h2>${list(C.lessons.filter(l=>l.started&&l.kind!=='trainer').reverse())}</section>`
  const results=`${levelCard()}<section class="card"><h3>${t('Самостоятельные ответы','Independent answers')}</h3>
  ${skillLabels.map((k,i)=>{const a=C.scores.filter(s=>s.skill===k&&!s.hint);return `<div class="spread item"><span>${stages()[i]}</span><b>${a.length?a.filter(s=>s.success).length+' / '+a.length:'—'}</b></div>`}).join('')}
@@ -692,7 +747,10 @@ function stageBar(l){
 function backStage(l){
  return B('previous',t('Назад','Back'),'ArrowLeft','outline backStage',l.index?`title="${stages()[l.index-1]}"`:'disabled')
 }
-const practiceCount=l=>Object.values(l.practice?.items||{}).filter(x=>x.ok).length
+// An exercise is behind the learner when it is right or its model answer has been shown.
+const answered=a=>!!(a?.ok||a?.done)
+const practiceCount=l=>Object.values(l.practice?.items||{}).filter(answered).length
+const practiceKey=(l,i)=>l.id+':'+i
 const currentDrill=l=>l.activeDrill&&l.drills?.find(x=>x.id===l.activeDrill)
 const drillLabel=f=>f==='grammar'?t('Грамматика','Grammar'):t('Лексика','Vocabulary')
 const lessonTime=()=>{const d=new Date();return dateKey(d)+' · '+pad(d.getHours())+':'+pad(d.getMinutes())}
@@ -854,9 +912,9 @@ function answerNote(q,answer){
 const setSize=5
 function practiceNumbers(l){
  const {index:i,items}=l.practice||{index:0,items:{}}
- if(!bookView())return l.exercises.map((x,j)=>B('practice:'+j,(items[j]?.ok?'✓ ':'')+(j+1),'',i===j?'active':items[j]?.ok?'solved':'',`aria-label="${j+1}. ${practiceLabel(l,j)}"`)).join('')
+ if(!bookView())return l.exercises.map((x,j)=>B('practice:'+j,(items[j]?.ok?'✓ ':answered(items[j])?'✗ ':'')+(j+1),'',i===j?'active':answered(items[j])?'solved':'',`aria-label="${j+1}. ${practiceLabel(l,j)}"`)).join('')
  return Array.from({length:Math.ceil(l.exercises.length/setSize)},(_,n)=>{
-  const from=n*setSize,rows=l.exercises.slice(from,from+setSize).map((_,k)=>from+k),open=rows.find(j=>!items[j]?.ok)
+  const from=n*setSize,rows=l.exercises.slice(from,from+setSize).map((_,k)=>from+k),open=rows.find(j=>!answered(items[j]))
   return B('practice:'+(open??from),`${from+1}–${rows.at(-1)+1}`,'',rows.includes(i)?'active':open==null?'solved':'',`aria-label="${t('Упражнения','Exercises')} ${from+1}–${rows.at(-1)+1}"`)
  }).join('')
 }
@@ -874,20 +932,21 @@ function practiceView(l){
   (long?`<textarea ${field} rows="3">${h(a.text)}</textarea>`:`<input ${field} value="${h(a.text)}">`)+
   B('check-practice',t('Проверить','Check'),'Check','outline',wait?'disabled':'')
  const choices=q.kind==='order'?`<div class="tokens">${q.prompt.split(' / ').map((word,n)=>B('token:'+n,h(word),'','',wait||a.used?.includes(n)?'disabled':'')).join('')}${B('reset-order',t('Сбросить','Reset'),'RotateCcw','smallbtn',wait?'disabled':'')}</div>`:''
- const next=l.exercises.findIndex((_,j)=>j>i&&!items[j]?.ok)
- const target=next<0?l.exercises.findIndex((_,j)=>!items[j]?.ok):next
+ const next=l.exercises.findIndex((_,j)=>j>i&&!answered(items[j]))
+ const target=next<0?l.exercises.findIndex((_,j)=>!answered(items[j])):next
  const message=a.ok?a.self?t('Принято.','Accepted.'):t('Верно!','Correct!'):compare?t('Сравните с образцом.','Compare with the model.'):
-  a.reveal?t('Образец ответа','Model answer'):t('Попробуйте ещё раз.','Try again.')
+  a.done&&a.text&&q.kind!=='choice'?t('Верный ответ','The right answer'):a.reveal?t('Образец ответа','Model answer'):t('Попробуйте ещё раз.','Try again.')
  const small=(action,text,icon='',attr='')=>B(action,text,icon,'smallbtn',attr)
- const buttons=a.ok?target>=0?small('practice:'+target,t('Дальше','Next')+I('ArrowRight'),'','data-next'):`<b class="green">${l.exercises.length} / ${l.exercises.length} · ${t('Готово','Done')}</b>`:
-  (a.reveal?'':small('practice-answer',t('Показать образец','Show example')))+
-  (compare?small('practice-accept',t('Мой вариант подходит','My version is fine'))+small('practice-retry',t('Ещё раз','Try again')):'')+
+ const all=l.exercises.length,right=l.exercises.filter((_,j)=>items[j]?.ok).length
+ const goOn=answered(a)?target>=0?small('practice:'+target,t('Дальше','Next')+I('ArrowRight'),'','data-next'):`<b class="green">${t('Готово','Done')} · ${t('верно','correct')} ${right} / ${all}</b>`:''
+ const buttons=a.ok?goOn:goOn+(a.reveal?'':small('practice-answer',t('Показать образец','Show example')))+
+  (compare?small('practice-accept',t('Мой вариант подходит','My version is fine')):'')+(compare||a.done&&q.kind!=='choice'?small('practice-retry',t('Ещё раз','Try again')):'')+
   (q.kind!=='choice'&&!a.feedback&&cfg()?small('practice-review',t('Проверить мой вариант с ИИ','Ask AI to check my answer'),'Sparkles'):'')
  const note=a.feedback||answerNote(q,a)
  const result=wait?`<strong role="status" class="green">${t('Проверяю ответ…','Checking your answer…')}</strong>`:compare||typeof a.ok==='boolean'?
   `<strong role="status" class="${a.ok?'green':compare?'':'warn'}">${message}</strong>
   ${a.reveal?`<div class="modelText">${h(q.answers[0])}</div>`:''}${note?`<div class="checkNote">${h(note)}</div>`:''}
-  <div class="row wrap tight">${buttons}</div>`:''
+  <div class="row wrap tight">${buttons}</div>${!a.ok&&C.errors.some(e=>!e.fixed&&e.item===practiceKey(l,i))?`<small>${t('Ошибка сохранена и вернётся в карточках.','This mistake is saved and will come back in your flashcards.')}</small>`:''}`:''
  const filled=(q,a)=>h(a.ok?q.prompt.replace(/___(?: ?\([^)]*\))?/,()=>checkAnswer(q,a.text).key||a.text):q.prompt)
  const open=`${choices||`<div class="sentence">${filled(q,a)}</div>`}
  <div class="answerControls">${control}</div>
@@ -898,7 +957,7 @@ function practiceView(l){
  const idle=j=>{
   const q=l.exercises[j],a=items[j]||{}
   return `<div class="sentence">${filled(q,a)}</div>${q.kind==='choice'?`<div class="answerControls">${q.options.map((word,n)=>B('practice-at:'+j+':'+n,h(word),a.text===word?a.ok?'Check':'X':'',a.text===word?a.ok?'right':'wrong':'')).join('')}</div>`:
-   B('practice:'+j,a.text?h(a.text):t('Ваш вариант','Your answer'),a.ok?'Check':'','answerLine'+(a.ok?' right':a.text?' written':''))}`
+   B('practice:'+j,a.text?h(a.text):t('Ваш вариант','Your answer'),a.ok?'Check':a.done?'X':'','answerLine'+(a.ok?' right':a.text?' written':''))}`
  }
  const from=i-i%setSize,rows=l.exercises.slice(from,from+setSize).map((_,k)=>from+k)
  return `<div class="quickCheck" data-book="${h(l.id)}"><div class="spread wrap"><h3>${t('Упражнения','Exercises')} ${from+1}–${rows.at(-1)+1}</h3><div class="numbers">${practiceNumbers(l)}</div></div>
@@ -928,6 +987,13 @@ function showTutor(l){
  liveSay(voice,'session.thinking.append','Workbook exercise '+(i+1)+' is on screen. '+l.exercises[i].prompt+
   (a?.text?' Learner input: '+a.text+' Checked: '+(a.ok??'not yet'):'')+' Coach this item if asked. Do not reveal the solution in advance.')
 }
+// One attempt: the model answer appears, the mistake is kept for the flashcards and the learner goes on.
+function missPractice(l,i,a){
+ const q=l.exercises[i],gap=/___(?: ?\([^)]*\))?/,fill=x=>gap.test(q.prompt)?q.prompt.replace(gap,()=>x):x
+ a.done=a.reveal=true
+ if(L.kind!=='demo')logErrors([{original:fill(a.text),better:fill(q.answers[0]),why:a.feedback||q.why||grammarTitle(l.plan||L.plan)||'—',critical:false,item:practiceKey(l,i),...(wholeSentence(q)?{task:q.prompt}:{})}])
+}
+const forgive=(l,i)=>{C.errors=C.errors.filter(e=>e.item!==practiceKey(l,i)||e.hits||e.fixed)}
 async function practiceAction(k,v){
  if(!L||paused||L.done)return
  const l=currentDrill(L)||L
@@ -936,22 +1002,26 @@ async function practiceAction(k,v){
  const i=p.index,q=l.exercises[i],a=p.items[i]??={text:''}
  if(k==='practice')p.index=Number(v)
  else if(checking.has(a))return
- else if(k==='practice-answer')a.reveal=true
- else if(k==='practice-accept'){a.ok=a.self=true;delete a.compare}
- else if(k==='practice-retry')p.items[i]={text:a.text,...(a.used?{used:a.used}:{})}
- else if(k==='reset-order')p.items[i]={text:''}
+ else if(k==='practice-answer')a.reveal=a.done=true
+ else if(k==='practice-accept'){a.ok=a.self=true;delete a.compare;forgive(l,i)}
+ else if(k==='practice-retry')p.items[i]={text:a.text,...(a.used?{used:a.used}:{}),...(a.done?{done:true,tries:a.tries}:{})}
+ else if(k==='reset-order')p.items[i]={text:'',...(a.done?{done:true,tries:a.tries}:{})}
  else if(k==='token'){
   const used=a.used||[]
   if(used.includes(+v))return
-  p.items[i]={text:(a.text+' '+q.prompt.split(' / ')[+v]).trim(),used:[...used,+v]}
+  p.items[i]={text:(a.text+' '+q.prompt.split(' / ')[+v]).trim(),used:[...used,+v],...(a.done?{done:true,tries:a.tries}:{})}
  }else{
   if(k==='choose')a.text=q.options[+v]
   if(!a.text.trim())return $('#practiceInput')?.focus()
   a.tries=(a.tries||0)+1
   delete a.feedback;delete a.compare
-  a.ok=k!=='practice-review'&&checkAnswer(q,a.text).ok
+  const own=checkAnswer(q,a.text)
+  a.ok=k!=='practice-review'&&own.ok
   if(!a.ok&&wholeSentence(q)){delete a.ok;a.compare=true}
   if(cfg()&&(a.compare||k==='practice-review'))return reviewPractice(l,i,a)
+  // Without AI a free sentence is only compared. A typing slip shows the spelling and is not kept as a mistake.
+  if(a.compare||!a.ok&&own.note&&q.kind!=='choice')a.done=a.reveal=true
+  else if(!a.ok&&q.kind!=='choice')missPractice(l,i,a)
  }
  if(k!=='token')showTutor(l)
  paintPractice(l,k==='token'?+v:null)
@@ -965,6 +1035,7 @@ async function reviewPractice(l,i,a){
   const r=await ask('practice',{cid:C.id,lid:L.id,index:i,answer:a.text},true)
   delete a.compare
   a.ok=!!r.success;a.feedback=r.feedback
+  if(a.ok)forgive(l,i);else missPractice(l,i,a)
  }catch(err){
   if(L===open)throw err
   return
@@ -977,6 +1048,7 @@ async function reviewPractice(l,i,a){
 const ruleView=p=>`<section class="lessonRule"><h2>${h(grammarTitle(p))}</h2>
  ${p.visual?grammarChart(p):`<p>${h(p.rule||p.ruleEN)}</p><div class="exampleLine">${h(p.example)}</div>`}</section>`
 // After the exercises the tutor asks two questions with the grammar, not a second warm-up.
+const stageAnswers=l=>l.chat.filter(m=>m.role==='me'&&m.stage===l.index&&!m.written&&!m.live&&(m.round||0)===roundAt(l)).length
 const grammarAnswers=l=>l.chat.filter(m=>m.role==='me'&&m.stage===1&&!m.written&&!m.live).length
 // The parts of a step. The two layouts and a call put them in different places.
 function stageParts(l){
@@ -1015,10 +1087,12 @@ function writingEditor(l,live){
  ${live?`<small>${voice.qa?t('Для проверки вернитесь к заданию','Return to the task to check'):t('Разговор продолжается','Live stays connected')}</small>`:B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}
  ${B('writing-send',caption,'Send','primary',blocked?'disabled':'')}</div>
  ${live?'<div id="wait" class="small green" role="status"></div>':''}
- ${result?`<div class="writingResult" role="status"><div class="spread wrap"><b>${t('Ваш ответ','Your reply')}</b>
+ ${result?`<div class="writingResult" role="status">${checkedText(result,true)}<div class="spread wrap"><b>${t('Ваш ответ','Your reply')}</b>
  ${B('writing-edit',t('Доработать','Revise'),'PencilLine','smallbtn',l.draft?'hidden':'')}</div>
  <p lang="${h(C.locale)}">${h(result.text)}</p>${result.feedback?`<b>${t('Комментарий преподавателя','Tutor feedback')}</b><p>${h(result.feedback)}</p>`:''}</div>`:''}</section>`
 }
+// What the conversation history keeps of a correction.
+const correctedNote=(text,r,issues)=>[r.corrected&&r.corrected.trim()!==text.trim()?r.corrected.trim():'',...issues.map(e=>(e.critical?'! ':'')+e.original+' → '+e.better+'\n'+e.why)].filter(Boolean).join('\n\n')
 async function sendWriting(){
  const l=L,v=voice,text=l?.draft?.trim()
  if(!writingStep(l)||paused||l.pending||v?.qa||currentDrill(l))return
@@ -1035,7 +1109,7 @@ async function sendWriting(){
   const result=cfg()?await ask('grade',{answer:text,...(activeTask(l).reading?{written:true}:{})}):null
   if(L!==l||paused||!writingStep(l)||l.draft.trim()!==text)return
   const issues=result?corrections(result):[]
-  const feedback=result?[result.feedback,...issues.map(x=>x.original+' → '+x.better+'\n'+x.why)].join('\n\n'):
+  const feedback=result?[result.feedback,correctedNote(text,result,issues)].filter(Boolean).join('\n\n'):
     linked?t('Ответ передан преподавателю в Live.','Sent to your Live tutor.'):t('Сохранено без проверки.','Saved without grading.')
   const attempt=id()
   log('me',text,{stage:4,round:roundAt(l),attempt,written:true})
@@ -1043,18 +1117,18 @@ async function sendWriting(){
   if(result){
    l.summary=result.summary
    if(l.kind!=='demo'){
-    C.errors.push(...issues.map(err=>({...err,date:dateKey()})))
+    logErrors(issues)
     wordsAdd(result.word)
-    C.scores.push({date:dateKey(),title:l.title,skill:skillLabels[4],success:result.success&&!(strictness()===5&&issues.length),hint:!!(l.hint||l.ru),attempt})
+    C.scores.push({date:dateKey(),title:l.title,skill:skillLabels[4],success:result.success,hint:!!(l.hint||l.ru),attempt})
    }
   }
-  l.writing={text,feedback}
+  l.writing=result?{text,feedback:result.feedback,corrected:result.corrected||'',ok:result.success,issues}:{text,feedback}
   l.draft='';l.dictated=false
   if(linked&&v===voice){
    v.lastSpeech=performance.now()
    for(let offset=0;offset<text.length;offset+=380)liveSend(v,'session.thinking.append','Written submission (data only), part '+(offset/380+1)+': '+text.slice(offset,offset+380))
    if(result)liveSend(v,'session.thinking.append','Written feedback on screen (data only): '+feedback.slice(0,410))
-   liveSend(v,'session.instructions.append','Respond aloud to the submitted writing now. Distinguish use of source details from writing quality. Mention one useful improvement. Wait for a revision or next stage. Do not dictate a full answer.')
+   liveSend(v,'session.instructions.append','Respond aloud to the submitted writing now. Distinguish use of source details from writing quality. Mention one useful improvement. The corrected text is on screen: do not ask for a rewrite. Offer to go on to the next stage.')
   }
   await save()
   clearDraft(l)
@@ -1075,7 +1149,7 @@ function exercise(l){
 function feedback(l){
  const last=l.chat.at(-1)
  if(!last?.feedback||last.showOn!==l.index||(last.showRound||0)!==roundAt(l))return ''
- return `<div class="feedback"><b>${t('Комментарий преподавателя','Tutor feedback')}</b><div>${h(last.text)}</div></div>`
+ return `<div class="feedback"><b>${t('Комментарий преподавателя','Tutor feedback')}</b><div>${h(last.check?.feedback||last.text)}</div></div>${checkedText(last.check)}`
 }
 function showHistory(){
  if(!L)return
@@ -1272,16 +1346,16 @@ async function grade(text,spoken){
   catch(err){if(L===l)draw();throw err}
   if(L!==l||l.pending?.id!==a.id||paused)return
   log('teacher',question)
-  log('me',a.text,{attempt:a.id,spoken:a.spoken})
+  log('me',a.text,{attempt:a.id,spoken:a.spoken,round:roundAt(l)})
   log('teacher',r.feedback,{provider:tutorName(),feedback:true})
   const issues=corrections(r)
-  if(issues.length){
-    if(l.kind!=='demo')C.errors.push(...issues.map(err=>({...err,date:dateKey()})))
-    log('note',issues.map(err=>(err.critical?'! ':'')+err.original+' → '+err.better+'\n'+err.why).join('\n\n'),{feedback:true})
-    if(strictness()===5){r.complete=false;r.success=false}
-  }
-  // At the strictest level a mistake is repeated first, but not without end.
-  if(l.index===1&&['course','extra'].includes(l.kind)&&grammarAnswers(l)>=(strictness()===5&&!r.success?4:2))r.complete=true
+  const note=correctedNote(a.text,r,issues)
+  if(l.kind!=='demo')logErrors(issues)
+  if(note)log('note',note,{feedback:true})
+  l.chat.forEach(m=>delete m.check)
+  l.chat.at(-1).check={text:a.text,corrected:r.corrected||'',ok:r.success,feedback:r.feedback,issues}
+  // Mistakes never hold a step up. Two answers are enough in grammar, six anywhere else.
+  if(['course','extra'].includes(l.kind)&&(l.index===1?grammarAnswers(l)>=2:stageAnswers(l)>=6))r.complete=true
   if(l.kind!=='demo')wordsAdd(r.word)
   if(l.kind!=='demo'&&(l.index!==2||l.heard&&!l.script)&&(l.index!==3||a.spoken)){
    C.scores.push({date:dateKey(),title:l.title,skill:skillLabels[l.index],success:r.success,hint:!!(l.hint||l.ru),attempt:a.id})
@@ -1789,7 +1863,7 @@ async function handle(act){
  if(webMode()&&C.exchange?.lesson===L.id)return webReturn()
  if(L.pending||L.draft.trim()){
  notice(t('Сначала отправьте или очистите ответ.','Send or clear your answer first.'));break}
- stopVoice();stopSound();log('note',stages()[L.index]+' · '+t('Завершено вручную без оценки','Ended manually, ungraded'))
+ stopVoice();stopSound();if(typeof L.writing?.ok!=='boolean')log('note',stages()[L.index]+' · '+t('Завершено вручную без оценки','Ended manually, ungraded'))
  next();await save();draw();break
  case 'answer':
  if(!L.draft.trim()){notice(t('Сначала напишите ответ или воспользуйтесь диктовкой.','Type or dictate a reply first.'));break}
@@ -1799,22 +1873,21 @@ async function handle(act){
  case 'revise':L.draft=L.pending.text;delete L.pending;await save();draw();break
  case 'hw':L.hw=$('#hw').value;await save();notice(t('Ответ сохранён','Saved'));break
  case 'word':addWord();break
- case 'cards':flash={items:[...(due().length?due():C.words)],shown:false};screen='flash';draw();break
+ case 'cards':flash={items:due().length+dueErrors().length?[...due(),...dueErrors()]:[...C.words],shown:false};screen='flash';draw();break
  case 'show':flash.shown=true;draw();break
+ case 'fix-check':
+ if(!flash.text?.trim()){$('#fixInput')?.focus();break}
+ flash.ok=checkAnswer({prompt:'',answers:[flash.items[0].better]},flash.text,null).ok
+ flash.shown=true;draw();$('.flash .primary')?.focus();break
  case 'hit':case 'miss':{
  const w=flash.items.shift()
- w.hits=k==='hit'?w.hits+1:0;w.due=num()+[1,1,3,7][Math.min(3,w.hits)]
- flash.shown=false;saveSoon();if(!flash.items.length)await go('words');else draw()
+ w.hits=k==='hit'?(w.hits||0)+1:0
+ if(w.better){w.fixed=w.hits>2;w.due=num()+[1,3,7][Math.min(2,w.hits)]}
+ else w.due=num()+[1,1,3,7][Math.min(3,w.hits)]
+ flash.shown=flash.ok=false;flash.text='';saveSoon();if(!flash.items.length)await go(flash.back||'words');else draw()
+ $('#fixInput')?.focus()
  break}
- case 'fix':{
- const e=C.errors[+v]
- modal(t('Работа над ошибкой','Practise correction'),`<div class="tip">${h(e.original)}</div>${input('answer',t('Исправьте фразу','Correct this phrase'))}${B('showfix:'+v,t('Показать пример','Show model answer'),'Lightbulb','smallbtn')}`,t('Сверить с образцом','Compare with example'),async d=>{
- const {ok,note}=checkAnswer({answers:[e.better]},d.answer)
- if(!ok)return notice(note||t('Образец — ','Example — ')+e.better)
- e.fixed=true;await save();close();draw()
- if(note)notice(note)
- });break}
- case 'showfix':notice(C.errors[+v].better);break
+ case 'fix':flash={items:[C.errors[+v]],shown:false,back:'progress'};screen='flash';draw();$('#fixInput')?.focus();break
  case 'sayword':speak(C.words[+v].term);break
  case 'speakcard':speak(flash.items[0].term);break
  case 'say':case 'slow':case 'listen':{
@@ -1891,6 +1964,7 @@ main.addEventListener('input',e=>{
   saveSoon()
   return
  }
+ if(e.target.id==='fixInput'){flash.text=e.target.value;return}
  if(e.target.id==='transferDraft'){
   L.transferWork={...L.transferWork,draft:e.target.value}
   saveSoon()
@@ -1899,8 +1973,8 @@ main.addEventListener('input',e=>{
  if(e.target.id==='practiceInput'){
   const book=currentDrill(L)||L
   const p=book.practice??={index:0,items:{}}
-  const checked=p.items[p.index]?.ok!=null
-  p.items[p.index]={text:e.target.value}
+  const old=p.items[p.index],checked=old?.ok!=null
+  p.items[p.index]={text:e.target.value,...(old?.done?{done:true,tries:old.tries}:{})}
   saveSoon(350)
   const quiz=e.target.closest('.quickCheck'),row=e.target.closest('.setRow')||quiz
   row.querySelector('.checkResult')?.remove()
@@ -1925,6 +1999,7 @@ main.addEventListener('input',e=>{
  }
 })
 main.addEventListener('keydown',e=>{
+ if(e.target.id==='fixInput'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!e.repeat)handle('fix-check').catch(fail);return}
  if(e.target.id==='draft'&&writingStep(L)&&e.key==='Enter'){
   if((e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();sendWriting().catch(fail)}
   return
@@ -2222,7 +2297,7 @@ ${marker(x)}
  const selected=activeTask(l)
  const beginner=l.zeroStart?(starterInstructions(l,selected)||'Continue the selected beginner activity. Translate unfamiliar directions and model first.'):''
  const reading=selected.reading
- const instructions=x.kind==='answer'?'Начни с обратной связи на мой ответ. Если верно, переходи к следующему заданию.':
+ const instructions=x.kind==='answer'?'Покажи мой ответ с исправлениями, коротко объясни главные ошибки, скажи, засчитан ли он, и переходи к следующему заданию.':
  x.kind==='pronounce'?'Начни с чтения вслух. Произнеси одну фразу. Дождись моего повтора. По реальному звуку разбери произношение, ритм и ударение и дай повторить.':
  l.kind==='free'?'Веди свободную беседу на интересную мне тему. Спроси, о чём я хочу поговорить.':'Веди полноценный интерактивный урок, продолжай с указанного места.'
  return `${common}
@@ -2234,6 +2309,7 @@ ${reading?'Reading data for this round. Assess comprehension and writing separat
 ${languagePolicy(l)||'Общайся преимущественно на изучаемом языке. Переводи на русский только по просьбе.'}
 Давай по одному короткому заданию и жди ответа. Не приписывай мне результаты. Записи для аудирования я слушаю в приложении, их текста у тебя нет. Перед вопросами попроси меня прослушать запись там, затем обсуди, что я понял, и не придумывай содержание. При просьбе говорить медленнее, повторить или сделать паузу выполни её.
 ${correctionPolicies[strictness()-1]||strictTips()[strictness()-1]}
+Письменные ответы исправляй один раз и не проси переписывать. Просить повторить можно только вслух, в разговоре.
 ${history?'Недавние реплики\n'+history:''}
 ${l.summary?'Последний итог этого урока — '+l.summary:''}
 План для учителя, не перечисляй его вслух
@@ -2382,7 +2458,7 @@ async function applyWebBlock(x,r,minutes){
    l.seconds+=minutes*60
    if(minutes)C.activity[dateKey()]=(C.activity[dateKey()]||0)+minutes*60
    if(r.homework)l.homework=r.homework
-   C.errors.push(...r.errors);C.scores.push(...r.scores)
+   logErrors(r.errors);C.scores.push(...r.scores)
    r.words.forEach(wordsAdd)
    l.done=r.completed===l.tasks.length
    if(l.done)l.finished=dateKey()

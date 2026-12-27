@@ -49,4 +49,6 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 - The field `ru` holds the learner's explanation language, whatever it is.
 - Typed answers ignore case, punctuation, accents and apostrophes. A free sentence is never marked wrong by comparison alone. Accents and special letters are trained only by choosing: `web/letters.js` makes these items up to A2 from the word list and holds the checked letter tables.
 - A draft must always be resumable: store every section on arrival, publish each finished lesson. `buildLessons` in `web/content.js` runs the requests, `addLessons` merges results without replacing the open lesson.
+- Written answers are corrected once and never hold a step up: no request to rewrite, at no strictness. `WRITTEN` in `tutor.py` sets how much is explained (five mistakes at most), `CORRECTIONS` with its repeats is only for voice. The reply brings `corrected` (whole text), `success` and the mistakes, `checkedText` shows them. In exercises a wrong typed answer shows the model (`done`), `answered` counts it.
+- `logErrors` is the only way into `C.errors`. Mistakes have `due` and `hits` like words and come back in the flashcards (`dueErrors`, `fixCard`), three right answers finish them.
 - Paid services stay off until the user switches them on.

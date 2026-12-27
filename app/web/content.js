@@ -734,7 +734,9 @@ async function checkActivity(action){
   if(local.ok){
    answer.ok=true;answer.feedback=[t('Верно','Correct'),local.note].filter(Boolean).join(' · ')
   }else if(q.options||local.note||key==='lexical'){
-   answer.ok=false;answer.feedback=local.note||t('Попробуйте ещё раз.','Try again.')
+   // A word that did not come to mind is shown at once, a choice can be made again.
+   answer.shown=key==='lexical'&&!q.options||undefined
+   answer.ok=false;answer.feedback=local.note||(answer.shown?t('Верный ответ','The right answer'):t('Попробуйте ещё раз.','Try again.'))
   }else if(cfg()){
    const result=await ask('content_check',{section:key,item,answer:text})
    if(L!==l||round!==workKey(l)||answer!==savedActivity(l,key,item))return
@@ -761,7 +763,7 @@ function redrawQuestions(l,items,key,item,choice){
  const page=find(item).closest('[data-scroll]'),scale=page?.currentCSSZoom||1
  ;(page&&page.scrollHeight>page.clientHeight?page:window).scrollBy(0,(find(item).getBoundingClientRect().top-top)/scale)
  const at=items.findIndex(q=>q.id===item)
- const open=choice!=='show'&&savedActivity(l,key,item).ok!==false&&
+ const open=choice!=='show'&&(savedActivity(l,key,item).ok!==false||savedActivity(l,key,item).shown)&&
   [...items.slice(at+1),...items.slice(0,at)].find(q=>!savedActivity(l,key,q.id).feedback)
  const target=find(open?open.id:item)
  ;(target.querySelector('input,[aria-pressed="true"]')||target.querySelector('button'))?.focus({preventScroll:true})
@@ -786,7 +788,7 @@ function independentWorkbook(l){
  <ul>${task.criteria.map(item=>`<li>${h(item)}</li>`).join('')}</ul>
  <label>${t('Ваш ответ','Your reply')}<textarea id="transferDraft" maxlength="6000" rows="3">${h(work.draft??work.answer)}</textarea></label>
  ${B('check-transfer',cfg()?t('Проверить ответ','Check reply'):t('Сохранить ответ','Save reply'),'Check','outline')}
- ${work.feedback?`<p role="status">${h(work.feedback)}</p>`:''}</details>`
+ ${work.feedback?`<div class="writingResult mt" role="status">${checkedText({...work,text:work.answer},true)}<p>${h(work.feedback)}</p></div>`:''}</details>`
 }
 
 async function checkTransfer(){
@@ -795,7 +797,10 @@ async function checkTransfer(){
  const result=cfg()?await ask('content_check',{section:'transfer',answer}):null
  if(L!==l||l.index!==1||$('#transferDraft')?.value.trim()!==answer)return
  l.transferWork={answer,feedback:result?.feedback||t('Ответ сохранён без оценки.','Reply saved without grading.')}
- if(result)l.transferWork.ok=result.success
+ if(result){
+  Object.assign(l.transferWork,{ok:result.success,corrected:result.corrected||'',issues:result.errors||[]})
+  logErrors(result.errors||[])
+ }
  await save();draw()
 }
 

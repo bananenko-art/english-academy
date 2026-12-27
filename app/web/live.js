@@ -377,7 +377,7 @@ function boardData(l){
  // New lessons: the item being worked on, never its answers.
  const [key,items]=task.lexical?['lexical',task.lexical]:task.listening?['listening',task.listening.questions]:['reading',task.reading?.questions||[]]
  const focused=document.activeElement?.dataset?.item
- const q=items.find(x=>x.id===focused)||items.find(x=>{const a=savedActivity(l,key,x.id);return key==='lexical'?!a.ok:!a.feedback})
+ const q=items.find(x=>x.id===focused)||items.find(x=>!savedActivity(l,key,x.id).feedback)
  if(q&&!item){
   const saved=savedActivity(l,key,q.id)
   Object.assign(data,{focus:'Задание '+(items.indexOf(q)+1),prompt:q.prompt+(q.cue?' ['+q.cue+']':'')+choices(q),input:saved.text||'',checked:saved.ok})
@@ -599,7 +599,7 @@ async function liveReview(v){
   if(!data||course!==C||!course.lessons.includes(lesson))return
   if(!lesson.lastReport||lesson.lastReport<=at){lesson.summary=data.summary;lesson.lastReport=at}
   lesson.chat.push({role:'note',text:data.summary,stage:idx,round})
-  course.errors.push(...corrections(data).map(error=>({...error,date:day})))
+  logErrors(corrections(data))
   wordsAdd(data.word)
   if(typeof data.success==='boolean'&&idx!==2&&lesson.kind!=='free'){
    course.scores.push({date:day,title:lesson.title,skill:skillLabels[idx],success:data.success,hint,attempt})
@@ -672,7 +672,7 @@ function workDone(l){
   if(practiceCount(l)<l.exercises.length||own&&own!==l.transferWork.answer)return false
  }
  for(const [key,items] of [['lexical',task.lexical],['listening',task.listening?.questions],['reading',task.reading?.questions]]){
-  if(items?.some(q=>{const a=savedActivity(l,key,q.id);return key==='lexical'?!a.ok:!a.feedback}))return false
+  if(items?.some(q=>!savedActivity(l,key,q.id).feedback))return false
  }
  return !(recorded(l)&&!l.heard)&&!l.draft.trim()
 }

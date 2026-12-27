@@ -190,7 +190,8 @@ async function materials(browser){
  await tap('check-activity:lexical:x1')
  await row('lexical:x1').locator('[role=status]').waitFor()
  assert.equal(await p.locator('[data-words][open]').count(),0)
- assert.equal(await focused(),'lexical:x1')
+ assert.equal(await row('lexical:x1').locator('.modelText').count(),1) // the word is shown at once and the learner goes on
+ assert.equal(await focused(),'lexical:x2')
  await p.fill('[data-item=x1]','Late!')
  await p.press('[data-item=x1]','Enter')
  await row('lexical:x1').locator('.green').waitFor()

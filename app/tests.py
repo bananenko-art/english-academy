@@ -664,6 +664,18 @@ class AcademyTest(unittest.TestCase):
         result=tutor.validate('grade',json.dumps(dict(success=False,complete=False,summary='Try again',feedback='Review both changes',next='Try again?',error=err,moreErrors=[extra])),{},self.l)
         self.assertEqual(result['moreErrors'],[extra])
         self.assertEqual(result['error'],err)
+        # Written answers are corrected once, at every strictness. Only the voice tutor asks for a repeat.
+        for level in range(1,6):
+            self.c['strictness']=level
+            prompt=tutor.prompt('grade',self.c,self.l,{})
+            self.assertIn('Never ask for a rewrite',prompt)
+            for old in ('keep practising until correct','Ask for a corrected sentence','request the corrected version'): self.assertNotIn(old,prompt)
+        reply=dict(success=True,complete=True,summary='OK',feedback='Good',corrected='He goes.',error=err,moreErrors=[extra]*9)
+        result=tutor.validate('grade',json.dumps(reply),{},self.l)
+        self.assertEqual((result['corrected'],len(result['moreErrors'])),('He goes.',tutor.MISTAKES-1))
+        reply=dict(success=False,feedback='Short',corrected='He goes.',errors=[err])
+        self.assertEqual(tutor.validate('content_check',json.dumps(reply),dict(section='transfer'),self.l),reply)
+        self.assertEqual(set(tutor.validate('content_check',json.dumps(reply),dict(section='reading'),self.l)),{'success','feedback'})
     def test_adapters(self):
         answer=dict(feedback='Good',summary='OK',next='Why?',success=True,complete=False)
         s=json.dumps(answer)
