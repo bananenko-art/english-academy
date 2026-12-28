@@ -11,6 +11,7 @@ import json
 from math import ceil
 import re
 import threading
+import time
 import unicodedata
 import urllib.error
 import urllib.request
@@ -34,6 +35,8 @@ VOICES = {'female': ('coral', 'shimmer', 'sage', 'marin'), 'male': ('ash', 'echo
 LANGUAGES = dict(en='English', fr='French', de='German', es='Spanish', it='Italian', pt='Portuguese', ru='Russian',
                  zh='Chinese', ja='Japanese', ko='Korean', ar='Arabic', hi='Hindi')
 GAP = .35
+WAITS = (1, 3)  # seconds before a line is asked for again after a fault of the connection
+READINGS = 4  # attempts to hear a line word for word
 PAUSE = .2  # between two Gemini requests: a performed scene brings its own pauses
 slots = threading.BoundedSemaphore(3)
 
@@ -112,6 +115,11 @@ def words(text):
     return ''.join(out).split()
 
 
+# The same spoken word in two spellings.
+SPELLINGS = dict(ok='okay', mr='mister', mrs='missus', dr='doctor', vs='versus', alright='allright', grey='gray', hmm='hm', mm='hm', mmm='hm',
+                 ohh='oh', ahh='ah', aah='ah', yep='yeah', uhm='um', umm='um', colour='color', favourite='favorite', metre='meter', litre='liter', theatre='theater', centre='center')
+
+
 def same_words(text, transcript):
     """The model may only differ in how it writes a number or joins a word."""
     a, b = words(text), words(transcript)
@@ -119,6 +127,7 @@ def same_words(text, transcript):
         return not a
     if ''.join(a) == ''.join(b):
         return True
+    a, b = [[SPELLINGS.get(word, word) for word in side] for side in (a, b)]
     for tag, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if tag == 'equal':
             continue
@@ -177,6 +186,7 @@ def join(parts, gap=GAP):
 
 class Client:
     source, model, voices, url, timeout = 'openai', MODEL, VOICES, URL, 60
+    rest = 15  # seconds before the next attempt at a recording that failed; the lines already made are kept
 
     def __init__(self, key, ai):
         self._key, self._ai = key, ai
@@ -191,12 +201,20 @@ class Client:
             with urllib.request.build_opener(self._ai.NoRedirect).open(req, timeout=self.timeout) as res:
                 return json.loads(res.read(32 * 1024 * 1024))
         except urllib.error.HTTPError as e:
+            if e.code == 429 and self.out_of_money(e):
+                raise Problem('CREDIT') from None
             raise Problem({401: 'KEY', 403: 'DENIED', 429: 'LIMIT', 400: 'CONFIG', 404: 'CONFIG', 503: 'BUSY'}
                           .get(e.code, 'NETWORK')) from None
         except ValueError:
             raise Problem('TTS') from None
         except Exception:
             raise Problem('NETWORK') from None
+
+    def out_of_money(self, answer):
+        try:
+            return b'insufficient_quota' in answer.read(20_000)
+        except (OSError, ValueError, AttributeError):
+            return False
 
     def turn(self, text, voice, language, count, scene=''):
         body = dict(model=MODEL, modalities=['text', 'audio'], audio=dict(voice=voice, format='wav'), store=False,
@@ -214,8 +232,9 @@ class Client:
         except (AttributeError, KeyError, IndexError, TypeError, ValueError):
             raise Problem('TTS') from None
 
-    def synthesize(self, turns, speakers, locale, level=''):
-        """Return (wav, usage). A raised Problem carries the paid part in .usage."""
+    def synthesize(self, turns, speakers, locale, level='', parts=None):
+        """Return (wav, usage). A raised Problem carries the paid part in .usage.
+        "parts" keeps the finished lines, so that the next attempt asks only for the others."""
         voices = assign(turns, speakers)
         code = locale.split('-')[0].lower()
         language = LANGUAGES.get(code, 'the language ' + locale)
@@ -237,19 +256,38 @@ class Client:
                     if len(voices) > 1 else '')
 
         def work(n):
-            turn = turns[n]
+            turn, faults, misread = turns[n], 0, 0
+            sound = parts and parts.load(n)
+            if sound:
+                return sound
             try:
-                for _ in range(2):
-                    with slots:
-                        if stop.is_set():
-                            return None
-                        sound, transcript = self.turn(turn['text'], voices[turn['speaker']], language, count, scene(n))
+                while True:
+                    try:
+                        with slots:
+                            if stop.is_set():
+                                return None
+                            # The lines before help the acting, but sometimes the model reads them too.
+                            sound, transcript = self.turn(turn['text'], voices[turn['speaker']], language, count, scene(n) if misread < 2 else '')
+                            if not length(sound):
+                                raise Problem('TTS')
+                    except Problem as exc:
+                        if str(exc) not in ('NETWORK', 'BUSY', 'LIMIT', 'TTS') or faults == len(WAITS):
+                            raise
+                        stop.wait(WAITS[faults])
+                        faults += 1
+                        continue
                     if same_words(turn['text'], transcript):
+                        if parts:
+                            parts.save(n, sound)
                         return sound
-                raise Problem('TTS')
+                    misread += 1
+                    if misread == READINGS:
+                        raise Problem('TTS')
             except Exception as exc:
                 errors.append(exc if isinstance(exc, Problem) else Problem('TTS'))
-                stop.set()
+                # One line that is read wrong does not stop the others: they are kept.
+                if str(errors[-1]) != 'TTS' or not parts:
+                    stop.set()
 
         def usage():
             if not total['inp'] and not total['out']:
@@ -259,11 +297,16 @@ class Client:
             return dict(provider='OpenAI', model=MODEL, **total, usd=round(usd, 6))
 
         with ThreadPoolExecutor(max_workers=3) as pool:
-            parts = list(pool.map(work, range(len(turns))))
+            lines = list(pool.map(work, range(len(turns))))
         try:
             if errors:
-                raise errors[0]
-            return join(parts), usage()
+                raise next((error for error in errors if str(error) != 'TTS'), errors[0])
+            try:
+                return join(lines), usage()
+            except Problem:  # lines that do not fit together are of no use next time
+                if parts:
+                    parts.clear()
+                raise
         except Problem as exc:
             exc.usage = usage()
             raise
@@ -280,12 +323,16 @@ def scenes(turns, limit=GEMINI_SPEAKERS):
 
 
 def length(sound):
-    with wave.open(io.BytesIO(repair(sound)), 'rb') as wav:
-        return wav.getnframes()/wav.getframerate()
+    try:
+        with wave.open(io.BytesIO(repair(sound)), 'rb') as wav:
+            return wav.getnframes()/wav.getframerate()
+    except (wave.Error, EOFError, ValueError, ZeroDivisionError) as exc:
+        raise Problem('TTS') from exc
 
 
 class Gemini(Client):
     source, model, voices, url, timeout = 'gemini', GEMINI_MODEL, GEMINI_VOICES, GEMINI_URL, 120
+    rest = 60
 
     def headers(self):
         return {'x-goog-api-key': self._key}
@@ -314,16 +361,26 @@ class Gemini(Client):
         except (KeyError, TypeError, ValueError, wave.Error, EOFError, ZeroDivisionError):
             raise Problem('TTS') from None
 
-    def synthesize(self, turns, speakers, locale, level=''):
+    def synthesize(self, turns, speakers, locale, level='', parts=None):
         voices = assign(turns, speakers, self.voices)
         made, failure = [], None
 
-        def work(part):
-            if failure:
-                return None
-            with slots:
-                sound = self.scene(part, voices, level)
+        def work(n, part):
+            sound = parts and parts.load(n)
+            if failure or sound:
+                return sound
+            for wait in (*WAITS[:1], None):
+                try:
+                    with slots:
+                        sound = self.scene(part, voices, level)
+                    break
+                except Problem as exc:
+                    if wait is None or str(exc) not in ('NETWORK', 'BUSY'):
+                        raise
+                    time.sleep(wait)
             made.append((sum(len(turn['text']) for turn in part), length(sound)))
+            if parts:
+                parts.save(n, sound)
             return sound
 
         def usage():
@@ -335,14 +392,14 @@ class Gemini(Client):
                         usd=round((text*price[0] + audio*price[1])/1e6, 6))
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            jobs = [pool.submit(work, part) for part in scenes(turns)]
-            parts = []
+            jobs = [pool.submit(work, n, part) for n, part in enumerate(scenes(turns))]
+            lines = []
             for job in jobs:
                 try:
-                    parts.append(job.result())
+                    lines.append(job.result())
                 except Exception as exc:
                     failure = failure or (exc if isinstance(exc, Problem) else Problem('TTS'))
         if failure:
             failure.usage = usage()
             raise failure
-        return join(parts, PAUSE), usage()
+        return join(lines, PAUSE), usage()

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from support import (OfflineCase, academy, brief, complete, engine, material, ne
                      prompt_data, providers, reply)
 import content_jobs
 import office
+from openpyxl import load_workbook
 import programmes
 import recordings
 import tutor
@@ -1505,6 +1507,75 @@ class ProgrammeFileTests(OfflineCase):
         for bad in ('', '[]', '{}', 'text', json.dumps(packed), json.dumps({**packed, 'format': 'other'}), json.dumps({**packed, 'lessons': []}), b'PK broken', (Path(academy.BASE).parent/'Read me.docx').read_bytes()):
             with self.assertRaisesRegex(providers.Problem, '^PROGRAMME$'):
                 academy.route('programme/load', dict(cid=target['id'], file=encode(bad)))
+
+    def test_table_in_the_folder_can_be_loaded(self):
+        source, target = new_course(), new_course()
+        engine.insert(source, complete(engine.new_job(source, dict(length='topic', topic='Trains'), PLAN)))
+        source['lessons'][0].update(chat=[dict(role='me', text='Private')], draft='Private')
+        self.save_courses(source, target)
+        root = Path(academy.ROOT)/'table'
+        root.mkdir()
+        office.export(root, source, [], {})
+        folder = office.output(root, source)
+        load = lambda raw: academy.route('programme/load', dict(cid=target['id'], file=base64.b64encode(raw).decode()))['lessons']
+        raw = (folder/'Программа обучения.xlsx').read_bytes()
+        self.assertNotIn('Private', programmes.read_file(raw))
+        self.assertEqual([lesson['title'] for lesson in load(raw)], [lesson['title'] for lesson in source['lessons']])
+        self.assertEqual(load_workbook(io.BytesIO(raw)).active['B2'].value, source['lessons'][0]['title'])
+        with self.assertRaisesRegex(providers.Problem, '^PROGRAMME_TABLE$'):
+            load((folder/'Мой словарь.xlsx').read_bytes())
+
+
+class FolderTests(OfflineCase):
+    def test_names_follow_the_languages_and_nothing_is_doubled(self):
+        course = one_lesson('English', 'B1')[0]
+        course['lessons'][0]['started'] = True
+        root = Path(academy.ROOT)/'names'
+        root.mkdir()
+        files = lambda: sorted(str(p.relative_to(root)) for p in root.rglob('*') if p.is_file())
+        has_russian = lambda text: bool(re.search('[а-яё]', text, re.I))
+        office.export(root, course, [], {}, 'en')  # explanations are in Russian
+        first = files()
+        self.assertTrue(all(has_russian(name) for name in first))
+        course['baseLanguage'] = 'Spanish'
+        office.export(root, course, [], {}, 'ru')
+        self.assertEqual(files(), first)
+        office.export(root, course, [], {}, 'en')
+        second = files()
+        self.assertEqual((len(second), [name for name in second if has_russian(name.replace(course['lessons'][0]['title'], '').replace(course['name'], ''))]), (len(first), []))
+        folder = office.output(root, course, 'en')
+        self.assertEqual(office.restore(folder/'Learner profile.docx'), course)
+        for name in ('Study programme.xlsx', 'My progress.xlsx', 'My mistakes.xlsx', 'My vocabulary.xlsx'):
+            for sheet in load_workbook(folder/name):
+                self.assertFalse([cell.value for cell in sheet[1] if has_russian(str(cell.value))], name)
+        course['baseLanguage'] = 'Russian'
+        office.export(root, course, [], {}, 'en')
+        self.assertEqual(files(), first)
+
+    def test_one_bad_or_locked_document_does_not_stop_the_others(self):
+        course = one_lesson('English', 'B1')[0]
+        course['lessons'][0].update(started=True, draft='pasted\x0btext')
+        root = Path(academy.ROOT)/'faults'
+        root.mkdir()
+        office.export(root, course, [], {})
+        folder = office.output(root, course)
+        self.assertEqual(office.restore(folder/'Профиль ученика.docx'), course)
+        replace, tries = os.replace, []
+        def held(source, target):
+            if str(target).endswith('Мой словарь.xlsx'):
+                tries.append(target)
+                if len(tries) < 3: raise PermissionError()
+            return replace(source, target)
+        with patch('office.os.replace', side_effect=held), patch('office.time.sleep'):
+            office.export(root, course, [], {})
+            self.assertEqual(len(tries), 3)
+            (folder/'Профиль ученика.docx').unlink()
+            with patch('office.os.replace', side_effect=lambda a, b: held(a, b) if 'словарь' not in str(b) else (_ for _ in ()).throw(PermissionError())):
+                with self.assertRaises(providers.Problem) as caught:
+                    office.export(root, course, [], {})
+        self.assertEqual((caught.exception.files, caught.exception.locked), (['Мой словарь.xlsx'], True))
+        self.assertTrue((folder/'Профиль ученика.docx').is_file())
+        self.assertEqual([p for p in folder.rglob('tmp*')], [])
 
 
 class ExportTests(OfflineCase):

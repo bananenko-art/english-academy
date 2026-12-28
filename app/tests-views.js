@@ -470,6 +470,40 @@ checks['the chosen course fills the home page']=async browser=>{
  return p
 }
 
+checks['every language and course is one click away']=async browser=>{
+ const p=await open(browser,undefined,[1354,630],2);await learner(p);await screens.homeChosen(p) // a low window, as the user's own
+ const english=await p.evaluate(()=>C.id)
+ await screens.zero(p)
+ const french=await p.evaluate(()=>C.id)
+ // French is the same learner's second language. Another learner's course stays out of the list.
+ await p.evaluate(id=>{C.learnerId=S.courses.find(c=>c.id===id).learnerId;S.courses.push(course('Maria','German','de-DE'))},english)
+ // A course of the other language that is written only in part says so.
+ await p.route('**/api/content/list',r=>r.fulfill({json:r.request().postDataJSON().cid===english?[{id:'old',state:'draft',resting:true,count:12,done:20,total:20,added:[1,2,3,4],titles:Array(12).fill('Trip')}]:[]}))
+ const rows=p.locator('dialog .moduleList button')
+ for(const view of ['side','book']){
+  await p.evaluate(([v,id])=>{S.view=v;C=S.courses.find(c=>c.id===id);S.cid=id;return go('course')},[view,french])
+  await p.click('main [data-do=pick]');await p.waitForSelector('dialog[open] h3')
+  assert.deepEqual(await p.locator('dialog h3').allInnerTexts(),['English · B1','French · From zero'],view)
+  assert.equal(await rows.count(),4)
+  assert.match(await rows.nth(1).innerText(),/Travelling for work[^]*12 lessons\s+Partly written · 4 of 12 ready/)
+  assert.match(await rows.nth(3).innerText(),/From zero\s+12 of 50 sessions done/)
+  assert.equal(await p.locator('dialog [aria-current]').count(),1)
+  if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,view+'-pick.png')})
+  assert.deepEqual(await p.evaluate(pale),[],view)
+  assert.ok(await p.evaluate(()=>dialog.scrollWidth<=dialog.clientWidth),view)
+  await p.click(`dialog [data-do="pick:${english}:old"]`)
+  await p.waitForFunction(()=>!dialog.open&&C.language==='English'&&!!document.querySelector('#courseBoard'))
+  assert.deepEqual(await p.evaluate(()=>[C.programme,S.cid===C.id,screen]),['old',true,'course'],view)
+  await p.click('main [data-do=pick]');await p.waitForSelector('dialog[open] h3')
+  assert.match(await p.locator('dialog [aria-current]').innerText(),/Travelling for work/)
+  await p.click(`dialog [data-do="pick:${french}"]`)
+  await p.waitForFunction(()=>!dialog.open&&C.language==='French')
+  assert.deepEqual(await p.evaluate(()=>[S.cid===C.id,!!document.querySelector('.basicsBoard')]),[true,true],view)
+ }
+ assert.deepEqual(p.errors,[])
+ return p
+}
+
 checks['one or two lessons at a time, with a warning for the whole course']=async browser=>{
  const p=await open(browser);await learner(p)
  await screens.amount(p)
@@ -627,17 +661,122 @@ checks['a written answer is corrected once and never holds the lesson up']=async
  await p.click('[data-do=cards]')
  const model=await p.evaluate(()=>flash.items[0].better)
  await p.fill('#fixInput',model);await p.press('#fixInput','Enter')
- assert.match(await p.locator('.flash').innerText(),/Correct!/)
+ assert.match(await p.locator('.flash').innerText(),/Верно!/)
  await p.click('[data-do=hit]')
  assert.deepEqual(await p.evaluate(m=>{const e=C.errors.find(e=>e.better===m);return [e.hits,e.due,e.fixed,flash.items.length]},model),[1,4,false,left-1])
  await p.fill('#fixInput','something else');await p.click('[data-do=fix-check]')
- assert.match(await p.locator('.flash').innerText(),/Compare with the model/)
+ assert.match(await p.locator('.flash').innerText(),/Сравните с образцом/)
  await p.click('[data-do=miss]')
  // From the list of mistakes the card leads back to it.
  await p.evaluate(()=>go('progress'))
  await p.locator('[data-do^="fix:"]').first().click()
  await p.click('[data-do=show]');await p.click('[data-do=miss]')
  assert.equal(await p.evaluate(()=>screen),'progress')
+ return p
+}
+// The translation and the hint stand by the task. A recording with questions has no second answer field.
+checks['the listening step has help by the task and no needless field']=async browser=>{
+ const p=await open(browser);await learner(p)
+ for(const view of ['side','book']){
+  await p.evaluate(v=>{S.view=v;draw()},view);await stage(p,2)
+  assert.ok(await p.evaluate(()=>activeTask(L).listening.questions.length>0))
+  assert.equal(await p.locator('#draft').count(),0,view)
+  for(const [act,text] of [['translate',await p.evaluate(()=>activeTask(L).ru)],['hint',await p.evaluate(()=>activeTask(L).hint)]]){
+   await p.click(`[data-do=${act}]`)
+   const help=p.locator('[data-help]',{hasText:text})
+   await help.waitFor()
+   const gap=await help.evaluate(x=>x.getBoundingClientRect().top-document.querySelector('.task').getBoundingClientRect().bottom)
+   assert.ok(gap>=0&&gap<160,view+' '+act+' '+gap)
+   assert.ok(await help.evaluate(x=>{const r=x.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}),view+' '+act)
+  }
+  await p.click('[data-do=translate]')
+  await p.evaluate(()=>{L.hint=false;L.question='And you? When did you last miss a train?';draw()})
+  assert.equal(await p.locator('#draft').count(),1,view)
+  // The interface is English, the remark is in the language of explanations.
+  const q=await p.evaluate(()=>{L.question=activeTask(L).ask;draw();const q=activeTask(L).listening.questions.find(q=>q.options);return [q.id,q.options.indexOf(q.answers[0])]})
+  await p.click(`[data-do="check-activity:listening:${q[0]}:${q[1]}"]`)
+  await p.waitForSelector(`[data-question="listening:${q[0]}"] [role=status]`)
+  assert.equal(await p.locator(`[data-question="listening:${q[0]}"] [role=status]`).innerText(),'Верно')
+  if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+view+'.png'})
+ }
+ return p
+}
+// A programme brings its language and level. Ready-made lessons are not added twice.
+checks['a programme file sets the language and the level']=async browser=>{
+ const p=await open(browser);await learner(p)
+ await p.evaluate(()=>{
+  const usual=window.fetch,made=structuredClone(regular()[0]),ready=structuredClone(regular()[1])
+  for(const l of [made,ready])Object.assign(l,{id:id(),started:false,done:false,seconds:0,index:0,chat:[]})
+  delete made.unit;delete made.sample
+  Object.assign(made,{title:'Made by AI',level:'B2',programme:{id:id(),length:'full',stage:1,topic:'Work',created:'2026-12-26T09:00:00+00:00'}})
+  made.curriculum={...made.curriculum,reviewOf:[ready.id]}
+  window.pack={language:'English',locale:'en-US',level:'B1',baseLanguage:'Russian',lessons:[ready,made]}
+  window.fetch=async(url,o)=>String(url).endsWith('/api/programme/load')?new Response(JSON.stringify(pack)):usual(url,o)
+ })
+ const load=async()=>{
+  await p.evaluate(()=>programmeFile());await p.setInputFiles('#programmeInput',{name:'a.xlsx',mimeType:'application/zip',buffer:Buffer.from('PK')})
+ }
+ const now=()=>p.evaluate(()=>[S.courses.length,C.language,C.level,C.lessons.length,screen,openCourse().lessons.map(l=>l.title).join()])
+ const count=await p.evaluate(()=>C.lessons.length)
+ // A Spanish course is open, the file is English: the English course of the same learner opens.
+ await p.evaluate(async()=>{const c=course('Alex','Spanish','es-ES','A2','','Russian');c.learnerId=C.learnerId;S.courses.push(c);await switchTo(c)})
+ await load();await p.waitForFunction(()=>screen==='course'&&C.language==='English'&&C.level==='B2')
+ assert.deepEqual(await now(),[2,'English','B2',count+1,'course','Made by AI'])
+ assert.match(await p.locator('#notice').innerText(),/English · B2.*lessons added: 1.*level changed from B1/)
+ assert.ok(await p.evaluate(()=>C.lessons.at(-1).curriculum.reviewOf[0]===C.lessons.find(l=>l.unit===pack.lessons[0].unit).id))
+ // The same file once more: only after a question.
+ let asked=0;p.once('dialog',d=>{asked++;d.dismiss()})
+ await load();await p.waitForTimeout(300)
+ assert.deepEqual([asked,(await now())[3]],[1,count+1])
+ await p.keyboard.press('Escape')
+ // A language the learner does not study yet is added.
+ await p.evaluate(()=>Object.assign(pack,{language:'German',locale:'de-DE',lessons:[{...pack.lessons[1],id:id(),level:'A2'}]}))
+ await load();await p.waitForFunction(()=>screen==='course'&&C.language==='German'&&openCourse()?.lessons.length===1)
+ assert.deepEqual((await now()).slice(0,3),[3,'German','A2'])
+ assert.ok(await p.evaluate(()=>C.learnerId===S.courses[0].learnerId&&C.locale==='de-DE'&&S.cid===C.id&&S.courses[0].level==='B2'))
+ return p
+}
+// The player keeps its buttons inside the card at every width of the window.
+checks['the player fits its card at every width']=async browser=>{
+ const p=await open(browser),faults=[];await learner(p)
+ await p.evaluate(()=>{info.speech={source:'openai',keys:{openai:true}}})
+ for(const [view,ui] of [['side','en'],['side','ru'],['book','en'],['book','ru']]){
+  await p.evaluate(([v,u])=>{S.view=v;S.ui=u;draw()},[view,ui]);await stage(p,2)
+  for(let width=360;width<=1500;width+=38){
+   await p.setViewportSize({width,height:800})
+   const out=await p.evaluate(()=>{
+    const box=document.querySelector('.player').getBoundingClientRect()
+    return [...document.querySelectorAll('.player button,.player select,.player .wave,.playerTime')].filter(x=>{const r=x.getBoundingClientRect();return r.right>box.right+1||r.left<box.left-1}).map(x=>x.dataset.do||x.className||x.tagName)
+   })
+   if(out.length)faults.push([view,ui,width,...out].join(' '))
+   if(process.env.SHOT&&ui==='en'&&width===1196)await p.screenshot({path:process.env.SHOT+'player-'+view+'.png'})
+  }
+ }
+ assert.deepEqual(faults,[])
+ return p
+}
+// A voice of the browser that fails is asked again, then the app brings its own recording.
+checks['a failing browser voice is replaced']=async browser=>{
+ const p=await open(browser);await learner(p)
+ await p.evaluate(()=>{
+  window.asked=[];window.tries=0
+  const usual=window.fetch
+  window.fetch=async(url,o)=>{
+   if(!String(url).endsWith('/api/recording'))return usual(url,o)
+   asked.push(JSON.parse(o.body))
+   if(!asked.at(-1).local)return new Response(JSON.stringify({error:'TTS'}),{status:400})
+   const n=16000,b=new DataView(new ArrayBuffer(44+n*2)),s=(at,x)=>[...x].forEach((c,i)=>b.setUint8(at+i,c.charCodeAt(0)))
+   s(0,'RIFF');b.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,16000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);s(36,'data');b.setUint32(40,n*2,true)
+   return new Response(b.buffer,{headers:{'X-Recording':'windows'}})
+  }
+  info.speech={source:'openai',keys:{openai:true}}
+  window.speechSynthesis.speak=u=>{tries++;setTimeout(()=>u.onerror?.({error:'network'}),5)}
+ })
+ await stage(p,2);await p.click('[data-do=listen]')
+ await p.waitForFunction(()=>asked.length===2&&recordingPlayback?.player)
+ assert.deepEqual(await p.evaluate(()=>[tries,asked[1].local,Object.values(tracks).at(-1).spare]),[3,true,true])
+ assert.match(await p.locator('#notice').innerText(),/finished lines are saved/)
+ await p.evaluate(()=>stopSound())
  return p
 }
 

@@ -310,13 +310,10 @@ async function startAfterWelcome(){
  }
  await refreshLesson(lesson)
  if(voice!==v||L?.kind!=='intro')return
- // Reuse the paid stream. The new stage gets a fresh transcript and timer.
+ // Reuse the paid stream. The new stage gets a fresh transcript.
  clearTimeout(v.command);clearTimeout(v.greeting)
  enterLesson(lesson)
  v.lesson=L;v.from=L.chat.length;v.lines={};v.lastSpeech=performance.now()
- if(L.liveStageStart==null||L.liveStageIndex!==L.index){
-  L.liveStageStart=L.seconds;L.liveStageIndex=L.index
- }
  const previous=L.chat.filter(m=>m.role==='teacher'||m.role==='me').slice(-3)
  if(previous.length)liveSend(v,'session.thinking.append','Previous practice (context only): '+previous.map(m=>m.role+' '+m.text.slice(-120)).join(' / '))
  const model=L.zeroStart&&activeTask(L).scaffold?starterCue(L,activeTask(L)):''
@@ -401,7 +398,7 @@ function syncBoard(v,note){
 }
 function newQuestions(standalone){
  const data=boardData(L)
- return {standalone,at:L.seconds,entry:{lessonId:L.id,title:L.title,demo:L.kind==='demo',
+ return {standalone,entry:{lessonId:L.id,title:L.title,demo:L.kind==='demo',
   when:lessonTime(),stage:data.stage,focus:data.focus,prompt:data.prompt,turns:[]}}
 }
 function questionInstructions(v){
@@ -431,16 +428,12 @@ async function askTeacher(){
  stopVoice()
  return beginLive([],true)
 }
-function closeQuestionClock(v){
- if(v.qa&&v.lesson.liveStageStart!=null)v.lesson.liveStageStart+=v.lesson.seconds-v.qa.at
-}
 async function endQuestions(){
  const v=voice
  if(!v?.qa||busy)return
  if(v.qa.standalone){
   stopVoice()
  }else{
-  closeQuestionClock(v)
   v.qa=null;v.lines={}
   clearTimeout(v.command)
   syncBoard(v,'Return to this exact activity.')
@@ -610,7 +603,7 @@ async function liveReview(v){
   if(lesson===L&&!voice&&!conflict)notice(t('Диалог сохранён. Разбор через ChatGPT пока недоступен.','Dialogue saved. ChatGPT review unavailable.'))
  }
 }
-function advanceLive(v,manual=true,destination,round){
+function advanceLive(v,destination,round){
  if(voice!==v||!v.ready||v.qa||busy||['free','intro'].includes(L.kind))return
  if(destination==null){
   if(moreInStage(L)){destination=L.index;round=roundAt(L)+1}
@@ -618,7 +611,7 @@ function advanceLive(v,manual=true,destination,round){
  }
  round??=roundAt(L,destination)
  if(destination>=L.tasks.length){
-  if(manual){stopVoice();next();save();draw()}
+  stopVoice();next();save();draw()
   return
  }
  if(destination!==4&&L.stageWork?.[workKey(L,destination,round)]?.draft?.trim()){
@@ -635,8 +628,6 @@ function advanceLive(v,manual=true,destination,round){
  moveToStage(destination,round)
  clearTimeout(v.command);clearTimeout(v.greeting)
  v.lastSpeech=performance.now()
- L.liveStageStart=L.seconds
- L.liveStageIndex=L.index
  v.lines={}
  v.from=L.chat.length
  const task=activeTask(L),listen=recorded(L)
@@ -664,35 +655,6 @@ function advanceLive(v,manual=true,destination,round){
  save();draw()
  if(listen)playListening(v)
 }
-// Everything the learner can see to do here is done.
-function workDone(l){
- const task=activeTask(l)
- if(l.index===1&&l.exercises){
-  const own=l.transferWork?.draft?.trim()
-  if(practiceCount(l)<l.exercises.length||own&&own!==l.transferWork.answer)return false
- }
- for(const [key,items] of [['lexical',task.lexical],['listening',task.listening?.questions],['reading',task.reading?.questions]]){
-  if(items?.some(q=>!savedActivity(l,key,q.id).feedback))return false
- }
- return !(recorded(l)&&!l.heard)&&!l.draft.trim()
-}
-// When the planned minutes are over, move on only if nothing is left; otherwise the learner decides.
-function timeUp(v){
- const l=L
- if(v.qa||currentDrill(l)||dialog.open||['intro','free','trainer'].includes(l.kind))return
- // The planned minutes cover the first activity. In older and in starter lessons they cover all of them.
- const parts=l.contentVersion!==2||l.corePerSet===10?stageRounds(l).length:1
- if(!(l.seconds-l.liveStageStart>=stageMinutes(l)[l.index]*60/parts))return
- if(v.phase==='speak'||v.helping||recordingRuns()||reading||performance.now()-v.lastSpeech<=2500)return
- const key=l.id+workKey(l)
- if(v.timeAsked===key)return
- const task=activeTask(l)
- const items=l.index===1&&l.exercises||task.lexical||task.listening||task.reading
- if(!writingStep(l)&&(l.index<5||moreInStage(l))&&workDone(l)&&(items||transcriptFor(v).some(x=>x.role==='me')))return advanceLive(v,false)
- v.timeAsked=key
- liveSay(v,'session.instructions.append','The planned time for this activity is over. Let the learner finish any answer, then ask once whether they want to go on here or finish. They decide: to move on they press “'+advanceLabel(l)+'”. Do not change the activity yourself.')
- liveLanguage(v)
-}
 function liveSeconds(v){
  return Math.max(15,Math.ceil(v.reported||0),v.began?Math.ceil((performance.now()-v.began)/1000):0)
 }
@@ -718,8 +680,6 @@ function tickLive(v){
   finishTrainer().catch(fail);return
  }
  if(voice!==v)return
- timeUp(v)
- if(voice!==v)return
  if(!v.pinging&&performance.now()-v.lastPing>=10000){
   v.lastPing=performance.now();v.pinging=true
   meterLive(v).then(data=>{if(data.stop)fallbackLive(v,'LIVE_LIMIT')})
@@ -728,7 +688,6 @@ function tickLive(v){
 }
 function stopDuplex(v){
  if(v.lesson.kind==='trainer'&&L===v.lesson&&!v.switching)paused=true
- closeQuestionClock(v)
  clearInterval(v.animate);clearInterval(v.clock)
  stopSound()
  if(v.sent)try{sessionStorage.setItem('academy-call-end',Date.now())}catch{}
@@ -906,10 +865,7 @@ async function beginLive(welcomeTurns=[],questionMode=false,previous=null){
    uid:id(),lines:{},from:previous?.from??L.chat.length,reported:0,spent:0,ready:false,
    muted:!!previous?.muted,switched:!!previous,invited:!!previous?.invited,
    priorSessions:previous?[...(previous.priorSessions||[]),previous.uid]:[],
-   qa:previous?.qa?{...previous.qa,at:L.seconds}:questionMode?newQuestions(true):null}
- if(L.liveStageStart==null||L.liveStageIndex!==L.index){
-  L.liveStageStart=L.seconds;L.liveStageIndex=L.index
- }
+   qa:previous?.qa?{...previous.qa}:questionMode?newQuestions(true):null}
  draw();scrollTo(0,0)
  try{
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})

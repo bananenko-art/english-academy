@@ -4,6 +4,7 @@ import json
 import os
 import re
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -16,15 +17,14 @@ import speech as voices
 BASE = Path(__file__).parent
 REVISION = 2
 MAX_BYTES = 32 * 1024 * 1024  # a talk of six minutes is about 16 MB
-MAX_CACHE = 320 * 1024 * 1024
+MAX_CACHE = 1024 * 1024 * 1024
 MAX_PAID_BYTES = 48 * 1024 * 1024
-MAX_PAID_CACHE = 400 * 1024 * 1024
+MAX_PAID_CACHE = 3 * 1024 * 1024 * 1024  # about 600 tracks: what was paid for should stay
 CHUNK = 600
-RETRY_AFTER = 600
 guard = threading.Lock()
 pruning = threading.Lock()
 locks = {}  # script -> [lock, users]
-rejected = {}  # script -> time of a paid reply that could not be used
+rejected = {}  # script -> time until which a paid recording that failed is not tried again
 
 
 def synthesize(turns, speakers, locale, level=''):
@@ -152,6 +152,27 @@ def save(path, raw, limit):
             temp.unlink(missing_ok=True)
 
 
+class Parts:
+    """Finished lines of a recording that is not complete yet."""
+    def __init__(self, folder):
+        self.folder = folder
+
+    def load(self, n):
+        return load(self.folder/f'{n}.wav', MAX_PAID_BYTES)
+
+    def save(self, n, raw):
+        temp = self.folder/f'{n}.part'
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            temp.write_bytes(raw)
+            os.replace(temp, self.folder/f'{n}.wav')
+        except OSError:
+            pass
+
+    def clear(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
 def prune(keep, limit):
     with pruning:
         total = keep.stat().st_size
@@ -199,19 +220,26 @@ def get_recording(root, course, lesson_id, round_number, speech=None, windows=Tr
             return found
         failure = usage = None
         if speech:
-            if time.monotonic() - rejected.get(str(paid), -RETRY_AFTER) < RETRY_AFTER:
+            if time.monotonic() < rejected.get(str(paid), 0):
                 failure = Problem('TTS')  # do not pay again for every replay
             else:
                 try:
-                    raw, usage = speech.synthesize(turns, speakers, locale, level)
+                    parts = Parts(paid.with_suffix(''))
+                    raw, usage = speech.synthesize(turns, speakers, locale, level, parts)
                     if not 44 < len(raw) <= MAX_PAID_BYTES:
                         raise Problem('TTS')
                     save(paid, raw, MAX_PAID_CACHE)
+                    parts.clear()
                     return raw, speech.source, dict(fallback=False, usage=usage)
                 except Problem as exc:
                     failure, usage = exc, getattr(exc, 'usage', None) or usage
                     if str(exc) == 'TTS':
-                        rejected[str(paid)] = time.monotonic()
+                        rejected[str(paid)] = time.monotonic() + speech.rest
+            # A recording by the other service is better than a computer voice.
+            makers = [voices.Gemini, voices.Client]
+            found = ready()
+            if found:
+                return *found[:2], dict(fallback=False, usage=usage)
         if not windows:
             error = failure or Problem('NATURAL')
             error.usage = usage

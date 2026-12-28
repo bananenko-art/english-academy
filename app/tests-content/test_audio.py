@@ -108,6 +108,7 @@ class Case(unittest.TestCase):
         self.enterContext(patch('urllib.request.OpenerDirector.open',
                                 side_effect=AssertionError('Unexpected outbound request')))
         self.enterContext(patch.dict(recordings.rejected, clear=True))
+        self.enterContext(patch.object(speech, 'WAITS', (0, 0)))
 
     def net(self, **kw):
         fake = OpenAI(**kw)
@@ -281,17 +282,48 @@ class OpenAITests(Case):
     def test_transcript_comparison(self):
         for text, heard in [('Where’s the café?', "wheres the Cafe"), ('At 9:30, please.', 'At nine thirty, please!'),
                             ('It costs twenty five euros.', 'It costs 25 euros.'), ('Send an e-mail.', 'Send an email.'),
-                            ('Born in 1995.', 'born in nineteen ninety-five'), ('L’hôtel, œuvre.', "l'hotel oeuvre")]:
+                            ('Born in 1995.', 'born in nineteen ninety-five'), ('OK, Mr. Hill.', 'Okay, Mister Hill.'), ('L’hôtel, œuvre.', "l'hotel oeuvre")]:
             self.assertTrue(speech.same_words(text, heard), text)
         for text, heard in [('The train is late.', 'The train is not late.'), ('Is it late?', 'Yes, it is late.'),
                             ('Room 5.', 'Room'), ('Room 5.', 'Room five and please follow me to the second floor now then'),
                             ('Hello.', '')]:
             self.assertFalse(speech.same_words(text, heard), heard)
 
-    def test_wrong_transcript_is_retried_once(self):
-        fake = self.net(transcript=lambda text, attempt: 'Something else' if attempt == 1 else text)
+    def test_wrong_transcript_is_retried(self):
+        fake = self.net(transcript=lambda text, attempt: 'Something else' if attempt < speech.READINGS else text)
         self.assertEqual(self.get(v2(), client=self.client())[1], 'openai')
-        self.assertEqual(len(fake.requests), 4)
+        self.assertEqual(len(fake.requests), 2*speech.READINGS)
+
+    def test_connection_fault_is_retried_and_finished_lines_are_kept(self):
+        course = v2(('Anna', 'One.'), ('Tom', 'Two.'), ('Anna', 'Three.'))
+        faults = [500, 503, 429]
+        fake = self.net(error=lambda text: faults.pop() if faults else None)
+        self.assertEqual(self.get(course, client=self.client())[1], 'openai')
+        self.assertEqual(len(fake.requests), 6)
+        # One line fails for good: the next attempt asks for this line only.
+        course = v2(('Anna', 'Four.'), ('Tom', 'Five.'), ('Anna', 'Six.'))
+        self.net(transcript=lambda text, attempt: 'Wrong' if text == 'Five.' else text)
+        self.windows()
+        self.assertEqual(self.get(course, client=self.client())[1], 'windows')
+        fake = self.net()
+        recordings.rejected.clear()
+        self.assertEqual(self.get(course, client=self.client())[1], 'openai')
+        self.assertEqual([r[3] for r in fake.requests], ['Five.'])
+        self.assertEqual([p for p in (self.root/'recordings'/'openai').glob('*') if p.is_dir()], [])
+
+    def test_saved_recording_of_the_other_service_is_used_after_a_failure(self):
+        self.net()
+        raw = self.get(v2(), client=self.client())[0]
+        self.net(error=lambda text: 401)
+        gemini = speech.Gemini(KEY, providers)
+        with patch.object(speech.Gemini, 'request', side_effect=providers.Problem('KEY')):
+            self.assertEqual(self.get(v2(), client=gemini)[:2], (raw, 'openai'))
+
+    def test_empty_balance_has_its_own_message(self):
+        error = urllib.error.HTTPError('u', 429, 'no', {}, io.BytesIO(b'{"error":{"code":"insufficient_quota"}}'))
+        with patch('urllib.request.OpenerDirector.open', side_effect=error):
+            with self.assertRaisesRegex(providers.Problem, 'CREDIT'):
+                self.client().synthesize([dict(speaker='a', text='Hi.')], [], 'en-US')
 
     def test_partial_failure_falls_back_and_reports_paid_part(self):
         fake = self.net(transcript=lambda text, attempt: 'No.' if text.startswith('No') and attempt < 9 else text)
@@ -304,7 +336,7 @@ class OpenAITests(Case):
         # A rejected reading is not bought again on the next replay.
         self.assertEqual(self.get(v2(), client=self.client())[1:], ('windows', dict(fallback=True, usage=None)))
         self.assertEqual((len(fake.requests), windows.call_count), (count, 1))
-        self.assertEqual(list((self.root/'recordings'/'openai').glob('*')), [])
+        self.assertEqual(list((self.root/'recordings'/'openai').glob('*.wav')), [])
 
     def test_http_errors(self):
         for code, problem in [(401, 'KEY'), (403, 'DENIED'), (429, 'LIMIT'), (400, 'CONFIG'), (404, 'CONFIG'),
@@ -312,7 +344,7 @@ class OpenAITests(Case):
             fake = self.net(error=lambda text, code=code: code)
             with self.assertRaisesRegex(providers.Problem, problem) as caught:
                 self.client().synthesize([dict(speaker='a', text='Hi.')], [], 'en-US')
-            self.assertEqual((len(fake.requests), caught.exception.usage), (1, None))
+            self.assertEqual((len(fake.requests), caught.exception.usage), (3 if problem in ('LIMIT', 'BUSY', 'NETWORK') else 1, None))
         self.assertNotIn(KEY, str(caught.exception))
 
     def test_network_failure_stops_the_other_turns(self):

@@ -91,7 +91,14 @@ def export_courses(folder):
     import office
     rev,state=current()
     if not Path(folder).is_dir(): raise Problem('FOLDER')
-    for c in (state or {}).get('courses',[]): office.export(folder,c,charges(c['id']),cache)
+    files,locked=[],[]
+    for c in (state or {}).get('courses',[]):
+        try: office.export(folder,c,charges(c['id']),cache,state.get('ui'))
+        except Problem as ex:
+            if not getattr(ex,'files',None): raise
+            files+=ex.files
+            locked.append(ex.locked)
+    if files: raise office.failure(files,all(locked))
     return rev
 
 def select_folder(value):
@@ -102,7 +109,7 @@ def select_folder(value):
             rev=export_courses(folder)
         except OSError: raise Problem('FOLDER_WRITE')
         put('folder',folder)
-        stat.pop('reason',None)
+        for key in ('reason','files','locked'): stat.pop(key,None)
         stat.update(status='ok',rev=rev)
         if current()[0]!=rev or sync.is_set(): schedule()
     return info()
@@ -119,12 +126,13 @@ def worker():
                 continue
             try:
                 rev=export_courses(folder)
-                stat.pop('reason',None)
+                for key in ('reason','files','locked'): stat.pop(key,None)
                 stat.update(status='pending' if sync.is_set() else 'ok',rev=rev)
                 continue
             except Exception as ex:
-                stat['status']='error'
-                stat['reason']=str(ex) if isinstance(ex,Problem) else type(ex).__name__
+                again=getattr(ex,'locked',False) and not stat.get('files')
+                stat.update(status='pending' if again else 'error',reason=str(ex) if isinstance(ex,Problem) else type(ex).__name__,
+                            files=getattr(ex,'files',[])[:5],locked=getattr(ex,'locked',False))
         sync.wait(25)
         sync.set()
 
@@ -152,7 +160,7 @@ def recording(d):
     from recordings import get_recording
     course=next((c for c in (current()[1] or {}).get('courses',[]) if c['id']==d['cid']),None)
     if not course: raise Problem('CONTENT: unknown recording course')
-    try: wav,source,note=get_recording(ROOT,course,d['lid'],d['round'],speech.client(get,live.prefs,ai),windows=d.get('natural') is not True)
+    try: wav,source,note=get_recording(ROOT,course,d['lid'],d['round'],None if d.get('local') is True else speech.client(get,live.prefs,ai),windows=d.get('natural') is not True)
     except Problem as e:
         # A failed request may still have been paid for.
         if getattr(e,'usage',None): bill(course['id'],dict(e.usage))
@@ -342,7 +350,7 @@ def route(path,d):
         folder=get('folder')
         if not folder: raise Problem('FOLDER')
         c=next(c for c in current()[1]['courses'] if c['id']==d['cid'])
-        p=office.output(folder,c)
+        p=office.output(folder,c,current()[1].get('ui'))
         if not p.is_dir(): raise Problem('FOLDER')
         os.startfile(str(p))
         return {}
@@ -464,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
             if not file.is_file(): return self.send(404,{})
             return self.send(200,file.read_bytes())
         name=self.path[1:] or 'index.html'
-        types={'index.html':'text/html','style.css':'text/css','main.js':'text/javascript','seed.js':'text/javascript','voice.js':'text/javascript','icons.js':'text/javascript','fox.svg':'image/svg+xml','academy.ico':'image/x-icon'}
+        types={'index.html':'text/html','style.css':'text/css','main.js':'text/javascript','seed.js':'text/javascript','voice.js':'text/javascript','icons.js':'text/javascript','fox.svg':'image/svg+xml','owl.svg':'image/svg+xml','capybara.svg':'image/svg+xml','raccoon.svg':'image/svg+xml','hedgehog.svg':'image/svg+xml','academy.ico':'image/x-icon'}
         types['mic.js']='text/javascript'
         types['live.js']='text/javascript'
         types['trainer.js']='text/javascript'

@@ -7,7 +7,6 @@ const served=['','main.js','content.js','letters.js','basics.js','style.css','fo
 
 // Stand-ins for shared functions of main.js. The application's own declarations replace them.
 function stubs(){
- window.stageMinutes=l=>l.stageMinutes||[6,10,10,18,10,6]
  window.lessonLevel=l=>l.level||C.level
  window.needsSupport=()=>false
  window.taskSupport=()=>''

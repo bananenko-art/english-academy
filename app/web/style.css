@@ -21,6 +21,12 @@
 [data-view=book][data-accent=lagoon]{--teal:#0a7079;--ink:#17302f;--tint:#d3ecec;--light:#e5f4f3;--ground:#f5e6d8;--tab:#e2c4aa;--left:#fdf8f3;--marker:#f7d9c1}
 [data-view=book][data-accent=turtle]{--teal:#3b636c;--ink:#1f2f33;--tint:#d8edda;--light:#ebf5e8;--ground:#dcebd6;--tab:#b9dbbd;--left:#f9fbf0;--marker:#e5efc1}
 [data-view=book][data-accent=olive]{--teal:#5b632f;--ink:#2a2c1c;--tint:#e8ebd0;--light:#f2f4e4;--ground:#e4e4cd;--tab:#cfd1ae;--left:#fbfaf3;--marker:#ffe3a0}
+/* The picture of the tutor, chosen in the settings. */
+:root{--art:url(/fox.svg)}
+[data-mascot=owl]{--art:url(/owl.svg)}
+[data-mascot=capybara]{--art:url(/capybara.svg)}
+[data-mascot=raccoon]{--art:url(/raccoon.svg)}
+[data-mascot=hedgehog]{--art:url(/hedgehog.svg)}
 body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.52 var(--text)}
 main{min-width:0}
 h1,h2,h3,p{margin:0}
@@ -271,7 +277,7 @@ dialog:has(#webResult) .error:empty{display:none}
 dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 @media(max-width:840px){.strictControl{font-size:13px}}
 .callActor{display:grid;place-items:center;min-height:80px;color:var(--teal)}
-.callFox{height:clamp(153px,28vh,286px);width:min(455px,80vw);background:center/contain no-repeat url(/fox.svg)}
+.callFox{height:clamp(153px,28vh,286px);width:min(455px,80vw);background:center/contain no-repeat var(--art)}
 .callFox>svg{height:100%;width:100%;display:block;overflow:visible}
 .callStatus{display:flex;align-items:center;gap:12px;color:var(--teal);font-weight:600}
 .callText{width:min(740px,100%);text-wrap:pretty;overflow-wrap:anywhere}
@@ -333,7 +339,7 @@ dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 .profileAdvanced{margin:12px 0}
 .profileAdvanced summary{cursor:pointer}
 @media(max-width:560px){.languageFields{grid-template-columns:1fr}.quickCheck .numbers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%}.quickCheck .numbers button{padding-inline:3px;min-height:36px}}
-.player{margin:16px 0 20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.player{container-type:inline-size;margin:16px 0 20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .playerBar{display:flex;align-items:center;gap:14px}
 .player .playBig{flex:none;width:58px;height:58px;padding:0;border:2px solid var(--teal);border-radius:50%;color:var(--teal);justify-content:center}
 .player .playBig svg{margin:0;fill:currentColor}
@@ -360,7 +366,8 @@ dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 .heardCheck .answerControls button{justify-content:flex-start;text-align:left}
 .heardCheck .answerControls button b{min-width:18px}
 .askNumber{display:inline-block;min-width:24px}
-@media(max-width:1180px){.playerBar{flex-wrap:wrap}.wave{order:9;flex-basis:100%}}
+/* The columns beside the player decide how much room it has, not the window. */
+@container(max-width:680px){.playerBar{flex-wrap:wrap}.wave{order:9;flex-basis:100%}}
 .grammarChart{display:grid;gap:20px;margin:12px 0 6px;white-space:normal}
 .grammarChart p{color:var(--ink);white-space:normal}
 .grammarChart mark{background:none;color:#b4540a;font-weight:700}
@@ -472,17 +479,17 @@ dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 .hero p{font-size:16px;color:color-mix(in srgb,var(--ink) 78%,transparent);max-width:60ch;overflow-wrap:anywhere}
 .hero>.actions,.stageTiles{grid-column:1/-1}
 .hero .actions{gap:10px 12px}
-.illustration{display:block;width:210px;height:138px;background:center/contain no-repeat url(/fox.svg);transition:transform .2s ease}
+.illustration{display:block;width:210px;height:138px;background:center/contain no-repeat var(--art);transition:transform .2s ease}
 /* Sam on the home page: his words and the fox are one button. */
 .samButton{align-items:flex-start;gap:8px;padding:0;background:none;border-radius:18px}
 .samButton:hover{background:none}
 .samButton:hover .illustration{transform:translateY(-3px) scale(1.03)}
 .samHello{max-width:180px;padding:9px 14px;border-radius:14px 14px 4px 14px;background:#fff;color:var(--ink);font-size:14px;line-height:1.3;text-align:left;box-shadow:0 0 0 1px var(--line),0 6px 18px #09241e14}
 .samButton:hover .samHello{color:var(--teal)}
-.teacherPic{width:210px;height:124px;flex:none;background:center/contain no-repeat url(/fox.svg)}
+.teacherPic{width:210px;height:124px;flex:none;background:center/contain no-repeat var(--art)}
 .teacherPic>svg{width:100%;height:100%;display:block;overflow:visible}
 /* The face alone, cut out of the same drawing. */
-.teacherPic.face{width:58px;height:58px;border-radius:50%;overflow:hidden;background:#fff0d6 -39px -3px/133px auto no-repeat url(/fox.svg)}
+.teacherPic.face{width:58px;height:58px;border-radius:50%;overflow:hidden;background:#fff0d6 -39px -3px/133px auto no-repeat var(--art)}
 .teacherPic.face>svg{width:133px;height:auto;margin:-3px 0 0 -39px}
 .stageTiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .stageTiles li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 8px;align-items:center;background:#ffffff8c;border:2px solid transparent;border-radius:10px;padding:9px 11px;line-height:1.3}
@@ -665,7 +672,9 @@ html{scrollbar-gutter:stable;background:var(--ground)}
 .limitNote h3{display:flex;gap:9px;align-items:center;margin:0 0 6px;color:inherit;font-size:18px}
 .limitNote{border:2px solid currentColor;white-space:normal}
 .courseGoals{margin:6px 0;font-size:14px}
-.coursePicker .moduleList{display:grid;gap:2px;padding-bottom:10px}
+.coursePicker .moduleList,dialog .moduleList{display:grid;gap:2px}
+.coursePicker .moduleList{padding-bottom:10px}
+dialog .moduleList{margin-top:7px}
 /* An open lesson in the menu */
 .lessonName{padding:0 12px}
 .lessonName h2{font-size:19px;overflow-wrap:anywhere}

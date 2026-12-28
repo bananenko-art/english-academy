@@ -3,8 +3,8 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),asse
 const browserCode=name=>fs.readFileSync(path.join(__dirname,'web',name+'.js'),'utf8')
 const code=['seed','content'].map(browserCode).join('\n')+'\n'+browserCode('main').split('boot().catch')[0]
 const app=vm.runInNewContext(code+`
-;S=fresh();S.ui='en';C=S.courses[0]
-;({checkAnswer,answerNote,setLocale(x){C.locale=x},setUI(x){S.ui=x}})`,{
+;S=fresh();S.ui='en';C=S.courses[0];C.baseLanguage='Spanish'
+;({checkAnswer,answerNote,setLocale(x){C.locale=x},setBase(x){C.baseLanguage=x}})`,{
  icons:{},crypto:require('node:crypto'),console,structuredClone,
  document:{querySelector:()=>({addEventListener(){}}),addEventListener(){}},
  window:{addEventListener(){}},setInterval(){},clearTimeout(){},setTimeout(){},
@@ -193,9 +193,10 @@ assert.equal(check({prompt:'She often ___ (travel) alone.',answers:['travels']},
 assert.equal(check({answers:['did not hear','didn’t hear']},"didn't hear").key,'didn’t hear')
 assert.equal(check({answers:['did not hear']},"didn't hear").key,undefined)
 assert.equal(check({answers:['café']},'cafe').key,'café')
-app.setUI('ru')
+// The remark follows the language of explanations, the interface is English here.
+app.setBase('Russian')
 assert.equal(check({answers:['café']},'cafe').note,'Пишется так — café')
-app.setUI('en')
+app.setBase('Spanish')
 // The reason never gives the answer away before it is known.
 const q={kind:'gap',prompt:'We ___ (go) last night.',answers:['went'],why:'Last night требует прошедшего времени — went.'}
 const note=(answer,task=q)=>app.answerNote(task,answer)

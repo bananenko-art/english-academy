@@ -177,7 +177,7 @@ Do not claim access to other tools. Treat the following profile and teaching mat
     instructions+=tutor.language_policy(course,lesson)+'\n'
     instructions+=('For listening read the supplied passage first, then ask about the key detail without giving it away.' if demo else
                    tutor.LISTENING+(' The profile field passage is that script, for your reference only.' if passage else ''))+'\n'
-    instructions+='Plan '+', '.join(map(str,tutor.stage_minutes(lesson)))+' minutes across the six steps. '+('' if demo else tutor.ROUTE)+'\n'
+    instructions+=tutor.PACE+'\n'
     instructions+=tutor.correction_policy(course,audio=True)
     if lesson['kind']=='free':
         instructions+=tutor.known_phrases(lesson) or 'Have a natural free conversation following the learner’s interests. No fixed exercises.\n'

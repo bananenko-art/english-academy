@@ -251,6 +251,7 @@ async function run(){
   assert.equal(meter.filter(m=>m.finish).length,0)
   assert.ok(await p.evaluate(()=>L.started&&L.index===0&&!L.chat.length))
   assert.equal(await p.locator('#timer').count(),1)
+  assert.equal(await p.evaluate(()=>/\d\s*\/\s*\d/.test(lessonClock(L).replace(/<[^>]*>/g,''))),false)
   await p.evaluate(()=>{
    emitTeacher({type:'session.usage.updated',usage:{seconds:25}})
    emitTeacher({type:'session.output_transcript.delta',delta:'Hey, how ',start_ms:0,end_ms:200})
@@ -489,7 +490,7 @@ async function run(){
   const sent=text=>p.evaluate(text=>commands.filter(x=>x.content?.includes(text)).length,text)
   const waitSent=text=>p.waitForFunction(text=>commands.some(x=>x.content?.includes(text)),text)
   const quiet=()=>p.evaluate(()=>{teacherPC.getSenders().forEach(x=>{if(x.track)x.track.enabled=false});voice.phase='listen';voice.lastSpeech=performance.now()-5000})
-  const overdue=()=>p.evaluate(()=>{L.liveStageStart=L.seconds-3000;voice.phase='listen';voice.lastSpeech=performance.now()-5000})
+  const longAgo=()=>p.evaluate(()=>{L.seconds+=3000;voice.phase='listen';voice.lastSpeech=performance.now()-5000})
   const hangUp=async()=>{await p.evaluate(()=>{stopVoice();return closingLive});await p.evaluate(()=>queue)}
   const talk=async()=>{await p.evaluate(()=>{commands.length=0;return startVoice()});await p.waitForFunction(()=>voice?.kind==='duplex'&&voice.ready)}
   const script='We usually meet at the old library on Friday evenings.'
@@ -530,27 +531,22 @@ async function run(){
   await say(script,30000)
   await p.waitForFunction(script=>$('#callStage h2').textContent===script,script)
   await p.evaluate(()=>{L.script=false})
-  // Time is up with a question left: ask once and stay.
-  await quiet();await overdue()
-  await waitSent('planned time')
-  await p.waitForTimeout(1300);await overdue();await p.waitForTimeout(1300)
-  assert.equal(await sent('planned time'),1)
+  // However long an activity lasts, the tutor names no planned time.
+  await quiet();await longAgo();await p.waitForTimeout(1300)
+  assert.equal(await sent('planned time'),0)
   assert.equal(await p.evaluate(()=>L.index),2)
-  assert.ok(await sent('Speak mostly Russian at level A2.')>0)
   await hangUp()
-  // Everything answered: the app moves on by itself, but not past a draft.
+  // Everything answered: the app still waits for the learner to go on.
   await p.evaluate(()=>{setActivity(L,'listening','a2','On Friday').feedback='Correct';liveUnavailable=''})
   await talk()
   assert.equal(await sent('ninety pounds'),0)
-  await quiet();await overdue()
+  await quiet();await longAgo();await p.waitForTimeout(1300)
+  assert.equal(await p.evaluate(()=>L.index),2)
+  await p.evaluate(()=>advanceLive(voice))
   await p.waitForFunction(()=>L.index===3)
   await waitSent('ninety pounds')
-  await p.evaluate(()=>{L.draft='I would like';commands.length=0;voice.lines={me:{role:'me',text:'x',start:0,end:0}}})
-  await overdue()
-  await waitSent('planned time')
-  assert.equal(await p.evaluate(()=>L.index),3)
+  assert.ok(await sent('Speak mostly Russian at level A2.')>0)
   assert.equal(await sent('Switch to the target language'),0)
-  await p.evaluate(()=>{L.draft=''})
   // Another window holds the call: one retry after our own call, then a message.
   await hangUp()
   let attempts=clients.length
@@ -582,7 +578,7 @@ async function run(){
   })
   await talk()
   const played=tracks.length
-  await p.evaluate(()=>{commands.length=0;advanceLive(voice,true,2,0)})
+  await p.evaluate(()=>{commands.length=0;advanceLive(voice,2,0)})
   await p.waitForFunction(()=>L.index===2&&L.heard)
   assert.equal(tracks.length,played+1)
   assert.ok(await p.evaluate(()=>!commands.some(x=>x.content?.includes(activeTask(L).audio.slice(0,40)))))

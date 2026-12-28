@@ -172,8 +172,6 @@ let basicNow={},basicFlow=null,basicMaking='',basicFault='',basicMute=''
 const basicRun=()=>C.basics?.run
 const basicStep=()=>basicRun()?.steps[basicRun().at]
 // Sam speaks the language of explanations. His own lines exist in Russian and English.
-const basicRu=()=>(C.baseLanguage||'Russian')==='Russian'
-const inBase=(ru,en)=>basicRu()?ru:en
 const lineLocale=()=>basicRu()?'ru-RU':'en-GB'
 const basicMs=text=>700+text.length*55
 function utter(text,locale,rate=1){

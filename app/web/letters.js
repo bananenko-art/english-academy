@@ -140,7 +140,7 @@ function lettersView(){
  const choices=(key,options,right,after)=>{
   const chosen=work[key]
   return `<div class="answerControls" role="group">${options.map(x=>B('letters-pick:'+key+'.'+x,`<span lang="${locale}">${h(x)}</span>`,chosen===x?x===right?'Check':'X':'',chosen===x?x===right?'right':'wrong':'',`aria-pressed="${chosen===x}"`)).join('')}</div>
-  ${chosen?`<p class="${chosen===right?'green':'note'}" role="status">${chosen===right?t('Верно','Correct')+' · '+after:t('Попробуйте ещё раз.','Try again.')}</p>`:''}`
+  ${chosen?`<p class="${chosen===right?'green':'note'}" role="status">${chosen===right?inBase('Верно','Correct')+' · '+after:inBase('Попробуйте ещё раз.','Try again.')}</p>`:''}`
  }
  const heard=set.pairs.map(([a,ruA,enA,b,ruB,enB],n)=>{
   const right=mixed('heard'+n,[a,b])[0]

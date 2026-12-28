@@ -1,6 +1,7 @@
 """A programme as a file: a Word workbook to read and print that the app can load again.
 
-It holds the lessons without the learner's answers, conversations and results. The exact data travels inside the document."""
+It holds the lessons without the learner's answers, conversations and results. The exact data travels inside the document.
+The table "Программа обучения.xlsx" in the learner's folder carries the same data and can be loaded too."""
 import base64
 import io
 import json
@@ -17,6 +18,7 @@ CONTENT = ('title', 'goal', 'goalEN', 'level', 'zeroStart', 'contentVersion', 'c
            'sample', 'keepOld', 'programme')
 IDENT = re.compile('[a-f0-9-]{32,36}')
 LIMIT = 40_000_000
+BOOK, BOOK_LINKS, TYPES = 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml'
 INSIDE = re.compile(rb'english-academy-programme:([A-Za-z0-9+/=\s]+)')
 STAGES = (('Разминка', 'Warm-up'), ('Грамматика', 'Grammar'), ('Аудирование', 'Listening'), ('Ролевая игра', 'Role play'),
           ('Чтение и письмо', 'Read & write'), ('Контроль', 'Challenge'))
@@ -35,7 +37,7 @@ def pack(course, idents):
 
 
 def read_file(raw):
-    """The programme inside a Word file. Word gives the part another name when it saves the document, so every part is looked at.
+    """The programme inside a Word or Excel file. Office gives the part another name when it saves the document, so every part is looked at.
     Files made before the Word format are plain JSON."""
     if not raw.startswith(b'PK'):
         return raw.decode('utf-8-sig', 'replace')
@@ -46,9 +48,43 @@ def read_file(raw):
                     found = INSIDE.search(doc.read(part))
                     if found:
                         return base64.b64decode(found[1]).decode('utf-8')
+            table = BOOK in doc.namelist()
     except (zipfile.BadZipFile, ValueError, OSError, RuntimeError, NotImplementedError) as exc:
         raise Problem('PROGRAMME') from exc
-    raise Problem('PROGRAMME')
+    raise Problem('PROGRAMME_TABLE' if table else 'PROGRAMME')
+
+
+def part_inside(data):
+    return (b'<?xml version="1.0" encoding="UTF-8"?><academy xmlns="urn:english-academy">english-academy-programme:' +
+            base64.b64encode(json.dumps(data, ensure_ascii=False).encode()) + b'</academy>')
+
+
+class Table:
+    """An Excel workbook that carries the programme. openpyxl cannot add such a part, so it goes into the finished file."""
+    def __init__(self, book, data):
+        self.book, self.data = book, data
+
+    def save(self, stream):
+        plain, office_ns = io.BytesIO(), 'http://schemas.openxmlformats.org/officeDocument/2006'
+        self.book.save(plain)
+        extra = {
+            BOOK_LINKS: (b'</Relationships>', f'<Relationship Id="rIdAcademy" Type="{office_ns}/relationships/customXml" Target="/customXml/item1.xml"/>'),
+            TYPES: (b'</Types>', '<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/>')}
+        with zipfile.ZipFile(plain) as old, zipfile.ZipFile(stream, 'w', zipfile.ZIP_DEFLATED) as new:
+            for part in old.infolist():
+                body = old.read(part)
+                if part.filename in extra:
+                    end, line = extra[part.filename]
+                    if body.count(end) != 1:
+                        raise ValueError(part.filename)
+                    body = body.replace(end, line.encode() + end)
+                new.writestr(part.filename, body)
+            new.writestr('customXml/item1.xml', part_inside(self.data))
+            new.writestr('customXml/itemProps1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="no"?><ds:datastoreItem '
+                         f'ds:itemID="{{{str(uuid4()).upper()}}}" xmlns:ds="{office_ns}/customXml"><ds:schemaRefs/></ds:datastoreItem>')
+            new.writestr('customXml/_rels/item1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" '
+                         f'Type="{office_ns}/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>')
 
 
 def word_file(data, ui='en', name=''):
@@ -176,9 +212,7 @@ def word_file(data, ui='en', name=''):
                 if part.get('audio'):
                     text(f"{title} · {t('текст записи', 'text of the recording')}", bold=True, keep=True)
                     text(part['audio'])
-    inside = base64.b64encode(json.dumps(data, ensure_ascii=False).encode())
-    part = Part(PackURI('/customXml/academy.xml'), 'application/xml',
-                b'<?xml version="1.0" encoding="UTF-8"?><academy xmlns="urn:english-academy">english-academy-programme:' + inside + b'</academy>', doc.part.package)
+    part = Part(PackURI('/customXml/academy.xml'), 'application/xml', part_inside(data), doc.part.package)
     doc.part.relate_to(part, RT.CUSTOM_XML)
     stream = io.BytesIO()
     doc.save(stream)

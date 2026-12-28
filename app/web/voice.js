@@ -71,13 +71,15 @@ function toggleMute(){
  voice.stream.getAudioTracks().forEach(x=>x.enabled=!voice.muted)
  paintVoice()
 }
-let resumeCall='',foxArt,localSpeech=false
+let resumeCall='',localSpeech=false
+const mascotArt={}
 async function updateFox(){
  const node=$('.callFox, .teacherPic')
  if(!node||!S.mascot)return
  try{
-  foxArt??=fetch('/fox.svg').then(r=>r.text())
-  const svg=await foxArt
+  const kind=mascot()
+  mascotArt[kind]??=fetch('/'+kind+'.svg').then(r=>r.text())
+  const svg=await mascotArt[kind]
   if(!node.isConnected||!svg.startsWith('<svg'))return
   node.innerHTML=svg
   node.classList.toggle('mia',!!voiceOptions&&liveStyle().persona==='mia')

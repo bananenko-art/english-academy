@@ -520,9 +520,9 @@ async function publishContent(job){
 function programmeFile(){
  const lessons=C.lessons.filter(l=>['course','extra'].includes(l.kind))
  const parts=courses().filter(x=>x.lessons.length).map(x=>[x.key,[x.title,x.level,courseDate(x)].filter(Boolean).join(' · '),x.lessons])
- modal(t('Программа в файле','Programme file'),`<p>${t('Документ Word: уроки, задания и ответы в конце. Его можно читать, распечатать, отправить другому и снова загрузить в приложение. Ваших ответов, результатов и записей голосов в нём нет.',
-  'A Word document with the lessons, the exercises and a key at the end. Read it, print it, share it or load it back into the app. Your answers, your results and voice recordings are not included.')}</p>
- <label>${t('Загрузить из документа Word','Load from a Word document')}<input type="file" id="programmeInput" accept=".docx,.json"></label>
+ modal(t('Программа в файле','Programme file'),`<p>${t('Документ Word: уроки, задания и ответы в конце. Его можно читать, распечатать, отправить другому и снова загрузить в приложение. Ваших ответов, результатов и записей голосов в нём нет. Загрузить можно и таблицу Excel «'+fileName('Программа обучения','Study programme')+'» из вашей папки.',
+  'A Word document with the lessons, the exercises and a key at the end. Read it, print it, share it or load it back into the app. Your answers, your results and voice recordings are not included. You can also load the Excel table “'+fileName('Программа обучения','Study programme')+'” from your folder.')} ${t('При загрузке язык и уровень курса берутся из файла.','Loading takes the language and the level from the file.')}</p>
+ <label>${t('Загрузить из файла Word или Excel','Load from a Word or Excel file')}<input type="file" id="programmeInput" accept=".docx,.xlsx,.json"></label>
  ${lessons.length?`<label>${t('Сохранить в Word','Save as a Word document')}<select name="part"><option value="">${t('Все уроки курса','All lessons of the course')} · ${lessons.length}</option>${
   parts.map(([key,name,own])=>`<option value="${h(key)}">${h(name)} · ${own.length}</option>`).join('')}</select></label>`:''}`,
  lessons.length?t('Сохранить в Word','Save as Word'):'',async data=>{
@@ -540,24 +540,45 @@ function programmeFile(){
  $('#programmeInput').onchange=e=>loadProgramme(e.target).catch(fail)
 }
 async function loadProgramme(field){
- const file=field.files[0],course=C
+ const file=field.files[0],opened=C
  if(!file)return
  if(file.size>2.8e7)throw Error('PROGRAMME')
  const url=await new Promise((done,no)=>{const r=new FileReader;r.onload=()=>done(r.result);r.onerror=()=>no(Error('PROGRAMME'));r.readAsDataURL(file)})
  const data=await api('programme/load',{cid:C.id,file:url.slice(url.indexOf(',')+1)})
  field.value=''
- if(C!==course||!dialog.open)return
- if(data.language.toLowerCase()!==C.language.toLowerCase())return notice(t('В файле программа для другого языка: ','This programme is for another language: ')+data.language+'. '+
-  t('Сначала выберите или добавьте такой курс.','Select or add that course first.'))
- const base=C.baseLanguage||'Russian'
- if(!confirm(t('Добавить уроки в текущий курс?','Add these lessons to the current course?')+'\n\n'+data.language+' · '+data.level+' · '+t('уроков: ','lessons: ')+data.lessons.length+
-  (data.level!==C.level?'\n'+t('Уровень вашего курса — ','Your course level is ')+C.level:'')+
-  (data.baseLanguage!==base?'\n'+t('Язык объяснений в файле — ','Explanations in the file are in ')+data.baseLanguage:'')))return
- C.lessons.push(...data.lessons)
- const own=data.lessons.find(l=>l.kind==='course')
+ if(C!==opened||!dialog.open)return
+ // The newest course in the file sets the level, the ready-made lessons only when there is nothing else.
+ const main=data.lessons.filter(l=>l.kind==='course'),own=main.findLast(l=>l.programme)||main[0]
+ const level=[own&&levelOf(own,data),data.level].find(x=>levels.includes(x))
+ const same=x=>x.toLowerCase()===data.language.toLowerCase(),mine=S.courses.find(c=>c.learnerId===C.learnerId&&same(c.language))
+ if(own?.programme&&mine?.lessons.some(l=>l.title===own.title&&l.programme?.created===own.programme.created)&&
+  !confirm(t('Этот курс у вас уже есть. Добавить ещё одну копию?','You already have this course. Add another copy?')))return
+ let into=mine
+ if(!into){
+  const base=C.baseLanguage||'Russian'
+  into=course(C.name,data.language,data.locale||languageLocale(data.language)||'und',level||'B1','',same(base)?data.baseLanguage:base)
+  Object.assign(into,{learnerId:C.learnerId,goals:C.goals,strictness:C.strictness??3})
+  await addStarterLessons(into)
+  if(C!==opened||!dialog.open)return
+  S.courses.push(into)
+ }
+ // The ready-made lessons come with the app. The ones that are here already are not added again.
+ const here=new Map(into.lessons.filter(l=>l.unit&&!l.programme).map(l=>[l.unit,l.id]))
+ let text=JSON.stringify(data.lessons.filter(l=>l.programme||!here.has(l.unit)))
+ for(const l of data.lessons)if(!l.programme&&here.has(l.unit))text=text.replaceAll(l.id,here.get(l.unit))
+ const fresh=JSON.parse(text),before=into.level
+ close()
+ if(into!==C)await switchTo(into)
+ C.lessons.push(...fresh)
  if(own)C.programme=courseKey(own)
- await save();close();await go('course')
- notice(t('Уроки добавлены в «Мои курсы».','The lessons are in My courses.'))
+ if(level){
+  if(basicsOn()&&!own?.zeroStart)C.basics.done=dateKey()
+  C.level=level
+ }
+ await save();await go('course')
+ notice([C.language+' · '+C.level,fresh.length?t('добавлено уроков: ','lessons added: ')+fresh.length:t('эти уроки у вас уже есть','you already have these lessons'),
+  mine&&before!==C.level?t('уровень изменён с ','level changed from ')+before:'',
+  data.baseLanguage!==(C.baseLanguage||'Russian')?t('объяснения в уроках — ','explanations in the lessons: ')+data.baseLanguage:''].filter(Boolean).join('. ')+'.')
 }
 
 async function upgradeLesson(l){
@@ -732,18 +753,18 @@ async function checkActivity(action){
   answer=setActivity(l,key,item,text)
   const local=q.options?{ok:q.answers.includes(text)}:checkAnswer(q,text,l)
   if(local.ok){
-   answer.ok=true;answer.feedback=[t('Верно','Correct'),local.note].filter(Boolean).join(' · ')
+   answer.ok=true;answer.feedback=[inBase('Верно','Correct'),local.note].filter(Boolean).join(' · ')
   }else if(q.options||local.note||key==='lexical'){
    // A word that did not come to mind is shown at once, a choice can be made again.
    answer.shown=key==='lexical'&&!q.options||undefined
-   answer.ok=false;answer.feedback=local.note||(answer.shown?t('Верный ответ','The right answer'):t('Попробуйте ещё раз.','Try again.'))
+   answer.ok=false;answer.feedback=local.note||(answer.shown?inBase('Верный ответ','The right answer'):inBase('Попробуйте ещё раз.','Try again.'))
   }else if(cfg()){
    const result=await ask('content_check',{section:key,item,answer:text})
    if(L!==l||round!==workKey(l)||answer!==savedActivity(l,key,item))return
    Object.assign(answer,{ok:result.success,feedback:result.feedback})
   }else{
    delete answer.ok
-   answer.feedback=t('Ответ сохранён без проверки. Сравните с ответом.','Saved without checking. Compare with the answer.')
+   answer.feedback=inBase('Ответ сохранён без проверки. Сравните с ответом.','Saved without checking. Compare with the answer.')
   }
  }
  await save()
@@ -1002,7 +1023,7 @@ function playFile(playing,complete){
 }
 
 // Browser voices: one utterance per turn, a voice of its own for every speaker. A pause resumes with the same sentence.
-function playSpeech(playing,complete){
+function playSpeech(playing,complete,spare){
  const {track}=playing,speech=window.speechSynthesis
  if(!speech){stopRecordingPlayback();return notice(message('TTS'))}
  const voices=voicesFor(track.locale),cast={}
@@ -1022,8 +1043,15 @@ function playSpeech(playing,complete){
   if(cast[turn.speaker])u.voice=cast[turn.speaker]
   track.char=from
   u.onboundary=e=>{if(playing.utterance===u)track.char=from+e.charIndex}
-  u.onend=()=>{if(playing.utterance!==u)return;track.turn=n+1;track.char=0;playing.sound()}
-  u.onerror=()=>{if(playing.utterance===u&&recordingPlayback===playing){stopRecordingPlayback();stopVoice();notice(message('TTS'))}}
+  u.onend=()=>{if(playing.utterance!==u)return;playing.faults=0;track.turn=n+1;track.char=0;playing.sound()}
+  // The natural voices of Edge come from the internet and sometimes fail for a moment.
+  u.onerror=()=>{
+   if(playing.utterance!==u||recordingPlayback!==playing)return
+   playing.faults=(playing.faults||0)+1
+   if(playing.faults<3)return setTimeout(()=>{if(playing.utterance===u)playing.sound()},500*playing.faults)
+   playing.utterance=null;clearInterval(playing.timer);playing.sound=null
+   spare()
+  }
   const begin=track.marks[n]+from/14,limit=(track.marks[n+1]??track.duration)-.1,since=performance.now()
   clearInterval(playing.timer)
   const tick=()=>{track.time=Math.min(limit,begin+(performance.now()-since)/1000*speed);paintPlayer(track)}
@@ -1048,30 +1076,38 @@ async function playRecording(l,rate,end){
   if(!active()||recordingPlayback!==playing)return
   stopRecordingPlayback();Object.assign(track,{time:0,turn:0,char:0});paintPlayer(track);end()
  }
- const browser=()=>{track.source='browser';playSpeech(playing,complete)}
+ const failed=()=>{if(recordingPlayback===playing){stopRecordingPlayback();stopVoice();notice(message('TTS'))}}
+ const browser=()=>{track.source='browser';playSpeech(playing,complete,()=>l.index===2?load({local:true}).then(ok=>ok&&playFile(playing,complete)).catch(failed):failed())}
+ // Brings the recording from the app. A Windows voice in place of the chosen one is used once: the next time the chosen one is tried again.
+ const load=async extra=>{
+  const response=await fetch('/api/recording',{method:'POST',headers:{
+   'X-Academy':$('meta[name=token]').content,'Content-Type':'application/json'},
+   body:JSON.stringify({cid:C.id,lid:l.id,round:roundAt(l),...extra}),signal:controller.signal})
+  if(!response.ok)throw Error((await response.json()).error||'TTS')
+  const raw=await response.blob()
+  if(!active()||recordingPlayback!==playing)return false
+  const fallback=response.headers.get('X-Recording-Note')==='fallback'
+  if(fallback)notice(t('Выбранные голоса недоступны, звучит голос Windows.','The chosen voices are unavailable; using a Windows voice.'))
+  await readWave(track,raw)
+  if(!active()||recordingPlayback!==playing)return false
+  if(track.url)URL.revokeObjectURL(track.url)
+  track.source=response.headers.get('X-Recording');track.url=URL.createObjectURL(raw);track.spare=fallback||!!extra.local
+  return true
+ }
  await voiceList()
  if(recordingPlayback!==playing)return
  // The app records only the listening stage; audio elsewhere is read by the browser.
  if(l.index!==2)return browser()
  try{
-  if(!track.url){
-   const response=await fetch('/api/recording',{method:'POST',headers:{
-    'X-Academy':$('meta[name=token]').content,'Content-Type':'application/json'},
-    body:JSON.stringify({cid:C.id,lid:l.id,round:roundAt(l),natural:voicesFor(track.locale).some(naturalVoice)}),signal:controller.signal})
-   if(!response.ok)throw Error((await response.json()).error||'TTS')
-   const raw=await response.blob()
-   if(!active()||recordingPlayback!==playing)return
-   if(response.headers.get('X-Recording-Note')==='fallback')notice(t('Выбранные голоса недоступны, звучит голос Windows.','The chosen voices are unavailable; using a Windows voice.'))
-   await readWave(track,raw)
-   if(!active()||recordingPlayback!==playing)return
-   track.source=response.headers.get('X-Recording');track.url=URL.createObjectURL(raw)
-  }
+  if((!track.url||track.spare)&&!await load({natural:voicesFor(track.locale).some(naturalVoice)}))return
   await playFile(playing,complete)
  }catch(err){
   if(err.name==='AbortError'||recordingPlayback!==playing||playing.paused||!active())return
   haltTrack(playing);playing.player=null
   const maker={gemini:'Gemini',openai:'OpenAI'}[info.speech?.source]
-  if(err.message!=='NATURAL')notice(maker?t('Голоса '+maker+' недоступны, звучит голос браузера. ',maker+' voices are unavailable; using a browser voice. ')+message(err.message):
+  const again=['TTS','NETWORK','BUSY','LIMIT'].includes(err.message)
+  if(err.message!=='NATURAL')notice(maker?t(`Запись ${maker} пока не готова, звучит голос браузера. `,`The ${maker} recording is not ready yet; using a browser voice. `)+
+   (again?t('Готовые реплики сохранены. Включите запись ещё раз немного позже, приложение допишет остальные.','The finished lines are saved. Play it again a little later and the app will record the rest.'):message(err.message)):
    t('Запись недоступна, звучит голос браузера.','The recording is unavailable; using a browser voice.'))
   browser()
  }

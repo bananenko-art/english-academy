@@ -11,8 +11,8 @@ if ($mode -eq 'folder') {
     $picker.Description = 'English Academy — выберите папку для Word и Excel'
 } else {
     $picker = [Windows.Forms.OpenFileDialog]::new()
-    $picker.Title = 'Выберите документ «Профиль ученика»'
-    $picker.Filter = 'Профиль ученика (*.docx)|*.docx'
+    $picker.Title = 'Профиль ученика · Learner profile'
+    $picker.Filter = 'Word (*.docx)|*.docx'
 }
 try {
     if ($mode -eq 'check') {
