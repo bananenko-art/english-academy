@@ -20,13 +20,17 @@ function showPrompt(record,field='contentPrompt'){
 const contentParts={
  words:['Слова и разминка','Words and warm-up'],grammar:['Грамматика','Grammar'],listening:['Аудирование','Listening'],
  speaking:['Разговор','Speaking'],reading:['Чтение и письмо','Reading and writing'],review:['Проверка','Check'],
+ activation:['Короткий урок','Short lesson'],set:['Слова для диктанта','Words for the dictation'],
  language:['Слова и грамматика','Words and grammar'],skills:['Аудирование, разговор и чтение','Listening, speaking and reading']
 }
 const contentPart=part=>contentParts[part]?t(...contentParts[part]):part
 function contentStepName(step){
  if(step==='outline')return t('План уроков','Lesson outline')
  if(step==='plan')return t('Проверка плана','Plan check')
+
  const [n,part]=step.split('-')
+ if(part==='set')return contentPart(part)
+ if(part==='activation')return t('После урока ','After lesson ')+n+' · '+contentPart(part)
  return t('Урок ','Lesson ')+n+' · '+contentPart(part)
 }
 
@@ -52,7 +56,7 @@ function contentSourceCard(source){
  </details>`
 }
 
-const draftTitle=job=>job.replace?t('Обновление урока','Update lesson'):job.custom?t('Урок на свою тему','Custom lesson'):
+const draftTitle=job=>job.replace?t('Обновление урока','Update lesson'):job.single?t(...singleNames[job.single]):job.custom?t('Урок на свою тему','Custom lesson'):
  job.length?programmeLabel(job):t('Новый курс','New course')
 
 // The lesson to begin a new programme with, until any of its lessons has been opened.
@@ -175,27 +179,28 @@ async function openContentGeneration(custom,kept,size,base=C){
  generationCustom=custom;generationCourse=base
  const mine=S.courses.filter(c=>c.learnerId===C.learnerId)
  const drafts=jobs.filter(job=>job.custom===custom)
- const title=custom?t('Урок на свою тему','Custom lesson'):t('Новый курс','New course')
+ const title=custom?t('Один урок','One lesson'):t('Новый курс','New course')
  const course=base.lessons.filter(l=>l.kind==='course')
  const zero=!custom&&base.level==='A1'&&!course.some(l=>l.done)&&course.filter(l=>l.zeroStart).length<4
- modal(title,`<p>${custom?t('Дополнительное занятие сохранится отдельно.','Add a separate practice lesson.'):
-  t('Уроки создаются по одному. Каждый готовый урок сразу появляется в курсе.','Lessons are created one by one. Each finished lesson appears in your course at once.')}</p>
+ modal(title,`${custom?'':`<p>${t('Уроки создаются по одному. Каждый готовый урок сразу появляется в курсе.','Lessons are created one by one. Each finished lesson appears in your course at once.')}</p>`}
  ${mine.length>1?`<label>${t('На основе какого курса?','Which course should it build on?')}<select name="base">${mine.map(c=>{
   const all=c.lessons.filter(l=>l.kind==='course'),name=`${c.language} · ${levelName(c)}`
   return `<option value="${h(c.id)}" ${c===base?'selected':''}>${h(name)}${all.length?` · ${t('пройдено','done')} ${all.filter(l=>l.done).length} ${t('из','of')} ${all.length}`:''}${c===C?t(' (открыт сейчас)',' (open now)'):''}</option>`}).join('')}</select></label>`:''}
- ${custom?'':`<label>${t('Вид курса','Kind of course')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select><small id="courseHours"></small></label>
+ ${custom?singleFields(base):`<label>${t('Вид курса','Kind of course')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select><small id="courseHours"></small></label>
  <label>${t('Ступень уровня','Step of the level')}<select name="stage">${courseStages().map(([name,about],n)=>`<option value="${n+1}" ${n+1===courseStage(base)?'selected':''}>${n+1}. ${name} · ${about}</option>`).join('')}</select>
  <small>${t('Выбрана по вашим пройденным урокам. Новые уроки учитывают прежние темы, слова и ошибки.','Chosen from the lessons you have finished. New lessons take your earlier topics, words and mistakes into account.')}</small></label>`}
  <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели курса','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':goalsText(base.goals))}</textarea></label>
  <div id="topicExamples"></div>
  ${zero?check('zero',t('Начать с нуля: первые слова и фразы','Start from zero: first words and phrases'),true):''}
- ${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
- ${webMode()?'':check('review',t('Проверять уроки вторым проходом ИИ. Ошибок меньше, ждать примерно вдвое дольше','Check lessons with a second AI pass. Fewer mistakes, about twice the wait'),true)}
- ${writerField(list)}
- <small>${h(base.language)} · ${h(base.level)}${list?.models.length?'':' · '+h(tutorName())}</small>
- ${drafts.length?`<details class="transfer"><summary>${t('Черновики','Drafts')}</summary>${drafts.map(job=>B('content-resume:'+job.id,h(job.topic)+' · '+(job.done??job.accepted??0)+'/'+(job.total??job.count),'History','smallbtn')).join('')}</details>`:''}`,
+ ${custom?'':check('practice',t('Добавить между уроками короткие занятия: слушание, разговор и диктанты','Add short lessons in between: listening, conversation and dictations'),true)}
+ <div data-ai="full">${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
+ ${webMode()?'':check('review',t('Проверять уроки вторым проходом ИИ. Ошибок меньше, ждать примерно вдвое дольше','Check lessons with a second AI pass. Fewer mistakes, about twice the wait'),true)}</div>
+ <div data-ai="any">${writerField(list)}</div>
+ <small data-ai="any">${h(base.language)} · ${h(base.level)}${list?.models.length?'':' · '+h(tutorName())}</small>
+ ${drafts.length?`<details class="transfer"><summary>${t('Черновики','Drafts')}</summary>${drafts.map(job=>B('content-resume:'+job.id,h(job.topic||draftTitle(job))+' · '+(job.done??job.accepted??0)+'/'+(job.total??job.count),'History','smallbtn')).join('')}</details>`:''}`,
  t('Подготовить','Prepare'),async data=>{
-  if(!data.zero&&!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
+  const drill=custom&&data.kind==='dictation'&&data.words!=='topic',single=custom&&(data.kind==='dictation'?'set':data.kind!=='lesson'&&data.kind)||''
+  if(!data.zero&&!drill&&(!single||single==='set')&&!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
   if(base!==C){
    await switchTo(base)
    if(webMode()&&C.exchange)return webReturn()
@@ -205,11 +210,14 @@ async function openContentGeneration(custom,kept,size,base=C){
    return notice(t('Добавлены четыре готовых урока для начинающих, запросы к ИИ не понадобились. Продолжение можно составить в любой момент.',
     'Added four ready-made starter lessons without any AI request. You can build the next part at any time.'))
   }
-  if(!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
+  if(drill)return addDictation(data.words)
+  if(['listening','talk'].includes(single)&&!wordLessons().some(l=>l.done||l.index||l.seconds>=300))return notice(t('Сначала пройдите хотя бы один урок: это занятие строится на его словах.','Do at least one lesson first: this one is built on its words.'))
+  if(!single&&!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
   await save()
-  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,...data.writer?{writer:data.writer}:{},catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...custom?{}:{length:data.length,stage:Number(data.stage)}}))
+  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,...data.writer?{writer:data.writer}:{},catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...single?{single,after:shortSpot()}:custom?{}:{length:data.length,stage:Number(data.stage),practice:!!data.practice}}))
  })
  watchWriter(list)
+ watchSingle()
  const chosen=dialog.querySelector('[name=base]')
  if(chosen)chosen.onchange=()=>{
   const next=mine.find(c=>c.id===chosen.value),now=new FormData(dialog.querySelector('form'))
@@ -222,6 +230,10 @@ async function openContentGeneration(custom,kept,size,base=C){
   if(!kept)return
   if(length){length.value=kept.get('length');length.onchange()}
   topic.value=kept.get('topic')
+  for(const name of ['kind','words']){
+   const field=dialog.querySelector(`[name=${name}]`)
+   if(field&&[...field.options].some(x=>x.value===kept.get(name))){field.value=kept.get(name);field.onchange()}
+  }
   if(length&&!thematic)markGoals()
   if(kept.get('stage'))dialog.querySelector('[name=stage]').value=kept.get('stage')
   dialog.querySelectorAll('form [type=checkbox]').forEach(x=>{x.checked=kept.has(x.name)})
@@ -485,7 +497,7 @@ function draftRows(){
 }
 
 // A programme grows by itself. A single lesson, above all one that replaces another, waits for the learner.
-const addsItself=job=>!job.custom&&!job.replace&&!!job.finished?.length
+const addsItself=job=>!job.custom&&!job.replace&&!!(job.finished?.length||job.practice?.length)
 
 // Puts the finished lessons into the course without touching anything the learner is doing in the others.
 async function addLessons(job){
@@ -518,8 +530,8 @@ async function publishContent(job){
 
 // A programme as a file, without answers and results.
 function programmeFile(){
- const lessons=C.lessons.filter(l=>['course','extra'].includes(l.kind))
- const parts=courses().filter(x=>x.lessons.length).map(x=>[x.key,[x.title,x.level,courseDate(x)].filter(Boolean).join(' · '),x.lessons])
+ const lessons=C.lessons.filter(l=>['course','extra','practice'].includes(l.kind))
+ const parts=courses().filter(x=>x.lessons.length).map(x=>[x.key,[x.title,x.level,courseDate(x)].filter(Boolean).join(' · '),withShort(x)])
  modal(t('Программа в файле','Programme file'),`<p>${t('Документ Word: уроки, задания и ответы в конце. Его можно читать, распечатать, отправить другому и снова загрузить в приложение. Ваших ответов, результатов и записей голосов в нём нет. Загрузить можно и таблицу Excel «'+fileName('Программа обучения','Study programme')+'» из вашей папки.',
   'A Word document with the lessons, the exercises and a key at the end. Read it, print it, share it or load it back into the app. Your answers, your results and voice recordings are not included. You can also load the Excel table “'+fileName('Программа обучения','Study programme')+'” from your folder.')} ${t('При загрузке язык и уровень курса берутся из файла.','Loading takes the language and the level from the file.')}</p>
  <label>${t('Загрузить из файла Word или Excel','Load from a Word or Excel file')}<input type="file" id="programmeInput" accept=".docx,.xlsx,.json"></label>
@@ -688,7 +700,10 @@ const activityCaption=key=>key==='spelling'?t('Выберите правильн
 // The key stays hidden until the learner has answered and asks for it.
 function structuredQuestions(l,items,key){
  const heard=key==='listening'
- return `<section class="quickCheck ${heard?'heardCheck':''}"><h3>${activityCaption(key)}</h3>${key==='spelling'?`<small>${marksNote()}</small>`:''}${items.map((q,row)=>{
+ return `<section class="quickCheck ${heard?'heardCheck':''}"><h3>${activityCaption(key)}</h3>${key==='spelling'?`<small>${marksNote()}</small>`:''}${items.map((q,row)=>questionRow(l,q,row,key)).join('')}</section>`
+}
+function questionRow(l,q,row,key){
+  const heard=key==='listening'
   const answer=savedActivity(l,key,q.id),action='check-activity:'+key+':'+q.id
   const cue=q.cue?`<small>${h(q.cue)}</small>`:''
   const prompt=(heard?`<b class="askNumber">${row+1}</b>`:'')+h(q.prompt)
@@ -698,12 +713,11 @@ function structuredQuestions(l,items,key){
    }).join('')}</div>`:
    `<label><span>${prompt}</span>${cue}
    <input maxlength="1500" autocomplete="off" data-activity="${key}" data-item="${h(q.id)}" value="${h(answer.text)}"></label>
-   ${B(action,t('Проверить','Check'),'Check','smallbtn')}`
+   ${B(action,t('Проверить','Check'),'Check','smallbtn',checking.has(answer)?'disabled':'')}`
   return `<div class="structuredAnswer" data-question="${key}:${h(q.id)}">${control}
-   ${answer.feedback?`<p class="${answer.ok?'green':'note'}" role="status">${h(answer.feedback)}</p>`:''}
-   ${answer.shown?`<div class="modelText">${h(q.answers[0])}</div>`:answer.feedback&&!answer.ok?B(action+':show',t('Показать ответ','Show answer'),'Lightbulb','smallbtn'):''}
+   ${answer.feedback?`<p class="${answer.ok?'green':'note'}" role="status">${h(answer.feedback)}</p>`:waitNote(answer)}
+   ${answer.shown?`<div class="modelText">${h(q.answers[0])}</div>`:(answer.feedback||answer.wait?.code)&&!answer.ok?B(action+':show',t('Показать ответ','Show answer'),'Lightbulb','smallbtn'):''}
    ${heard&&answer.feedback?replayRow(l,q):''}</div>`
- }).join('')}</section>`
 }
 
 function stepsView(task){
@@ -759,9 +773,11 @@ async function checkActivity(action){
    answer.shown=key==='lexical'&&!q.options||undefined
    answer.ok=false;answer.feedback=local.note||(answer.shown?inBase('Верный ответ','The right answer'):inBase('Попробуйте ещё раз.','Try again.'))
   }else if(cfg()){
-   const result=await ask('content_check',{section:key,item,answer:text})
-   if(L!==l||round!==workKey(l)||answer!==savedActivity(l,key,item))return
-   Object.assign(answer,{ok:result.success,feedback:result.feedback})
+   // The learner goes on to the next question while the tutor reads this answer.
+   delete answer.ok;delete answer.feedback
+   const verdict=checkNow({c:C,l,a:answer,kind:'activity',key:round,...answerSteps(round),section:key,item})
+   redrawQuestions(l,items,key,item,choice)
+   return verdict
   }else{
    delete answer.ok
    answer.feedback=inBase('Ответ сохранён без проверки. Сравните с ответом.','Saved without checking. Compare with the answer.')
@@ -785,7 +801,7 @@ function redrawQuestions(l,items,key,item,choice){
  ;(page&&page.scrollHeight>page.clientHeight?page:window).scrollBy(0,(find(item).getBoundingClientRect().top-top)/scale)
  const at=items.findIndex(q=>q.id===item)
  const open=choice!=='show'&&(savedActivity(l,key,item).ok!==false||savedActivity(l,key,item).shown)&&
-  [...items.slice(at+1),...items.slice(0,at)].find(q=>!savedActivity(l,key,q.id).feedback)
+  [...items.slice(at+1),...items.slice(0,at)].find(q=>!savedActivity(l,key,q.id).feedback&&!savedActivity(l,key,q.id).wait)
  const target=find(open?open.id:item)
  ;(target.querySelector('input,[aria-pressed="true"]')||target.querySelector('button'))?.focus({preventScroll:true})
 }
@@ -801,27 +817,24 @@ function independentWorkbook(l){
  const task=l.practiceTransfer
  if(!task)return ''
  const work=l.transferWork||{}
- return `<details class="wordHelp" ${work.draft||work.feedback||practiceCount(l)===l.exercises.length?'open':''}>
+ return `<details class="wordHelp" ${work.draft||work.feedback||work.wait||practiceCount(l)===l.exercises.length?'open':''}>
  <summary>${t('Напишите свой текст с этой грамматикой','Write your own text with this grammar')}</summary>
  <small>${t('В упражнениях вы выбирали готовые формы, здесь применяете их сами. Преподаватель проверит текст по пунктам под заданием. Этот шаг можно пропустить.',
   'The exercises gave you the sentences, here you make your own. Your tutor checks the text against the points below the task. You can skip this step.')}</small>
  <p>${h(task.prompt)}</p>
  <ul>${task.criteria.map(item=>`<li>${h(item)}</li>`).join('')}</ul>
  <label>${t('Ваш ответ','Your reply')}<textarea id="transferDraft" maxlength="6000" rows="3">${h(work.draft??work.answer)}</textarea></label>
- ${B('check-transfer',cfg()?t('Проверить ответ','Check reply'):t('Сохранить ответ','Save reply'),'Check','outline')}
+ ${B('check-transfer',cfg()?t('Проверить ответ','Check reply'):t('Сохранить ответ','Save reply'),'Check','outline',checking.has(work)?'disabled':'')}
+ ${waitNote(work)}
  ${work.feedback?`<div class="writingResult mt" role="status">${checkedText({...work,text:work.answer},true)}<p>${h(work.feedback)}</p></div>`:''}</details>`
 }
 
 async function checkTransfer(){
  const l=L,answer=$('#transferDraft')?.value.trim()
- if(!answer||paused||busy)return
- const result=cfg()?await ask('content_check',{section:'transfer',answer}):null
- if(L!==l||l.index!==1||$('#transferDraft')?.value.trim()!==answer)return
- l.transferWork={answer,feedback:result?.feedback||t('Ответ сохранён без оценки.','Reply saved without grading.')}
- if(result){
-  Object.assign(l.transferWork,{ok:result.success,corrected:result.corrected||'',issues:result.errors||[]})
-  logErrors(result.errors||[])
- }
+ if(!answer||paused||busy||checking.has(l.transferWork))return
+ const work=l.transferWork={answer}
+ if(cfg())return checkNow({c:C,l,a:work,kind:'transfer',key:'1',stage:1,round:0})
+ work.feedback=t('Ответ сохранён без оценки.','Reply saved without grading.')
  await save();draw()
 }
 

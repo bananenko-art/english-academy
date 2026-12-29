@@ -26,12 +26,19 @@ MAX_TURNS = 24
 LEVELS = ('A1-zero', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 PARTS = ('words', 'grammar', 'listening', 'speaking', 'reading')
 BUNDLES = {'language': PARTS[:2], 'skills': PARTS[2:]}  # two pastes per lesson in browser mode
-RULES = ('common', 'outline', 'plan', *PARTS, 'review', 'adapt', 'drills', 'stories', 'advanced')
+RULES = ('common', 'outline', 'plan', *PARTS, 'review', 'adapt', 'drills', 'stories', 'advanced', 'activation', 'dictation')
 FILES = (*(name+'.txt' for name in RULES), 'levels.json', 'languages.json')
 KINDS = ('gist', 'fact', 'reason', 'decision', 'inference', 'meaning', 'tone')
 GAP = '___'
 TRACKS = 'abde'  # question ids of the recordings, c and f belong to the grammar
 LENGTHS = {'full': 12, 'recap': 6, 'topic': 4}  # lessons in a programme
+# Short lessons between the numbered ones. An activation lesson takes a few of the six steps, a drill has four steps of its own.
+ROUTES = {'listening': (0, 2, 3), 'talk': (0, 3)}
+ACTIVATIONS = {'full': {'2': 'listening', '6': 'talk', '10': 'listening'}, 'recap': {'3': 'listening'}, 'topic': {'2': 'talk'}}
+DICTATIONS = {'full': (3, 7, 11), 'recap': (5,), 'topic': (3,)}
+DRILLS = {'prep': ('Meet the words', 'Choose the meaning', 'Build the word', 'Try it out'),
+          'dictation': ('Listen and choose', 'Write what you hear', 'Write from the meaning', 'Write whole sentences')}
+SINGLE = ('listening', 'talk', 'set')  # a short lesson on request. A set becomes a preparation and a dictation
 STARTER = (
     'First contact, from nothing. The learner hears one greeting, learns what it means and when people say it, repeats it '
     'and greets back. Then comes one phrase for giving one’s own name: the learner puts their own name into it. Then one '
@@ -377,6 +384,7 @@ class Check:
         self.starter = starter
         self.fixed = fixed          # words that must stay while the list is corrected
         self.waiting = set()        # words of lessons the learner has not opened yet
+        self.form = ''              # kind of an activation lesson
         self.names = dict(target=brief['language'], base=brief['explanationLanguage'], english='English')
         self.scripts = dict(target=script_of(brief['language'], self.code), base=script_of(brief['explanationLanguage']),
                             english='Latin')
@@ -728,6 +736,41 @@ class Check:
             scaffold = next((item for item in (raw.get('scaffold'), warmup.get('scaffold')) if isinstance(item, dict)), {})
             task['scaffold'] = self.fields(scaffold, 'scaffold', SCAFFOLD)
         return dict(words=list(found.values()), lexical=self.recall(raw.get('recall'), found), task=task)
+
+    def read_set(self, raw):
+        """The words of a dictation on a topic of the learner's own."""
+        found, meanings = {}, {}
+        for n, row in enumerate(self.rows(raw.get('list'), 'list', 1, 40, 'words'), 1):
+            key = identity(clean(row.get('term')), self.code)
+            if key in found:
+                continue
+            place = f'“{short(clean(row["term"]))}”' if key else f'word {n}'
+            word = dict(id=f'w{len(found)+1}', **self.fields(row, place, ENTRY), status='new',
+                        variants=self.texts({'variants': listed(row.get('variants'))[:12]}, 'variants', place, 'target', 0, 12, 160))
+            if word['example'] and not mentions(word, word['example'], self.code):
+                self.fault(place, 'the example contains neither the term nor a listed variant')
+            self.once(meanings, loose(word['meaning']), place)
+            if key:
+                found[key] = word
+        low, high = self.policy['new']
+        if not low <= len(found) <= high+2:
+            self.fault('list', f'{len(found)} words instead of {low} to {high}')
+        return dict(title=self.text(raw, 'title', 'title', 'base', 120), words=list(found.values()))
+
+    def read_activation(self, raw):
+        """A short lesson that brings back known words: three recordings and a retelling, or three role plays."""
+        head = self.fields(raw, 'lesson', {key: ROW[key] for key in ('title', 'goal', 'goalEN')})
+        lexical = self.recall(raw.get('recall'), {identity(word['term'], self.code): word for word in self.words})
+        result = dict(**head, lexical=lexical, task=self.task(raw['warmup'] if isinstance(raw.get('warmup'), dict) else {}, 'warmup'))
+        for stage, key, amount in ((2, 'rounds', 3), (3, 'talk', 1)) if self.form == 'listening' else ((3, 'talk', 3),):
+            rounds = [self.round(row, stage, n, f'{key} {n+1}') for n, row in enumerate(self.rows(raw.get(key), key, amount, amount, 'parts'))]
+            for n, item in enumerate(rounds):
+                for other in rounds[:n]:
+                    self.distinct(item, other, f'{key} {n+1}')
+            if stage == 2 and len(rounds) == amount:
+                self.usage(rounds)
+            result[key] = nested(rounds)
+        return result
 
     def kept_words(self, found):
         """While a list is corrected its terms, their order and their ids stay: other sections are built on them."""
@@ -1150,14 +1193,16 @@ def new_job(course, data, connection):
     require(not replace or old and old['kind'] in ('course', 'extra'), 'unknown lesson')
     require(not old or not old['done'], 'a finished lesson is not replaced')
     custom = old['kind'] == 'extra' if old else data.get('custom') is True
+    single = data.get('single') or ''
+    require(not single or custom and not old and single in SINGLE, 'unknown kind of lesson')
     brief = brief_for(course)
     length = '' if custom or old else data.get('length') or ''
     require(not length or length in LENGTHS, 'unknown programme length')
     topic = clean(data.get('topic'))[:800]
-    require(topic or old or not custom and length != 'topic', 'write a topic for the lesson')
+    require(topic or old or single in ROUTES or not custom and length != 'topic', 'write a topic for the lesson')
     topic = topic or ('' if custom else brief['goals'])
     regular = [lesson for lesson in course['lessons'] if lesson['kind'] == 'course']
-    others = [lesson for lesson in course['lessons'] if lesson['kind'] in ('course', 'extra') and lesson is not old]
+    others = [lesson for lesson in course['lessons'] if teaches(lesson) and lesson is not old]
     # New lessons build on what the learner has worked on. Lessons still to come are only not to be repeated.
     earlier = [lesson for lesson in others if met(lesson)] if custom or not old else regular[:regular.index(old)]
     waiting = [lesson for lesson in others if lesson not in earlier] if custom or not old else []
@@ -1173,9 +1218,51 @@ def new_job(course, data, connection):
                    taught=[taught_row(lesson) for lesson in earlier], waiting=[taught_row(lesson) for lesson in waiting], stage=stage,
                    weak=weak_points(course), mistakes=mistakes_of(course, 20 if stage > 1 else 6), review=data.get('review') is True, catalogue=data.get('catalogue') is True,
                    attempts=[], prompts=[], state='draft')
+    if single:
+        known = [word for lesson in earlier[-3:][::-1] for word in lesson.get('words') or [] if word.get('example')]
+        require(known or single == 'set', 'finish a lesson first, its words are practised here')
+        job.update(single=single, after=clean(data.get('after')), wordlist=recalled(known, job['weak'], brief), catalogue=False, review=False)
+    elif length and data.get('practice') is True and not any('starter' in slot for slot in slots):
+        # In the browser every activation lesson would be one more paste.
+        job.update(practice=dict(ACTIVATIONS[length]) if connection['mode'] != 'web' else {}, dictations=list(DICTATIONS[length]), practised=[])
     if job['catalogue']:
         job['sources'] = matching_sources(brief, topic)
     return job
+
+
+def teaches(lesson):
+    """Lessons that bring new words: full ones and the preparation of a dictation."""
+    return lesson['kind'] in ('course', 'extra') or lesson.get('form') == 'prep'
+
+
+def recalled(words, weak, brief, most=12):
+    """Known words for an activation lesson: the ones that went wrong first, then the latest."""
+    code, found = language_code(brief['locale']), {}
+    wrong = {identity(term, code) for term in (weak or {}).get('words', [])}
+    for word in sorted(words, key=lambda word: identity(word['term'], code) not in wrong):
+        found.setdefault(identity(word['term'], code), word)
+    return [{'translation': '', 'variants': [], **pick(word, *ENTRY, 'variants', 'nuance'), 'id': f'w{n}', 'status': 'review'}
+            for n, word in enumerate(list(found.values())[:most], 1)]
+
+
+def activation_words(job, n):
+    if job.get('single'):
+        return job['wordlist']
+    batch = [parts['words']['words'] for parts in job['parts'][max(0, n-3):n] if 'words' in parts]
+    return recalled([word for words in batch[::-1] for word in words if word['status'] == 'new'], job.get('weak'), job['brief'])
+
+
+def activation_form(job, n):
+    return job['single'] if job.get('single') else job['practice'][str(n)]
+
+
+def activation_policy(job):
+    """The easy end of the level: shorter recordings and no more questions than necessary."""
+    policy = job['rules']['levels'][job['brief']['level']]
+    low, high = policy['listening']
+    policy = {**policy, 'listening': [low, (low+high)//2], **(policy.get('second') or {}), 'advanced': False}
+    policy['listeningQuestions'] = [policy['listeningQuestions'][0]]*2
+    return {key: value for key, value in policy.items() if key != 'second'}
 
 
 def refresh(course, job):
@@ -1183,7 +1270,7 @@ def refresh(course, job):
     if job['replace']:
         return
     known = {lesson['id'] for lesson in job['taught']} | {slot['id'] for slot in job['slots']}
-    others = [lesson for lesson in course['lessons'] if lesson['kind'] in ('course', 'extra') and lesson['id'] not in known]
+    others = [lesson for lesson in course['lessons'] if teaches(lesson) and lesson['id'] not in known]
     job['taught'] += [taught_row(lesson) for lesson in others if met(lesson)]
     job.update(waiting=[taught_row(lesson) for lesson in others if not met(lesson)], weak=weak_points(course),
                mistakes=mistakes_of(course, 20 if job.get('stage', 0) > 1 else 6))
@@ -1236,8 +1323,14 @@ def replaced_slot(old, earlier, custom):
 
 
 def lesson_ready(job, n):
-    """Lesson n is complete, checked and corrected, whatever is still missing in the others."""
-    return bool(job['rows']) and all(finished(job, step) for step in steps(job) if split_step(step)[0] == n)
+    """Lesson n is complete, checked and corrected, whatever is still missing in the others or in the short lesson after it."""
+    single = job.get('single')
+    return bool(job['rows'] or single) and all(finished(job, step) for step in steps(job)
+                                               if split_step(step)[0] == n and (single or split_step(step)[1] != 'activation'))
+
+
+def complete_parts(parts):
+    return all(part in parts for part in PARTS)
 
 
 def split_step(step):
@@ -1247,7 +1340,10 @@ def split_step(step):
 
 def steps(job):
     names = [*(BUNDLES if job['mode'] == 'web' else PARTS), *(['review'] if job['review'] else [])]
-    return ['outline', *(['plan'] if job.get('check_plan') else []), *(f'{n}-{name}' for n in range(1, len(job['slots'])+1) for name in names)]
+    if job.get('single'):
+        return ['1-set' if job['single'] == 'set' else '1-activation']
+    return ['outline', *(['plan'] if job.get('check_plan') else []), *(f'{n}-{name}' for n in range(1, len(job['slots'])+1)
+            for name in (*names, *(['activation'] if str(n) in job.get('practice', {}) else [])))]
 
 
 def open_parts(job, step):
@@ -1266,14 +1362,18 @@ def finished(job, step):
 def possible(job, step):
     """The earlier results a step builds on are there."""
     n, name = split_step(step)
+    if job.get('single'):
+        return True
     if name == 'plan':
         return bool(job['rows'])
     if not n or not job['rows']:
         return not n
     if job.get('check_plan') and not job['planned']:  # lessons are written only from the final plan
         return False
+    if name == 'activation':
+        return lesson_ready(job, n)
     if name == 'review':
-        return len(job['parts'][n-1]) == len(PARTS)
+        return complete_parts(job['parts'][n-1])
     return all('words' in parts for parts in job['parts'][:n-1 if name in ('words', 'language') else n])
 
 
@@ -1291,7 +1391,7 @@ def require_open(job, step):
 def lessons_before(job, n):
     """Everything taught before lesson n: the course, then the earlier lessons of the batch."""
     batch = [dict(id=slot['id'], **pick(row, 'title', 'grammar', 'lexis'), goal=row['goalEN'], words=[word for word in parts['words']['words'] if word['status'] == 'new'],
-                  **pick(row, 'scenario'), **(pick(stories(assemble(job, at)), 'texts') if len(parts) == len(PARTS) else {}))
+                  **pick(row, 'scenario'), **(pick(stories(assemble(job, at)), 'texts') if complete_parts(parts) else {}))
              for at, (slot, row, parts) in enumerate(zip(job['slots'][:n-1], job['rows'], job['parts']), 1) if 'words' in parts]
     return job['taught']+batch
 
@@ -1312,6 +1412,12 @@ def policy_of(job, n):
 
 
 def section_check(job, n, part=''):
+    if part == 'set':
+        return Check(job['brief'], {**job['rules']['levels'][job['brief']['level']], 'new': set_size(job)})
+    if part == 'activation':
+        check = Check(job['brief'], activation_policy(job), activation_words(job, n))
+        check.form = activation_form(job, n)
+        return check
     code, slot, parts, taught = language_code(job['brief']['locale']), job['slots'][n-1], job['parts'][n-1], {}
     for lesson in lessons_before(job, n):
         for word in lesson['words']:
@@ -1321,6 +1427,10 @@ def section_check(job, n, part=''):
     check = Check(job['brief'], policy_of(job, n), words, taught, allowed, 'starter' in slot, words if part == 'words' else None)
     check.waiting = {identity(word['term'], code) for lesson in job.get('waiting', []) for word in lesson['words']}
     return check
+
+
+def set_size(job):
+    return [10, 14] if job['brief']['level'] == 'A1' else [15, 20]
 
 
 def word_rows(words):
@@ -1374,6 +1484,8 @@ def history_data(older, waiting):
 def step_data(job, step):
     n, name = split_step(step)
     brief, levels = job['brief'], job['rules']['levels']
+    if name in ('activation', 'set'):
+        return short_data(job, n, step)
     policy = policy_of(job, n) if n else levels['A1-zero' if all('starter' in slot for slot in job['slots']) else brief['level']]
     data = base_data(f'{job["id"]}:{step}', brief, policy, job['rules']['languages'], job['mistakes'])
     before, waiting = lessons_before(job, n or 1), job.get('waiting', [])
@@ -1401,6 +1513,21 @@ def step_data(job, step):
     return data
 
 
+def short_data(job, n, step):
+    """What the AI needs for an activation lesson or for the words of a dictation."""
+    policy, before = activation_policy(job), lessons_before(job, n+1)
+    data = base_data(f'{job["id"]}:{step}', job['brief'], pick(policy, 'instructions', 'structures', 'avoid', 'vocabulary', 'sentences', 'support',
+                     'independence', *(('listening', 'listeningQuestions', 'optionQuestions', 'questionKinds') if job.get('single') != 'set' else ())),
+                     job['rules']['languages'], job['mistakes'])
+    if job['topic'] and job.get('single'):
+        data['topic'] = job['topic']
+    if job.get('single') == 'set':
+        return {**data, 'amount': set_size(job), 'known': ', '.join(list(dict.fromkeys(word['term'] for lesson in before for word in lesson['words']))[-400:])}
+    data['taught'] = [pick(lesson, 'title', 'scenario', 'texts') for lesson in before[-8:]]
+    return {**data, 'words': word_rows(activation_words(job, n)), 'activation': dict(form=activation_form(job, n), lessons=[
+        dict(title=lesson['title'], grammar=lesson['grammar'], words=[word['term'] for word in lesson['words']]) for lesson in before[-3:]])}
+
+
 def compile_prompt(texts, names, data, note=''):
     block = json.dumps(data, ensure_ascii=False, indent=1)
     block = re.sub(r'\[\s+(\d+(?:,\s+\d+)*)\s+\]', lambda pair: '['+re.sub(r'\s+', ' ', pair[1])+']', block)
@@ -1410,6 +1537,8 @@ def compile_prompt(texts, names, data, note=''):
 def step_rules(job, step):
     """The rule texts a step uses."""
     n, name = split_step(step)
+    if name == 'set':
+        return ['common', 'dictation']
     return ['common', *(['outline'] if name == 'plan' else []), *([name] if not n or name == 'review' else open_parts(job, step))]
 
 
@@ -1535,6 +1664,9 @@ def give_up(job, step, error, raw):
     record.update(count=record['count']+1, faults=getattr(error, 'faults', [str(error)[8:]]),
                   raw=raw[:MAX_PREVIOUS] if isinstance(raw, str) and job['mode'] != 'web' else '')
     job['failures'][step] = str(error)
+    if name == 'activation' and not job.get('single') and record['count'] > 2:  # a short lesson never holds the course up
+        del job['practice'][str(n)], job['rejected'][step], job['failures'][step]
+        return True
     if name == 'plan' and record['count'] > 1:  # the first plan was valid already
         job['planned'] = True
         del job['rejected'][step], job['failures'][step]
@@ -1552,7 +1684,7 @@ def give_up(job, step, error, raw):
 
 def end_review(job):
     """When no requests are left, a complete draft can be published without the rest of the editor's pass."""
-    if all(len(parts) == len(PARTS) for parts in job['parts']):
+    if all(map(complete_parts, job['parts'])):
         job.update(repairs=[], reviewed=list(range(1, len(job['slots'])+1)))
 
 
@@ -1569,8 +1701,67 @@ def assemble(job, n):
     return {**lesson, 'sources': sources} if sources else lesson
 
 
+def short_lesson(brief, form, title, goal, tasks, after='', **fields):
+    """A lesson without a number. `after` is the lesson it follows in the course."""
+    return dict(id=str(uuid4()), kind='practice', form=form, title=title, goal=goal[0], goalEN=goal[1], level=brief['level'],
+                contentLanguages=dict(language=brief['language'], baseLanguage=brief['explanationLanguage'], locale=brief['locale']),
+                homework='', words=[], tasks=tasks, after=after, index=0, seconds=0, done=False, chat=[], question=tasks[0]['ask'],
+                draft='', hint=False) | fields
+
+
+def drill(brief, form, name='', words=(), source=(), after=''):
+    russian = brief['explanationLanguage'] == 'Russian'
+    title = {'prep': ('Подготовка к диктанту', 'Preparation'), 'dictation': ('Диктант', 'Dictation')}[form][not russian]
+    goal = {'prep': ('Познакомиться со словами и научиться их писать', 'Meet the words and learn to write them'),
+            'dictation': ('Написать слова на слух, по смыслу и в целых фразах', 'Write the words from hearing, from meaning and in whole sentences')}[form]
+    return short_lesson(brief, form, title+(f' · {name}' if name else ''), goal, [dict(ask=ask, ru='', hint='', audio='') for ask in DRILLS[form]],
+                        after, words=deepcopy(list(words)), source=list(source))
+
+
+def activation_lesson(job, n, after):
+    part, form = job['parts'][n-1]['activation'], activation_form(job, n)
+    # Steps outside the route are never opened. They hold the warm-up, so that every step number has a task.
+    tasks = [{**part['task'], 'lexical': part['lexical']}, *(dict(part['task']) for _ in range(5))]
+    tasks[3] = part['talk']
+    if form == 'listening':
+        tasks[2] = part['rounds']
+    return deepcopy(short_lesson(job['brief'], form, part['title'], (part['goal'], part['goalEN']), tasks, after, contentVersion=VERSION,
+                                 route=list(ROUTES[form]), words=activation_words(job, n)))
+
+
+def place(course, lesson):
+    """Put a short lesson behind the lesson it follows and the short ones that are there already."""
+    behind = [at for at, other in enumerate(course['lessons']) if lesson['after'] and lesson['after'] in (other['id'], other.get('after'))]
+    course['lessons'].insert(max(behind)+1 if behind else len(course['lessons']), lesson)
+
+
+def insert_single(course, job):
+    slot, brief = job['slots'][0], job['brief']
+    require(all(lesson['id'] != slot['id'] for lesson in course['lessons']), 'the lesson is already in the course')
+    if job['single'] != 'set':
+        return place(course, {**activation_lesson(job, 1, job['after']), 'id': slot['id']})
+    part = job['parts'][0]['set']
+    for form in DRILLS:
+        lesson = drill(brief, form, part['title'], part['words'], after=job['after'])
+        place(course, {**lesson, 'id': slot['id']} if form == 'prep' else lesson)
+
+
+def insert_practice(course, job, numbers):
+    """The activation lessons that are ready, each behind its lesson."""
+    for n in numbers:
+        place(course, activation_lesson(job, n, job['slots'][n-1]['id']))
+
+
+def dictation_source(job, n):
+    """The lessons since the dictation before this one, without reviews: their words are dictated."""
+    start = max([other for other in job['dictations'] if other < n], default=0)
+    return [slot['id'] for slot in job['slots'][start:n] if not slot['reviewOf']]
+
+
 def insert(course, job, numbers=None):
     """Add the lessons to the course, or put the new material into the lesson it replaces. numbers: only these lessons of the draft."""
+    if job.get('single'):
+        return insert_single(course, job)
     for n in numbers or range(1, len(job['slots'])+1):
         slot, places = job['slots'][n-1], {lesson['id']: at for at, lesson in enumerate(course['lessons'])}
         lesson = assemble(job, n)
@@ -1582,6 +1773,8 @@ def insert(course, job, numbers=None):
             require(slot['id'] not in places, 'the lesson is already in the course')
             # A lesson that took longer than the next ones still gets its own place.
             course['lessons'].insert(min([places[other['id']] for other in job['slots'][n:] if other['id'] in places], default=len(places)), lesson)
+            if n in job.get('dictations', []):
+                place(course, drill(job['brief'], 'dictation', source=dictation_source(job, n), after=slot['id']))
             continue
         require(slot['id'] in places, 'the lesson was removed from the course')
         old = course['lessons'][places[slot['id']]]

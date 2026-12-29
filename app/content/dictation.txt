@@ -1,0 +1,24 @@
+SECTION: WORDS FOR A DICTATION
+The learner wants to learn the words of one topic. First the learner meets them one by one, then the app dictates them. No lesson belongs to it. Return the list under the key "set".
+
+CHOOSING THE WORDS
+1. The number of entries stands in DATA.amount. All of them serve DATA.topic. When DATA.topic itself lists words, take every one of them first and fill up with words that go with them.
+2. Choose what the learner really needs in order to talk about this topic at DATA.brief.level. Mix nouns, verbs, adjectives and short phrases of two to four words.
+3. No entry is longer than four words. Each one can be written down after hearing it once or twice.
+4. Leave out words the learner certainly knows and rare words. A word from DATA.known may return only when the topic cannot do without it.
+5. No two entries sound the same, and no two have the same meaning.
+
+EACH ENTRY
+- term: the form the learner should remember. Give nouns with their article where the language has gender, verbs in the dictionary form. No brackets, no slashes, no abbreviations.
+- meaning: a short equivalent in the explanation language, one to five words. Different for every entry.
+- example: one natural sentence of 4 to 12 words that contains the term or one of its variants exactly once. All other words are easy for the level. The sentence makes clear which entry is meant when the term is taken out, and it is dictated as a whole later.
+- translation: a natural translation of that example.
+- variants: every other form of the term that occurs in the example. Use an empty array if there is none.
+
+title: the topic in two to five words, in the explanation language.
+
+SHAPE
+{"request":"...","set":{"title":"","list":[{"term":"","meaning":"","example":"","translation":"","variants":[]}]}}
+
+CHECK BEFORE YOU ANSWER
+Count the entries. Take the term out of each example: does exactly one entry of the list fit?

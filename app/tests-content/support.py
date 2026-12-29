@@ -204,6 +204,18 @@ class Writer:
         return dict(roleplay=[self.speaking_round(), self.speaking_round()], challenge=[self.speaking_round(False), self.speaking_round(False)],
                     homework=self.text('level', 15))
 
+    def activation(self):
+        listening = self.data['activation']['form'] == 'listening'
+        recall = [dict(term=term, prompt=self.text('target', 5, ' ___ '), answers=[term], cue=self.text('base', 2)) for term in reversed(self.terms)]
+        return dict(title=self.text('target', 3), goal=self.text('base'), goalEN=self.text('english'), recall=recall, warmup=self.task(),
+                    **(dict(rounds=[self.listening_round() for _ in range(3)]) if listening else {}),
+                    talk=[self.speaking_round() for _ in range(1 if listening else 3)])
+
+    def set(self):
+        terms = self.different(self.data['amount'][0], self.term)
+        return dict(title=self.text('base', 2), list=[dict(term=term, meaning=self.text('base', 3), example=self.text('target', 5, term),
+                                                           translation=self.text('base', 5), variants=[]) for term in terms])
+
     def round(self):
         given = self.data['round']
         if 'turns' in given:

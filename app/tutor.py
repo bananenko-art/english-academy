@@ -186,6 +186,15 @@ def lesson_plan(l):
         currentExercise=book.get('practice',{}).get('index',0)+1,
         completed=[int(k)+1 for k,x in book.get('practice',{}).get('items',{}).items() if x.get('ok')])
 
+def at_step(l,d):
+    """The lesson at the step an answer belongs to. The learner may have moved on since."""
+    stage=d.get('stage',l['index'])
+    if type(stage) is not int or not 0<=stage<len(l['tasks']): raise Problem('CONFIG')
+    if 'round' in d:
+        if type(d['round']) is not int or not 0<=d['round']<4: raise Problem('CONFIG')
+        l={**l,'rounds':{**l.get('rounds',{}),str(stage):d['round']}}
+    return {**l,'index':stage,'question':current_task(l,stage)['ask']}
+
 def study_task(l):
     """What the tutor may know about the visible round. Answer keys, evidence and explanations stay out."""
     task=current_task(l)
@@ -210,7 +219,7 @@ def study_task(l):
 def stage_chat(l):
     """What was said in the open step. With the other steps in view the tutor went on with the warm-up."""
     chat=l.get('chat',[])
-    return [m for m in chat if m.get('stage',0)==l.get('index',0)] if l.get('kind') in ('course','extra') else chat
+    return [m for m in chat if m.get('stage',0)==l.get('index',0)] if l.get('kind') in ('course','extra','practice') else chat
 
 def context(c,l):
     i=l.get('index',0)
@@ -270,6 +279,9 @@ def adaptation_level(l,d):
 
 def prompt(action,c,l,d):
     base_language=clean(c.get('baseLanguage','Russian'),80)
+    if 'stage' in d and action in ('content_check','practice','grade'):
+        # An answer that waited for its check: neither the open step nor an unsent answer there matter to it.
+        l={**{k:v for k,v in at_step(l,d).items() if k!='pending'},'activeDrill':d.get('drill')}
     def localize(text):
         return text.replace('Russian',base_language)
     if action=='trainer_topic':
@@ -424,12 +436,7 @@ Provide a checkpoint in the base language. Return {"feedback":"...","success":tr
     elif action=='test': extra='Reply with {"text":"OK"}.'
     else: raise Problem('CONFIG')
     if action=='live_review':
-        stage=d.get('stage',l['index'])
-        if not isinstance(stage,int) or not 0<=stage<len(l['tasks']):raise Problem('CONFIG')
-        if 'round' in d:
-            if type(d['round']) is not int or not 0<=d['round']<4: raise Problem('CONFIG')
-            l={**l,'rounds':{**l.get('rounds',{}),str(stage):d['round']}}
-        l={**l,'index':stage,'question':current_task(l,stage)['ask']}
+        l=at_step(l,d)
     if action=='grade' and l.get('index')==4 and not l.get('pending',{}).get('spoken'):
         extra+='\nThis is a written reply. Evaluate only the submitted text against the current reading prompt, target grammar and vocabulary. Give concise feedback and one improvement. Distinguish use of relevant facts from clarity and accuracy of the writing. Avoid another speaking prompt.'
         if lesson_level(c,l) not in SUPPORTED: extra+=' Write feedback and summary in the base language.'
@@ -441,7 +448,7 @@ Provide a checkpoint in the base language. Return {"feedback":"...","success":tr
                         'End with the two changes that matter most for the next draft. Set success to true only for work that meets the level.')
                 if round_at(l,4): extra+=' This is the second draft: compare it with the first one in firstDraft and say what has become better and what has not.'
             extra+=' Judge the reply criterion by criterion against task.reading.writing.criteria, and say whether it fits the requested length in words.'
-    if action=='grade' and l.get('kind') in ('course','extra') and l.get('index')!=4:
+    if action=='grade' and l.get('kind') in ('course','extra','practice') and l.get('index')!=4:
         answers=1+sum(m['role']=='me' and not m.get('written') and m.get('round',round_at(l,l['index']))==round_at(l,l['index']) for m in stage_chat(l))
         if l.get('index')==1:
             extra+=(f' This is answer {answers} of 2 in the grammar step. The exercises have done the main work. "next" is one new question that makes '

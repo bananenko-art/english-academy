@@ -1,0 +1,58 @@
+SECTION: ACTIVATION LESSON
+Write a short, light lesson of 30 to 40 minutes that stands between two full lessons. The learner uses what the lessons in DATA.activation.lessons have taught. Return it under the key "activation".
+
+PURPOSE
+1. Teach nothing new. Every structure comes from DATA.activation.lessons or is easier. DATA.words holds the words to bring back. Any other word is one the learner certainly knows at this level.
+2. The learner should feel fluent. Keep every text at the easy end of DATA.level: short sentences, clear situations, no tricks. The challenge is speed and spontaneity, never the language itself.
+3. The situations are new. Use no people, places or plots of DATA.activation.lessons or DATA.taught.
+4. One story holds the lesson together. Something changes from part to part, so that the learner wants to know how it goes on.
+
+TITLE AND GOAL
+- title: 2 to 6 words, the name of the story.
+- goal: one can-do sentence. goalEN: the same in English.
+
+RECALL
+One item for each entry of DATA.words, in a mixed order.
+1. prompt: a new sentence with one ___ and enough context for exactly one entry of DATA.words to fit.
+2. term: the entry, word for word. The completed sentence contains the term or one of its listed variants.
+3. cue: the meaning in one to six words, never the answer itself.
+4. answers: the exact text for the gap first, then everything else that is equally right.
+
+WARM-UP
+- ask: one easy, open question that leads into the story.
+- ru: the same question in the explanation language. hint: the beginning of a possible answer.
+
+WHEN DATA.activation.form IS "listening"
+Give "rounds" with exactly three recordings and "talk" with exactly one task.
+1. The recordings are three episodes of the same story. Each one can be understood alone.
+   - Episode 1 is a calm conversation between two people. The learner listens for the general idea.
+   - Episode 2 has another form, for example a phone message, an announcement or an interview. The learner listens for details.
+   - Episode 3 is a lively conversation with quick reactions. The story comes to an end.
+2. Each recording has the number of words in DATA.level.listening, counted without the speakers' names.
+3. Write speech, not prose: short turns, contractions, reactions, questions back. Speakers use each other's names early and have clearly different roles.
+4. Together the recordings use at least a third of DATA.words.
+5. tone: how the line is said, for the voice actor. English, two to eight words. No age, gender, names or accents.
+6. Questions: the number in DATA.level.listeningQuestions for each recording. The first has the kind "gist". It and at least DATA.level.optionQuestions questions in total have three "options", the others take an answer of one to eight words. Use the kinds in DATA.level.questionKinds, at least three different ones where the list allows it.
+7. No question repeats the wording of the recording, and none can be answered from general knowledge. "ask", "ru" and "hint" give no answer away.
+8. turn: the position of the turn that proves the answer, counted from 0. quote: words copied exactly from that turn.
+9. talk: the learner tells the tutor, who has not heard the story, what happened and what they would have done.
+
+WHEN DATA.activation.form IS "talk"
+Give "talk" with exactly three role plays and no "rounds".
+1. The three scenes belong to one story. In each the tutor plays another person, and the learner has another aim. In the third something unexpected happens.
+2. ask, from A2: 30 to 70 words. State who the learner is, who the tutor is and what the learner wants. End with the other person's opening line in quotation marks. At A1 and below "ask" is only that opening line, and ru describes the situation.
+3. Everything the tutor needs in order to play the role stands in "ask".
+4. hint: two useful phrases from DATA.words in the first scene, one in the second, a strategy without ready phrases in the third.
+
+EVERY TALK TASK
+- steps: three to five things the learner has to do, in order. Describe the action, do not write the sentence for the learner.
+- ru: the full instruction in the explanation language.
+
+SHAPE for "listening"
+{"request":"...","activation":{"title":"","goal":"","goalEN":"","recall":[{"term":"","prompt":"... ___ ...","answers":[""],"cue":""}],"warmup":{"ask":"","ru":"","hint":""},"rounds":[{"ask":"","ru":"","hint":"","speakers":[{"name":"","voice":"female"}],"turns":[{"speaker":"","text":"","tone":""}],"questions":[{"kind":"gist","prompt":"","options":["","",""],"answers":[""],"turn":0,"quote":""}]},{"...":"episode 2"},{"...":"episode 3"}],"talk":[{"ask":"","ru":"","hint":"","steps":["","",""]}]}}
+SHAPE for "talk"
+The same without "rounds", and with three entries in "talk".
+voice is "female" or "male". A recording has at most 14 turns and four speakers.
+
+CHECK BEFORE YOU ANSWER
+Every entry of DATA.words has a recall item. Count the words of each recording. Answer every question using the script only, and check that each quote is an exact copy. Read everything once more as the learner: is there a word or a form that was never taught? Replace it.

@@ -1,7 +1,7 @@
 // Offline regression checks for the personal-account workflow. Run with node tests-web.js.
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
 const browserCode=name=>fs.readFileSync(path.join(__dirname,'web',name+'.js'),'utf8')
-const code=browserCode('seed')+'\n'+browserCode('content')+'\n'+browserCode('main').split('boot().catch')[0]
+const code=browserCode('seed')+'\n'+browserCode('content')+'\n'+browserCode('checks')+'\n'+browserCode('practice')+'\n'+browserCode('main').split('boot().catch')[0]
 async function checks(){
 S=fresh()
 C=S.courses[0]

@@ -1,7 +1,7 @@
 // Offline checks of the answer comparison. Run with node tests-answers.js.
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict')
 const browserCode=name=>fs.readFileSync(path.join(__dirname,'web',name+'.js'),'utf8')
-const code=['seed','content'].map(browserCode).join('\n')+'\n'+browserCode('main').split('boot().catch')[0]
+const code=['seed','content','checks'].map(browserCode).join('\n')+'\n'+browserCode('main').split('boot().catch')[0]
 const app=vm.runInNewContext(code+`
 ;S=fresh();S.ui='en';C=S.courses[0];C.baseLanguage='Spanish'
 ;({checkAnswer,answerNote,setLocale(x){C.locale=x},setBase(x){C.baseLanguage=x}})`,{

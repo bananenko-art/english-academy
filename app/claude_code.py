@@ -100,7 +100,7 @@ def complete(app, prompt, model=TUTOR, timeout=100, effort='medium'):
             raise Problem('CLAUDE_SIGNIN')
         if status == 429 or re.search(r'\blimit\b', text, re.I):
             raise Problem('CLAUDE_LIMIT')
-        raise Problem('BUSY' if status in (503, 529) or 'overloaded' in text.lower() else 'NETWORK')
+        raise Problem('BUSY' if status in (503, 529) or 'overloaded' in text.lower() else 'NETWORK') from RuntimeError(f'status {status}')
     if not text.strip():
         raise Problem('FORMAT')
     usage = reply.get('usage') or {}

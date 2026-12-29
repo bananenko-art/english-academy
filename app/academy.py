@@ -195,8 +195,9 @@ def validate_course(c):
         if not isinstance(c[k],list): raise Problem('FORMAT')
     if not isinstance(c['activity'],dict): raise Problem('FORMAT')
     for l in c['lessons']:
-        if l.get('contentVersion')==2: check_generated(l)
-        if not uid(l['id']) or l['kind'] not in ('course','extra','free','trainer') or not 0<=l['index']<len(l['tasks'])<=6: raise Problem('FORMAT')
+        if l['kind']=='practice': check_practice(l)
+        elif l.get('contentVersion')==2: check_generated(l)
+        if not uid(l['id']) or l['kind'] not in ('course','extra','practice','free','trainer') or not 0<=l['index']<len(l['tasks'])<=6: raise Problem('FORMAT')
         if l['kind']=='trainer':
             tutor.trainer_topic(l)
             if l.get('turns') not in range(4) or l.get('liveStyle')!=welcome.voice_style(l): raise Problem('FORMAT')
@@ -214,6 +215,23 @@ def validate_course(c):
     # The Office snapshot must be serializable before a revision is accepted.
     import plistlib
     plistlib.dumps(c,fmt=plistlib.FMT_BINARY)
+
+def check_practice(l):
+    """The short lessons between the numbered ones."""
+    engine=tutor.content_engine
+    try:
+        good=l['form'] in (*engine.ROUTES,*engine.DRILLS) and isinstance(l['after'],str)
+        if l['form'] in engine.ROUTES:
+            good=good and list(l['route'])==list(engine.ROUTES[l['form']]) and l['index'] in l['route'] and len(l['tasks'])==6
+        else: good=good and len(l['tasks'])==4
+        if not good: raise Problem('FORMAT')
+        for w in l['words']: tutor.fields(w,'term meaning example')
+        for t in l['tasks']:
+            for r in engine.rounds_of(t):
+                for q in [*r.get('lexical',[]),*r.get('listening',{}).get('questions',[])]:
+                    tutor.clean(q['prompt'],9000)
+                    if not q['answers']: raise Problem('FORMAT')
+    except (KeyError,TypeError,AttributeError): raise Problem('FORMAT')
 
 def check_generated(l):
     """Cheap shape check of a generated lesson. The engine validates the content itself when it is made."""
@@ -414,11 +432,11 @@ def route(path,d):
         secret=ai.key(get('keys',{}),'Claude') if state.get('tutor')=='Claude' else ''
         if own:  # the learner's own Claude subscription
             model=state.get('tutorModel')
-            content,record=claude_code.complete(sys.modules[__name__],prompt,model if model in claude_code.MODELS else claude_code.TUTOR,effort='low')
+            content,record=twice(lambda: claude_code.complete(sys.modules[__name__],prompt,model if model in claude_code.MODELS else claude_code.TUTOR,effort='low'))
         elif secret:  # the learner has put Claude in the place of ChatGPT, for example after its limit
             import writers
             content,record=ai.completion('Claude',writers.tutor_model(sys.modules[__name__],secret),secret,prompt)
-        else: content,record=plan.complete(prompt)
+        else: content,record=twice(lambda: plan.complete(prompt))
         bill(c['id'],record)
         return tutor.validate(action,content,d,l,c)
     if state.get('mode')!='api': raise Problem('CONFIG')
@@ -429,6 +447,28 @@ def route(path,d):
     content,record=ai.completion(p,model,ai.key(get('keys',{}),p),prompt)
     bill(c['id'],record)
     return tutor.validate(action,content,d,l,c)
+
+def fault(e):
+    """Why a request to the tutor failed: time, code and technical cause, never any text of the lesson."""
+    parts=[str(e) if isinstance(e,Problem) else type(e).__name__]
+    while (e:=e.__cause__ or e.__context__) and len(parts)<5:
+        parts.append(type(e).__name__+(': '+' '.join(str(e).split())[:160] if isinstance(e,(OSError,RuntimeError)) else ''))
+    try:
+        path=ROOT/'faults.log'
+        with lock:
+            kept=path.read_text('utf-8').splitlines()[-199:] if path.exists() else []
+            path.write_text('\n'.join([*kept,time.strftime('%Y-%m-%d %H:%M:%S ')+' < '.join(parts)])+'\n','utf-8')
+    except OSError: pass
+
+def twice(send):
+    """Within a subscription a short fault is tried once more at once, before the learner hears of it."""
+    start=time.monotonic()
+    try: return send()
+    except Problem as e:
+        if str(e) not in ('NETWORK','BUSY') or time.monotonic()-start>20: raise
+        fault(e)
+    time.sleep(1)
+    return send()
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -477,8 +517,10 @@ class Handler(BaseHTTPRequestHandler):
         types['live.js']='text/javascript'
         types['trainer.js']='text/javascript'
         types['content.js']='text/javascript'
+        types['checks.js']='text/javascript'
         types['letters.js']='text/javascript'
         types['basics.js']='text/javascript'
+        types['practice.js']='text/javascript'
         if name not in types:return self.send(404,{})
         self.send(200,(BASE/'web'/name).read_bytes().replace(b'__TOKEN__',TOKEN.encode()),types[name])
     def do_POST(self):
@@ -499,8 +541,11 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown,daemon=True).start()
                 return
             self.send(200,route(self.path[5:],d))
-        except Problem as e: self.send(400,{'error':str(e)})
+        except Problem as e:
+            if self.path=='/api/ask': fault(e)
+            self.send(400,{'error':str(e)})
         except Exception as e:
+            if self.path=='/api/ask': fault(e)
             if '--open' not in sys.argv:
                 import traceback
                 traceback.print_exc()

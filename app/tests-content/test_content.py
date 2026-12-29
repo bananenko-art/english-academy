@@ -973,6 +973,134 @@ class PartTests(JobCase):
         self.assertEqual(academy.current()[1]['courses'][0]['lessons'][:4], before)
 
 
+class PracticeTests(JobCase):
+    """Short lessons between the numbered ones: activation lessons and dictations."""
+    def write(self, spoil=None, **data):
+        self.asked = []
+        def answer(prompt, **options):
+            self.asked.append(prompt)
+            step = prompt_data(prompt)['request'].rpartition(':')[2]
+            return reply(prompt, spoil if spoil and step == '2-activation' else None), self.usage()
+        self.connect(answer)
+        self.begin(mode='plan', custom=False, review=True, practice=True, **data)
+        return self.finish_all()
+
+    def finish_all(self, **data):
+        view = self.action('resume', **data)
+        while view['next'] or view['finished'] or view['practice']:
+            if view['finished'] or view['practice']:
+                self.action('publish', rev=academy.current()[0])
+                view = self.action('status')
+                continue
+            try:
+                view = self.action('run', step=view['next'][0])
+            except providers.Problem:
+                view = self.action('status')
+        return view
+
+    def lessons(self):
+        return academy.current()[1]['courses'][0]['lessons']
+
+    def test_a_programme_with_short_lessons(self):
+        view = self.write(length='topic')
+        self.assertEqual((view['state'], view['count'], view['added'], view['forms']), ('published', 4, [1, 2, 3, 4], {'2': 'talk'}))
+        lessons = self.lessons()
+        self.assertEqual([lesson.get('form', 'full') for lesson in lessons], ['full', 'full', 'talk', 'full', 'dictation', 'full'])
+        first, second, talk, third, dictation, review = lessons
+        self.assertEqual((talk['after'], talk['route'], len(engine.rounds_of(talk['tasks'][3]))), (second['id'], [0, 3], 3))
+        self.assertEqual((dictation['after'], dictation['source'], dictation['words']), (third['id'], [first['id'], second['id'], third['id']], []))
+        self.assertEqual([lesson['curriculum']['ordinal'] for lesson in lessons if lesson['kind'] == 'course'], [1, 2, 3, 4])
+        self.assertEqual(review['curriculum']['reviewOf'], [first['id'], second['id'], third['id']])
+        known = {word['term'] for lesson in (first, second) for word in lesson['words']}
+        self.assertTrue(talk['words'] and {word['term'] for word in talk['words']} <= known)
+        self.assertEqual({item['termId'] for item in talk['tasks'][0]['lexical']}, {word['id'] for word in talk['words']})
+        data = next(prompt_data(prompt) for prompt in self.asked if prompt_data(prompt)['request'].endswith('2-activation'))
+        self.assertEqual((data['activation']['form'], [row['title'] for row in data['activation']['lessons']]), ('talk', [first['title'], second['title']]))
+
+    def test_places_in_every_length(self):
+        for length, count in (('full', 12), ('recap', 6), ('topic', 4)):
+            job = engine.new_job(new_course(), dict(length=length, topic='Travel', practice=True), PLAN)
+            forms, dictations = job['practice'], job['dictations']
+            reviews = {n for n, slot in enumerate(job['slots'], 1) if slot['reviewOf']}
+            self.assertTrue(all(int(n) < count and int(n) not in reviews for n in forms) and all(n+1 in reviews for n in dictations))
+            self.assertEqual({ident for n in dictations for ident in engine.dictation_source(job, n)},
+                             {slot['id'] for n, slot in enumerate(job['slots'], 1) if n not in reviews})
+        browser = engine.new_job(new_course(), dict(length='full', practice=True), {**PLAN, 'mode': 'web'})
+        self.assertEqual((browser['practice'], browser['dictations']), ({}, [3, 7, 11]))
+        for data in (dict(length='full'), dict(practice=True), dict(length='full', practice=True, zero=True)):
+            self.assertNotIn('dictations', engine.new_job(new_course(level='A1'), data, PLAN))
+
+    def test_a_short_lesson_never_holds_the_course_up(self):
+        def spoil(data):
+            data['activation']['talk'].pop()
+        view = self.write(spoil, length='topic')
+        self.assertEqual((view['state'], view['forms'], view['failures']), ('published', {}, {}))
+        self.assertEqual([lesson.get('form') for lesson in self.lessons() if lesson['kind'] == 'practice'], ['dictation'])
+
+    def test_every_level_and_form(self):
+        for level in ('A1', 'A2', 'B1', 'B2', 'C1', 'C2'):
+            course, _, lesson = one_lesson(level=level)
+            lesson.update(done=True)
+            for form in engine.ROUTES:
+                with self.subTest(level=level, form=form):
+                    job = complete(engine.new_job(course, dict(custom=True, single=form, after=lesson['id']), PLAN))
+                    engine.insert(course, job)
+                    fresh = course['lessons'][-1]
+                    self.assertEqual((fresh['form'], fresh['id'], fresh['after']), (form, job['slots'][0]['id'], lesson['id']))
+                    self.assertEqual(len(engine.rounds_of(fresh['tasks'][2 if form == 'listening' else 3])), 3)
+                    self.assertNotIn('C1 AND C2', job['rules']['texts']['activation'])
+            academy.validate_course(course)
+
+    def test_a_topic_becomes_a_preparation_and_a_dictation(self):
+        self.connect(lambda prompt, **options: (reply(prompt), self.usage()))
+        course = new_course()
+        view = self.begin(course, mode='plan', single='set', topic='Cooking: whisk, simmer')
+        self.assertEqual((view['next'], view['single'], view['count']), (['1-set'], 'set', 1))
+        view = self.run_all()
+        self.assertTrue(view['ready'])
+        result = self.action('publish', rev=academy.current()[0])
+        prep, dictation = self.lessons()
+        self.assertEqual((prep['form'], dictation['form'], result['lessonIds']), ('prep', 'dictation', [prep['id']]))
+        self.assertEqual(prep['words'], dictation['words'])
+        self.assertTrue(15 <= len(prep['words']) <= 22)
+        self.assertEqual(engine.new_job({**course, 'lessons': [dict(prep, done=True)]}, dict(length='recap'), PLAN)['taught'][0]['words'][0]['term'], prep['words'][0]['term'])
+
+    def test_faults(self):
+        job = engine.new_job(new_course(), dict(custom=True, single='set', topic='Food'), PLAN)
+        def same(data):
+            data['set']['list'][1]['meaning'] = data['set']['list'][0]['meaning']
+        def few(data):
+            del data['set']['list'][3:]
+        for change, expected in ((same, 'the same as'), (few, '3 words instead of 15 to 20')):
+            with self.assertRaisesRegex(providers.Problem, expected):
+                engine.accept(job, '1-set', reply(engine.compile_step(job, '1-set'), change))
+        for data, expected in ((dict(single='listening'), 'finish a lesson first'), (dict(single='set', topic=''), 'write a topic'), (dict(single='opera'), 'unknown kind')):
+            with self.assertRaisesRegex(providers.Problem, expected):
+                engine.new_job(new_course(), dict(custom=True, **data), PLAN)
+        for damage in (dict(form='opera'), dict(route=[0, 1, 3]), dict(index=1), dict(after=None)):
+            course, _, lesson = one_lesson()
+            lesson['done'] = True
+            engine.insert(course, complete(engine.new_job(course, dict(custom=True, single='talk'), PLAN)))
+            academy.validate_course(course)
+            course['lessons'][-1].update(damage)
+            with self.assertRaisesRegex(providers.Problem, 'FORMAT'):
+                academy.validate_course(course)
+
+    def test_files_and_office(self):
+        self.write(length='topic')
+        rev, state = academy.current()
+        course = state['courses'][0]
+        for lesson in course['lessons']:
+            lesson['started'] = True
+        data = programmes.pack(course, [lesson['id'] for lesson in course['lessons']])
+        document = programmes.word_file(data, 'en', 'Test')
+        loaded = programmes.unpack(programmes.read_file(document), new_course(), academy.validate_course)['lessons']
+        self.assertEqual([lesson.get('form') for lesson in loaded], [lesson.get('form') for lesson in course['lessons']])
+        self.assertEqual((loaded[2]['after'], loaded[4]['source']), (loaded[1]['id'], [loaded[n]['id'] for n in (0, 1, 3)]))
+        self.assertNotEqual(loaded[2]['after'], course['lessons'][2]['after'])
+        office.export(academy.ROOT, course, [], {}, 'en')
+
+
 class BrowserTests(JobCase):
     def paste(self, step, change=None):
         return self.action('submit', step=step, raw=reply(self.action('preview', step=step)['prompt'], change))

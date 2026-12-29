@@ -9,13 +9,14 @@ import re
 import zipfile
 from uuid import uuid4
 
-from content_engine import Check, clean, lesson_brief, load_rules, rounds_of
+from content_engine import DRILLS, Check, clean, lesson_brief, load_rules, rounds_of
 from providers import Problem
 
 FORMAT = 'english-academy-programme'
 CONTENT = ('title', 'goal', 'goalEN', 'level', 'zeroStart', 'contentVersion', 'contentRevision', 'contentLanguages', 'curriculum', 'corePerSet',
            'stageMinutes', 'writingWords', 'plan', 'homework', 'words', 'exercises', 'practiceTransfer', 'tasks', 'sources', 'kind', 'unit',
-           'sample', 'keepOld', 'programme')
+           'sample', 'keepOld', 'programme', 'form', 'route', 'after', 'source')
+KINDS = ('course', 'extra', 'practice')
 IDENT = re.compile('[a-f0-9-]{32,36}')
 LIMIT = 40_000_000
 BOOK, BOOK_LINKS, TYPES = 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml'
@@ -24,12 +25,19 @@ STAGES = (('Разминка', 'Warm-up'), ('Грамматика', 'Grammar'), 
           ('Чтение и письмо', 'Read & write'), ('Контроль', 'Challenge'))
 
 
+def steps_of(lesson):
+    """The steps on paper with their numbers. The four steps of a dictation exist only on the screen."""
+    if lesson.get('form') in DRILLS:
+        return []
+    return [(at, task) for at, task in enumerate(lesson['tasks']) if at in lesson.get('route', range(6))]
+
+
 def content(lesson):
     return {key: lesson[key] for key in CONTENT if key in lesson}
 
 
 def pack(course, idents):
-    lessons = [dict(id=lesson['id'], **content(lesson)) for lesson in course['lessons'] if lesson['kind'] in ('course', 'extra') and lesson['id'] in idents]
+    lessons = [dict(id=lesson['id'], **content(lesson)) for lesson in course['lessons'] if lesson['kind'] in KINDS and lesson['id'] in idents]
     if not lessons:
         raise Problem('PROGRAMME')
     return dict(format=FORMAT, version=1, language=course['language'], locale=course['locale'], level=course['level'],
@@ -165,7 +173,7 @@ def word_file(data, ui='en', name=''):
             doc.add_heading(t('Слова урока', 'Words'), 2)
             table([t('Слово', 'Word'), t('Значение', 'Meaning'), t('Пример', 'Example')],
                   [[w['term'], '\n'.join(filter(None, (w['meaning'], w.get('nuance')))), w.get('example', '')] for w in lesson['words']], [4.3, 5.8, 6.5])
-        for at, task in enumerate(lesson['tasks']):
+        for at, task in steps_of(lesson):
             doc.add_heading(t(*STAGES[at]), 2)
             if at == 1 and plan:
                 text(own(plan, 'grammar'), bold=True, keep=True)
@@ -201,7 +209,7 @@ def word_file(data, ui='en', name=''):
     doc.add_heading(t('Ответы и тексты записей', 'Answers and texts of the recordings'), 1).paragraph_format.page_break_before = True
     for number, lesson in enumerate(lessons, 1):
         doc.add_heading(office.safe(f"{number}. {lesson['title']}"), 2)
-        for at, task in enumerate(lesson['tasks']):
+        for at, task in steps_of(lesson):
             if at == 1:
                 key(t(*STAGES[1]), lesson.get('exercises'))
             for turn, part in enumerate(rounds_of(task), 1):
@@ -235,7 +243,7 @@ def unpack(text, course, validate):
         lessons = json.loads(re.sub(IDENT, lambda found: fresh.get(found[0], found[0]), json.dumps(lessons, ensure_ascii=False)))
         rules, result = load_rules()[0], []
         for lesson in lessons:
-            if lesson['kind'] not in ('course', 'extra'):
+            if lesson['kind'] not in KINDS:
                 raise Problem('PROGRAMME')
             drop_damaged_chart(lesson, rules)
             result.append({**content(lesson), 'id': lesson['id'], 'index': 0, 'seconds': 0, 'done': False, 'chat': [],

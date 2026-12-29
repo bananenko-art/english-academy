@@ -607,7 +607,7 @@ function advanceLive(v,destination,round){
  if(voice!==v||!v.ready||v.qa||busy||['free','intro'].includes(L.kind))return
  if(destination==null){
   if(moreInStage(L)){destination=L.index;round=roundAt(L)+1}
-  else destination=L.index+1
+  else destination=nextStage(L)??L.tasks.length
  }
  round??=roundAt(L,destination)
  if(destination>=L.tasks.length){

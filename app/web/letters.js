@@ -125,12 +125,12 @@ function spellingItems(l){
 
 // A page for the first steps: how the letters sound, then two short exercises. Nothing is sent to an AI.
 let lettersDone={}
-function sayWord(text){
+function sayWord(text,rate=.8){
  const voices=voicesFor(C.locale),v=voices.find(x=>!talkingVoice(x))||voices[0]
  stopSound()
  if(!v)return notice(t('На этом компьютере нет голоса для этого языка. Откройте приложение в Microsoft Edge.','There is no voice for this language here. Open the app in Microsoft Edge.'))
  const u=new SpeechSynthesisUtterance(text)
- reading=u;u.voice=v;u.lang=v.lang;u.rate=.8
+ reading=u;u.voice=v;u.lang=v.lang;u.rate=rate
  speechSynthesis.speak(u)
 }
 function lettersView(){

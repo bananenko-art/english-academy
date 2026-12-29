@@ -1,5 +1,5 @@
 """Run with the app's interpreter. No microphone or external API access."""
-import unittest, tempfile, json, sys, subprocess, time, os
+import unittest, tempfile, json, re, sys, subprocess, time, os
 from unittest.mock import patch
 from pathlib import Path
 import academy, basics, claude_code, providers, tutor, office
@@ -498,6 +498,40 @@ class AcademyTest(unittest.TestCase):
         l['index']=1
         self.assertIn('one criterion at a time',ask(section='transfer'))
 
+    def test_waiting_answer(self):
+        """An answer that waited is judged at its own step, wherever the learner is now."""
+        l=self.generated('A2')
+        l.update(index=4,pending=dict(id='p',text='Unsent',spoken=True),activeDrill='gone')
+        ask=lambda action,**d:tutor.prompt(action,self.c,l,dict(answer='yes',**d))
+        self.assertIn('expected language is the target',ask('content_check',section='listening',item='a1',stage=2,round=0))
+        self.assertIn('one criterion at a time',ask('content_check',section='transfer',stage=1))
+        with self.assertRaisesRegex(providers.Problem,'CONFIG'): ask('content_check',section='listening',item='a1')
+        for wrong in (dict(stage=9),dict(stage='2'),dict(stage=2,round=7)):
+            with self.assertRaisesRegex(providers.Problem,'CONFIG'): ask('content_check',section='listening',item='a1',**wrong)
+        l['index']=0
+        self.assertIn('This is a written reply',ask('grade',written=True,stage=4,round=0))
+        self.assertIn(l['exercises'][3]['prompt'],ask('practice',index=3,stage=1))
+
+    def test_short_fault_is_tried_twice(self):
+        log=academy.ROOT/'faults.log'
+        log.unlink(missing_ok=True)
+        with patch('academy.time.sleep'):
+            replies=[providers.Problem('NETWORK'),'ok']
+            def send():
+                x=replies.pop(0)
+                if isinstance(x,Exception): raise x from OSError('reset')
+                return x
+            self.assertEqual(academy.twice(send),'ok')
+            self.assertRegex(log.read_text('utf-8'),r'NETWORK < OSError: reset')
+            for code,left in (('LIMIT',1),('BUSY',0)):
+                replies[:]=[providers.Problem(code),providers.Problem(code)]
+                with self.assertRaisesRegex(providers.Problem,code): academy.twice(send)
+                self.assertEqual(len(replies),left)
+        for n in range(230): academy.fault(providers.Problem('NETWORK'))
+        self.assertEqual(len(log.read_text('utf-8').splitlines()),200)
+        with self.assertRaises(providers.Problem) as caught: plan.consume([b'data: {}\n'])
+        self.assertIn('ended early',str(caught.exception.__cause__))
+
     def test_adapt_and_drills(self):
         l=self.generated()
         l.update(index=2,rounds={'2':1},zeroStart=True,level='A1')
@@ -616,6 +650,8 @@ class AcademyTest(unittest.TestCase):
                 return result
             try:
                 with patch.multiple(academy,HOST=host,ORIGIN='http://'+host):
+                    for name in re.findall(r'<script defer src="(/[^"]+)"',(academy.BASE/'web'/'index.html').read_text(encoding='utf-8')):
+                        self.assertEqual(call('GET',name)[0],200,name)
                     with patch.object(academy,'BASE',base):
                         self.assertEqual(call('GET','/lessons/en-a1-01.json')[2],b'{"title":"x"}')
                         for path in ('/lessons/missing.json','/lessons/../secret.json','/lessons/%2e%2e.json','/secret.json'):

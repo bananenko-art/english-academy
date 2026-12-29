@@ -27,7 +27,8 @@ const tutorName=()=>claudeTutor()?'Claude':planMode()?'ChatGPT':webMode()?siteNa
 const trGoal=x=>S.ui==='en'&&x.goalEN?x.goalEN:x.goal
 const regular=()=>C.lessons.filter(x=>x.kind==='course')
 // The next lesson of the course the learner has chosen.
-const actLesson=()=>{const own=openCourse()?.lessons||[];return own.find(x=>x.id===C.current&&!x.done)||own.find(x=>!x.done)}
+// A short lesson is offered until a later lesson has been opened.
+const actLesson=()=>{const course=openCourse(),own=course?withShort(course):[];return own.find(x=>x.id===C.current&&!x.done)||own.find((x,i)=>!x.done&&(!isPractice(x)||!own.slice(i+1).some(l=>!isPractice(l)&&(l.started||l.done))))}
 const num=()=>regular().filter(x=>x.done).length+1
 const due=()=>C.words.filter(w=>w.due<=num())
 const stages=()=>t(['Разминка','Грамматика','Аудирование','Ролевая игра','Чтение и письмо','Контроль'],['Warm-up','Grammar','Listening','Role play','Read & write','Challenge'])
@@ -132,6 +133,8 @@ function message(code){
  REFUSED:['Модель отказалась выполнить запрос. Повторите или выберите другую модель.','The model declined this request. Try again or choose another model.'],
  LIMIT:['Лимит запросов или баланса исчерпан.','Rate or spending limit reached.'],
  NETWORK:['Нет ответа от сервиса. Проверьте соединение.','Service unavailable. Check your connection.'],
+ STOPPED:['Приложение не отвечает. Если окно не оживёт за несколько секунд, откройте English Academy ещё раз.','The app is not responding. If it does not recover in a few seconds, open English Academy again.'],
+ UNKNOWN:['Внутренняя ошибка приложения. Повторите действие. Ваша работа сохранена.','Internal error in the app. Please try again. Your work is saved.'],
  FORMAT:['Не удалось проверить данные. Прогресс сохранён без изменений.','Invalid data. Your previous progress is safe.'],
  CONFLICT:['Курс изменён в другой вкладке. Скопируйте несохранённый ответ и обновите страницу.','Another tab changed the course. Copy your draft and refresh.'],
  SAVE:['Не удалось сохранить. Оставьте вкладку открытой и проверьте место на диске.','Save failed. Keep this tab open and check disk space.'],
@@ -150,7 +153,7 @@ function message(code){
  WAIT:['Предыдущий запрос ещё выполняется. Подождите немного.','The previous request is still in progress. Wait a moment.'],
  BUSY:['Сервис занят. Повторите позже.','Service busy. Try again later.']
  }
- return t(...(messages[code]||messages.NETWORK))
+ return t(...(messages[/fetch|network ?error|load failed/i.test(code)?'STOPPED':code]||messages.UNKNOWN))
 }
 function notice(msg,sticky=false){
  clearTimeout(noticeTimer)
@@ -184,6 +187,7 @@ function limitDialog(claude=false){
 async function setTutor(tutor){
  if(tutor)S.tutor=tutor;else delete S.tutor
  await save();close();draw()
+ recheck(true)
  notice(tutor?t('Теперь ответы проверяет Claude. Вернуть ChatGPT можно в настройках.','Claude checks your answers now. You can go back to ChatGPT in Settings.'):t('Теперь ответы проверяет ChatGPT.','ChatGPT checks your answers now.'))
  if(L?.pending&&!paused&&!L.done)await submit(L.pending.text,L.pending.spoken)
 }
@@ -259,7 +263,7 @@ function cancel(){uiEpoch++;requestController?.abort();requestController=null;bu
 let appVersion=''
 function footer(){
  let status=info.folder?({ok:t('Документы обновлены','Office files updated'),pending:t('Обновляю документы…','Updating Office files…'),error:info.backup.locked?t('Закройте файлы Office и повторите','Close Office files and retry'):t('Не все документы обновлены','Some documents not updated')})[info.backup.status]:t('Папка для Word и Excel','Folder for Word and Excel')
- const html=`<span class="inline saved">${I('CheckCheck',16)}${dirty?t('Сохранение…','Saving…'):t('Сохранено на компьютере','Saved on this PC')}</span><small class="version">${h(appVersion)}</small>${B(info.folder?'storage':'folder',status,'FolderOpen',info.backup.status==='error'?'warn':'')}`
+ const html=`${lateButton()||`<span class="inline saved">${I('CheckCheck',16)}${dirty?t('Сохранение…','Saving…'):t('Сохранено на компьютере','Saved on this PC')}</span>`}<small class="version">${h(appVersion)}</small>${B(info.folder?'storage':'folder',status,'FolderOpen',info.backup.status==='error'?'warn':'')}`
  // The status arrives every few seconds. An unchanged footer stays, and the keyboard focus with it.
  if(footer.shown!==html)$('footer').innerHTML=footer.shown=html
 }
@@ -295,7 +299,7 @@ window.addEventListener('resize',()=>{if(S)measureLook()})
 // Under the block the page slides behind a strip in the colour of the ground.
 window.addEventListener('scroll',()=>document.documentElement.toggleAttribute('data-scrolled',scrollY>24),{passive:true})
 // A redraw keeps the cursor in the field the learner is typing in.
-const typingField=x=>x?.matches?.('#practiceInput,#fixInput,#draft,#transferDraft,[data-activity]')?[x.id,x.dataset.place,x.dataset.activity,x.dataset.item].join():''
+const typingField=x=>x?.matches?.('#drillInput,#practiceInput,#fixInput,#draft,#transferDraft,[data-activity]')?[x.id,x.dataset.place,x.dataset.activity,x.dataset.item].join():''
 function keepCursor(render){
  const old=document.activeElement,mark=typingField(old)
  const at=mark&&[old.selectionStart,old.selectionEnd],top=mark&&old.scrollTop
@@ -331,7 +335,7 @@ function drawPage(){
  const journal=$('main .journal')
  if(journal)journal.scrollTop=journal.scrollHeight
  footer()
- if(screen==='lesson')paintVoice()
+ if(screen==='lesson'){paintVoice();drillReady()}
  if(typeof updateFox==='function')updateFox()
 }
 // Two facing pages, or one wide page for content without a counterpart.
@@ -412,7 +416,7 @@ function courseMenu(){
  ${option('basics','Ear',t('С нуля · 50 коротких сессий','From zero · 50 short sessions'),t('Для языка, которого вы совсем не знаете: слушаете и говорите','For a language you do not know at all: you listen and speak'))}
  <h3>${t('Другие действия','More')}</h3>
  <div class="grid2">${option('programme-file','FolderOpen',t('Сохранить или загрузить','Save or load'))}
- ${option('topic','NotebookPen',t('Один урок на свою тему','One custom lesson'))}
+ ${option('topic','NotebookPen',t('Один урок: своя тема, диктант, слушание','One lesson: your topic, dictation, listening'))}
  ${option('edit','SlidersHorizontal',t('Уровень и цели','Level and goals'))}
  ${option('newlang','Languages',t('Курс другого языка','Another language'))}</div>`)
 }
@@ -434,7 +438,9 @@ function programmeOverview(current){
    <strong>${h(l.title)}${l.started&&!l.done&&!active?I('Clock3',14):''}</strong>
    ${plan?`<span>${h(grammarTitle(plan))}</span><span>${h(t(plan.lexis,plan.lexisEN))}</span>`:`<span class="rowGoal">${h(trGoal(l))}</span>`}
    <span class="openLesson">${lessonLabel(l)}</span>
-  </button>`
+  </button>`+shortOf(own,l).map(p=>`<button type="button" class="programmeRow${p.done?' completed':''}" data-do="${p.done?'past':'start'}:${h(p.id)}" ${p===current?'aria-current="step"':''}>
+   <span class="lessonNumber" title="${formName(p)}">${I(p.done?'Check':lessonIcon(p),16)}</span><strong>${h(p.title)}${p.started&&!p.done&&p!==current?I('Clock3',14):''}</strong>
+   <span class="rowGoal">${h(trGoal(p))}</span><span class="openLesson">${lessonLabel(p)}</span></button>`).join('')
  }).join('')
  return `<section class="card programme" id="courseBoard">
   <div class="spread wrap"><div class="fill"><h2>${own?h(own.title):t('План занятий','Lesson plan')}</h2>${own?`<small>${h(courseFacts(own))} · ${courseState(own)}</small>`:''}</div>
@@ -447,7 +453,7 @@ function programmeOverview(current){
 function list(arr){
  return arr.map(l=>{
  const idx=l.kind==='course'?courseOf(l)?.lessons.indexOf(l)??-1:-1,isCurrent=actLesson()===l
- return `<div class="spread item"><span class="tile ${isCurrent?'current':''}">${l.done?I('Check'):idx<0?I('MessagesSquare'):pad(idx+1)}</span><div class="fill"><strong>${h(l.title)}</strong>${l.unit&&l.unit%4===0?' <span class="testMark">'+t('Проверка','Review')+'</span>':''}<small>${l.done?t('Завершён','Complete'):l.started?stages()[l.index]+' · '+fmt(l.seconds):h(trGoal(l))}</small>
+ return `<div class="spread item"><span class="tile ${isCurrent?'current':''}">${l.done?I('Check'):idx<0?I(lessonIcon(l)):pad(idx+1)}</span><div class="fill"><strong>${h(l.title)}</strong>${l.unit&&l.unit%4===0?' <span class="testMark">'+t('Проверка','Review')+'</span>':''}<small>${l.done?t('Завершён','Complete'):l.started?stageName(l,l.index)+' · '+fmt(l.seconds):h(trGoal(l))}</small>
  ${l.plan?`<small class="goalPair">${h(grammarTitle(l.plan))} · ${h(t(l.plan.lexis,l.plan.lexisEN))}</small>`:''}</div>
  ${B((l.done?'past:':'start:')+l.id,lessonLabel(l),'','smallbtn','aria-label="'+lessonLabel(l)+' · '+h(l.title)+'"')}</div>`
  }).join('')||`<p class="mt">${t('Создайте первый урок с ИИ.','Generate your first lesson.')}</p>`
@@ -502,6 +508,7 @@ function courses(c=C,list=draftsOf(c)){
  return [...all].map(([key,lessons])=>{
   const job=draftOf(key,c,list),from=lessons[0]?.programme||(job?{length:job.length,topic:job.topic,stage:job.stage,created:job.created}:null)
   return {key,lessons,job,created:from?.created||job?.created||'',length:from?.length||'',topic:from?.topic||'',stage:from?.stage,
+   short:c.lessons.filter(l=>l.kind==='practice'&&lessons.some(x=>x.id===l.after)),
    level:lessons[0]?levelOf(lessons[0],c):job?.level||c.level,total:Math.max(lessons.length,job?.count||0),
    title:key==='ready'?t('Готовые уроки','Ready-made lessons'):key==='start'?t('Первые шаги','First steps'):programmeLabel(from)}
  }).sort((a,b)=>(rank[a.key]||0)-(rank[b.key]||0)||String(b.created).localeCompare(String(a.created)))
@@ -511,7 +518,7 @@ function openCourse(all=courses()){
 }
 const courseOf=l=>courses().find(x=>x.lessons.includes(l))
 const doneIn=x=>x.lessons.filter(l=>l.done).length
-const lessonPlace=l=>{const own=l.kind==='course'&&courseOf(l);return own?t('Урок ','Lesson ')+(own.lessons.indexOf(l)+1)+t(' из ',' of ')+own.total:''}
+const lessonPlace=l=>{if(isPractice(l))return formName(l);const own=l.kind==='course'&&courseOf(l);return own?t('Урок ','Lesson ')+(own.lessons.indexOf(l)+1)+t(' из ',' of ')+own.total:''}
 const courseDate=x=>{const d=new Date(x.created);return x.created&&!isNaN(d)?d.toLocaleDateString(S.ui==='ru'?'ru':'en-GB',{day:'numeric',month:'short',year:'numeric'}):''}
 const lessonsWord=n=>S.ui==='ru'?n+' '+(n%10===1&&n%100!==11?'урок':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'урока':'уроков'):n+(n===1?' lesson':' lessons')
 // When it was made, level, step and size: enough to tell two courses apart.
@@ -533,10 +540,11 @@ const courseMeter=x=>`<div class="meter"><i style="width:${100*doneIn(x)/(x.tota
 // The ready-made lessons are many and keep their modules.
 function courseLessons(x){
  const modules=x.key==='ready'?[...Map.groupBy(x.lessons,moduleLabel)]:[]
- if(modules.length<2)return lessonRows(x).map(row=>row.l?list([row.l]):planned(x,row)).join('')||list([])
- return modules.map(([title,items])=>`<details class="module" ${items.includes(actLesson())?'open':''}><summary>
-  <span class="tile ${items.includes(actLesson())?'current':''}">${items.every(l=>l.done)?I('Check'):I('BookOpen')}</span><span class="fill">${h(title)}</span><small>${items.filter(l=>l.done).length} / ${items.length}</small>${I('ChevronDown',18)}</summary>
-  <div class="moduleBody">${list(items)}</div></details>`).join('')
+ if(modules.length<2)return lessonRows(x).map(row=>row.l?list([row.l,...shortOf(x,row.l)]):planned(x,row)).join('')||list([])
+ const now=actLesson(),here=items=>items.some(l=>l===now||now&&l.id===now.after)
+ return modules.map(([title,items])=>`<details class="module" ${here(items)?'open':''}><summary>
+  <span class="tile ${here(items)?'current':''}">${items.every(l=>l.done)?I('Check'):I('BookOpen')}</span><span class="fill">${h(title)}</span><small>${items.filter(l=>l.done).length} / ${items.length}</small>${I('ChevronDown',18)}</summary>
+  <div class="moduleBody">${list(withShort(x,items))}</div></details>`).join('')
 }
 const choiceRow=(act,icon,title,facts,state,on)=>B(act,`<span class="tile ${on?'current':''}">${I(icon)}</span><span class="fill"><b>${h(title)}</b>${facts?`<small>${h(facts)}</small>`:''}<small class="green">${state}</small></span>`,'',on?'on':'',on?'aria-current="true"':'')
 const courseRow=(act,x,on)=>choiceRow(act,x.job?'PencilLine':doneIn(x)===x.total?'Check':'BookOpen',x.title,courseFacts(x),courseState(x),on)
@@ -573,7 +581,7 @@ function courseBoard(){
 }
 // Repaints the courses when a draft has moved on, but not on every section.
 let boardSign=''
-const signOf=()=>JSON.stringify([openCourse()?.key,...courses().map(x=>[x.key,x.created,x.lessons.length,x.job?.titles?.length,builds.has(x.key)])])
+const signOf=()=>JSON.stringify([openCourse()?.key,...courses().map(x=>[x.key,x.created,x.lessons.length,x.short.length,x.job?.titles?.length,builds.has(x.key)])])
 function paintCourses(){
  const board=$('#courseBoard'),sign=C.id+signOf()
  if(!board||sign===boardSign||board.contains(document.activeElement))return
@@ -583,18 +591,19 @@ function paintCourses(){
 function lessonActions(l){
  if(!l&&moreLessons(openCourse()))return moreLessons(openCourse(),'primary')+B('course',t('Выбрать курс','Choose a course'),'BookOpen','white')
  if(!l)return (courses().length>1||openCourse()?.job?B('course',t('Выбрать курс','Choose a course'),'BookOpen','primary'):'')+planButton(openCourse()?'white':'primary')
+ const later=isPractice(l)&&afterShort(l),skip=later?B('start:'+later.id,t('Сразу к уроку: ','Skip to: ')+h(later.title),'ArrowRight','white'):''
  const enabled=planMode()&&(cfg()||readyLive())
  const talk=enabled?(l.started?t('Продолжить с голосом','Continue with voice'):t('Начать с голосом','Start with voice'))+(readyLive()?' · Live':''):
   planMode()?t('Голос без ИИ','Voice without AI'):webMode()?t('Разговор в ','Talk in ')+siteName():t('Разговор','Talk')
- return B('start:'+l.id,l.started?t('Продолжить: ','Continue: ')+stages()[l.index]:lessonLabel(l),'Play','primary')+B('talk:'+l.id,talk,'Mic','white')
+ return B('start:'+l.id,l.started?t('Продолжить: ','Continue: ')+stageName(l,l.index):lessonLabel(l),'Play','primary')+(isDrill(l)?'':B('talk:'+l.id,talk,'Mic','white'))+skip
 }
 const greeting=()=>`<div class="inline greeting"><h1>${!preferredName()?t('Добро пожаловать','Welcome'):t('Привет','Hello')+', '+h(C.name)+'!'}</h1>${preferredName()?iconBtn('rename','PencilLine',t('Изменить имя','Change name')):''}</div>`
 const homeSetup=()=>(!preferredName()?`<form id="intro" class="card mt"><div class="fill"><b>${nameLabel()}</b><small>${nameNote()}</small></div>${nameInput()}<button class="primary" type="submit">${saveLabel()}</button></form>`:'')+(planMode()&&!cfg()?planCard():'')
 const homeNote=()=>planMode()?'':webMode()?webInfo():!cfg()?`<div class="mt spread wrap note"><span>${t('Доступны стартовые задания. Для диалога и проверки ответов подключите ИИ.','Starter exercises available. Connect AI for conversation and feedback.')}</span>${B('settings',t('Подключить ИИ','Connect AI'),'Settings','smallbtn')}</div>`:''
 // A tick stands for a step the learner has worked in and moved on from. Grammar has it once every exercise is answered.
-const stagePassed=(l,i)=>i===1&&l.exercises?.length?practiceCount(l)===l.exercises.length:i<l.index&&Object.keys(l.stageWork||{}).some(key=>key[0]===String(i))
+const stagePassed=(l,i)=>isDrill(l)?!!l.run?.[i]?.done:i===1&&l.exercises?.length?practiceCount(l)===l.exercises.length:i<l.index&&Object.keys(l.stageWork||{}).some(key=>key[0]===String(i))
 const stageNote=(l,i)=>i===1&&l.exercises?.length?practiceCount(l)+' / '+l.exercises.length:''
-const stageMark=(l,i)=>`<span class="step${stagePassed(l,i)?' passed':''}">${stagePassed(l,i)?I('Check',14):i+1}</span>`
+const stageMark=(l,i)=>`<span class="step${stagePassed(l,i)?' passed':''}">${stagePassed(l,i)?I('Check',14):route(l).indexOf(i)+1}</span>`
 // The fox on the home page opens the introduction and the demo lesson. Without him the words stay.
 const samButton=()=>B('sam',`<span class="samHello">${t('Привет! Показать, как всё устроено?','Hello! Shall I show you around?')}</span>${S.mascot?'<span class="illustration" aria-hidden="true"></span>':''}`,'','samButton','aria-haspopup="dialog"')
 const speakChoice=(act,icon,name,text,style='')=>B(act,`<span class="fill"><b>${name}</b><small>${text}</small></span>${act==='topic'?'':liveTag()}${I('ChevronRight',18)}`,icon,'speakChoice '+style)
@@ -619,7 +628,7 @@ function lessonCard(l){
  <h2>${l?h(l.title):noLesson()[0]}</h2>
  <p>${l?h(trGoal(l)):noLesson()[1]}</p>
  </div>${samButton()}
- ${l?`<ol class="stageTiles">${l.tasks.map((_,i)=>`<li ${l.started&&l.index===i?'class="on"':''}>${stageMark(l,i)}<b>${stages()[i]}</b>${stageNote(l,i)?`<small>${stageNote(l,i)}</small>`:''}</li>`).join('')}</ol>`:''}
+ ${l?`<ol class="stageTiles">${route(l).map(i=>`<li ${l.started&&l.index===i?'class="on"':''}>${stageMark(l,i)}<b>${stageName(l,i)}</b>${stageNote(l,i)?`<small>${stageNote(l,i)}</small>`:''}</li>`).join('')}</ol>`:''}
  <div class="row wrap actions">${lessonActions(l)}${liveLink()}</div></section>`
 }
 // How long a level takes and how much of it a course covers. Guided and own study together, after Cambridge English.
@@ -666,7 +675,8 @@ function home(){
 }
 const missingB1=()=>offersB1(C)&&regular().filter(l=>l.unit).length<courseSize?B('add-b1',t('Добавить недостающие уроки B1','Add missing B1 lessons'),'Plus','outline mt'):''
 function otherLessons(){
- const extra=C.lessons.filter(l=>!['course','trainer'].includes(l.kind)&&!(l.coach&&!l.done))
+ const placed=courses().flatMap(x=>x.short)
+ const extra=C.lessons.filter(l=>!['course','trainer'].includes(l.kind)&&!(l.coach&&!l.done)&&!placed.includes(l))
  return extra.length?`<section class="card mt"><h2>${t('Дополнительная практика','Extra practice')}</h2>${list(extra)}</section>`:''
 }
 function courseView(){
@@ -703,6 +713,7 @@ function flashCard(){
  <small>${t('«Не помню» — слово вернётся на следующем уроке. «Помню» — оно будет возвращаться всё реже: через 1, затем 3 и 7 уроков.','“I forgot” brings the word back in the next lesson. “I knew it” brings it back less and less often: after 1, then 3 and 7 lessons.')}</small>`:
  `<p>${t('Вспомните перевод, затем откройте ответ.','Recall the meaning, then show the answer.')}</p>${B('show',t('Показать ответ','Show answer'),'','primary')}`}</div>`
 }
+const rateWord=(w,ok)=>{w.hits=ok?(w.hits||0)+1:0;w.due=num()+[1,1,3,7][Math.min(3,w.hits)]}
 const flashView=()=>bookView()?wordView():flashCard()
 // A page of the book. The side menu lists the same conversations itself.
 function speakingView(){
@@ -741,7 +752,7 @@ const activeTask=(l,i=l.index)=>stageRounds(l,i)[roundAt(l,i)]
 const workKey=(l,i=l.index,round=roundAt(l,i))=>i+['','b','c','d'][round]
 const moreInStage=l=>!!activeTask(l)?.followup
 // Lessons written with fewer recordings than their level has now.
-const missingStories=l=>l.index===2&&l.contentVersion===2&&!l.done&&!webMode()&&cfg()?Math.max(0,(storyCounts[lessonLevel(l)]||0)-stageRounds(l).length):0
+const missingStories=l=>!isPractice(l)&&l.index===2&&l.contentVersion===2&&!l.done&&!webMode()&&cfg()?Math.max(0,(storyCounts[lessonLevel(l)]||0)-stageRounds(l).length):0
 const grammarTitle=p=>t(p.grammar,p.grammarEN||p.grammar)
 function lessonLevel(l){
  const level=l?.level||C.level
@@ -761,7 +772,7 @@ function taskSupport(l){
 }
 function advanceLabel(l){
  if(moreInStage(l))return t('Задание ','Task ')+(roundAt(l)+2)
- return l.kind==='free'||l.index===5?t('Завершить урок','Finish lesson'):t('Следующий этап','Next stage')
+ return nextStage(l)==null?t('Завершить урок','Finish lesson'):t('Следующий этап','Next stage')
 }
 function roundPicker(l){
  if(!l.tasks[l.index]?.followup||l.done)return ''
@@ -770,15 +781,16 @@ function roundPicker(l){
 }
 // The six steps: a list in the side menu with the tasks of the open step, tabs on the book.
 function stageBar(l){
- return `<section class="lessonPlan"><div class="stageBar" role="group" aria-label="${t('Этапы урока','Lesson stages')}">${l.tasks.map((_,i)=>
-  B('stage:'+i,`${stageMark(l,i)}<span class="fill">${stages()[i]}</span>${stageNote(l,i)?`<small>${stageNote(l,i)}</small>`:''}`,'','',`title="${stages()[i]}"${l.index===i?' aria-current="step"':''}`)+
+ return `<section class="lessonPlan"><div class="stageBar" role="group" aria-label="${t('Этапы урока','Lesson stages')}">${route(l).map(i=>
+  B('stage:'+i,`${stageMark(l,i)}<span class="fill">${stageName(l,i)}</span>${stageNote(l,i)?`<small>${stageNote(l,i)}</small>`:''}`,'','',`title="${stageName(l,i)}"${l.index===i?' aria-current="step"':''}`)+
   (l.index===i&&!bookView()?roundPicker(l):'')).join('')}</div></section>`
 }
 function backStage(l){
- return B('previous',t('Назад','Back'),'ArrowLeft','outline backStage',l.index?`title="${stages()[l.index-1]}"`:'disabled')
+ return B('previous',t('Назад','Back'),'ArrowLeft','outline backStage',previousStage(l)!=null?`title="${stageName(l,previousStage(l))}"`:'disabled')
 }
 // An exercise is behind the learner when it is right or its model answer has been shown.
-const answered=a=>!!(a?.ok||a?.done)
+// An answer that waits for its check is given: the learner can go on.
+const answered=a=>!!(a?.ok||a?.done||a?.wait?.code)
 const practiceCount=l=>Object.values(l.practice?.items||{}).filter(answered).length
 const practiceKey=(l,i)=>l.id+':'+i
 const currentDrill=l=>l.activeDrill&&l.drills?.find(x=>x.id===l.activeDrill)
@@ -942,7 +954,7 @@ function answerNote(q,answer){
 const setSize=5
 function practiceNumbers(l){
  const {index:i,items}=l.practice||{index:0,items:{}}
- if(!bookView())return l.exercises.map((x,j)=>B('practice:'+j,(items[j]?.ok?'✓ ':answered(items[j])?'✗ ':'')+(j+1),'',i===j?'active':answered(items[j])?'solved':'',`aria-label="${j+1}. ${practiceLabel(l,j)}"`)).join('')
+ if(!bookView())return l.exercises.map((x,j)=>B('practice:'+j,(items[j]?.ok?'✓ ':items[j]?.wait?'… ':answered(items[j])?'✗ ':'')+(j+1),'',i===j?'active':answered(items[j])?'solved':'',`aria-label="${j+1}. ${practiceLabel(l,j)}"`)).join('')
  return Array.from({length:Math.ceil(l.exercises.length/setSize)},(_,n)=>{
   const from=n*setSize,rows=l.exercises.slice(from,from+setSize).map((_,k)=>from+k),open=rows.find(j=>!answered(items[j]))
   return B('practice:'+(open??from),`${from+1}–${rows.at(-1)+1}`,'',rows.includes(i)?'active':open==null?'solved':'',`aria-label="${t('Упражнения','Exercises')} ${from+1}–${rows.at(-1)+1}"`)
@@ -964,7 +976,7 @@ function practiceView(l){
  const choices=q.kind==='order'?`<div class="tokens">${q.prompt.split(' / ').map((word,n)=>B('token:'+n,h(word),'','',wait||a.used?.includes(n)?'disabled':'')).join('')}${B('reset-order',t('Сбросить','Reset'),'RotateCcw','smallbtn',wait?'disabled':'')}</div>`:''
  const next=l.exercises.findIndex((_,j)=>j>i&&!answered(items[j]))
  const target=next<0?l.exercises.findIndex((_,j)=>!answered(items[j])):next
- const message=a.ok?a.self?inBase('Принято.','Accepted.'):inBase('Верно!','Correct!'):compare?inBase('Сравните с образцом.','Compare with the model.'):
+ const message=a.ok?a.self?inBase('Принято.','Accepted.'):inBase('Верно!','Correct!'):a.wait?heldNote():compare?inBase('Сравните с образцом.','Compare with the model.'):
   a.done&&a.text&&q.kind!=='choice'?inBase('Верный ответ','The right answer'):a.reveal?inBase('Образец ответа','Model answer'):inBase('Попробуйте ещё раз.','Try again.')
  const small=(action,text,icon='',attr='')=>B(action,text,icon,'smallbtn',attr)
  const all=l.exercises.length,right=l.exercises.filter((_,j)=>items[j]?.ok).length
@@ -1033,7 +1045,7 @@ async function practiceAction(k,v){
  if(k==='practice')p.index=Number(v)
  else if(checking.has(a))return
  else if(k==='practice-answer')a.reveal=a.done=true
- else if(k==='practice-accept'){a.ok=a.self=true;delete a.compare;forgive(l,i)}
+ else if(k==='practice-accept'){a.ok=a.self=true;delete a.compare;delete a.wait;forgive(l,i)}
  else if(k==='practice-retry')p.items[i]={text:a.text,...(a.used?{used:a.used}:{}),...(a.done?{done:true,tries:a.tries}:{})}
  else if(k==='reset-order')p.items[i]={text:'',...(a.done?{done:true,tries:a.tries}:{})}
  else if(k==='token'){
@@ -1060,20 +1072,7 @@ async function practiceAction(k,v){
 // An answer that differs from the key can still be right. The learner goes on while the tutor checks it.
 async function reviewPractice(l,i,a){
  const open=L
- checking.add(a);paintPractice(l)
- try{
-  const r=await ask('practice',{cid:C.id,lid:L.id,index:i,answer:a.text},true)
-  delete a.compare
-  a.ok=!!r.success;a.feedback=r.feedback
-  if(a.ok)forgive(l,i);else missPractice(l,i,a)
- }catch(err){
-  if(L===open)throw err
-  return
- }finally{
-  checking.delete(a);paintPractice(l)
- }
- if(L===open)showTutor(l)
- await save()
+ if(await checkNow({c:C,l:open,a,kind:'practice',key:'1',stage:1,round:0,book:l,index:i})&&L===open)showTutor(l)
 }
 const ruleView=p=>`<section class="lessonRule"><h2>${h(grammarTitle(p))}</h2>
  ${p.visual?grammarChart(p):`<p>${h(p.rule||p.ruleEN)}</p><div class="exampleLine">${h(p.example)}</div>`}</section>`
@@ -1117,7 +1116,7 @@ function writingEditor(l,live){
  ${live?`<small>${voice.qa?t('Для проверки вернитесь к заданию','Return to the task to check'):t('Разговор продолжается','Live stays connected')}</small>`:B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}
  ${B('writing-send',caption,'Send','primary',blocked?'disabled':'')}</div>
  ${live?'<div id="wait" class="small green" role="status"></div>':''}
- ${result?`<div class="writingResult" role="status">${checkedText(result,true)}<div class="spread wrap"><b>${t('Ваш ответ','Your reply')}</b>
+ ${result?`<div class="writingResult" role="status">${waitNote(result)}${checkedText(result,true)}<div class="spread wrap"><b>${t('Ваш ответ','Your reply')}</b>
  ${B('writing-edit',t('Доработать','Revise'),'PencilLine','smallbtn',l.draft?'hidden':'')}</div>
  <p lang="${h(C.locale)}">${h(result.text)}</p>${result.feedback?`<b>${t('Комментарий преподавателя','Tutor feedback')}</b><p>${h(result.feedback)}</p>`:''}</div>`:''}</section>`
 }
@@ -1136,14 +1135,16 @@ async function sendWriting(){
  const button=$('[data-do="writing-send"]'),input=$('#draft')
  submitting=true;button.disabled=true;input.readOnly=true
  try{
-  const result=cfg()?await ask('grade',{answer:text,...(activeTask(l).reading?{written:true}:{})}):null
+  let result=null,held=null
+  if(cfg())try{result=await ask('grade',{answer:text,...(activeTask(l).reading?{written:true}:{})})}
+  catch(err){if(!keepsAnswer(err)||l.kind==='demo'||L!==l)throw err;held=err}
   if(L!==l||paused||!writingStep(l)||l.draft.trim()!==text)return
   const issues=result?corrections(result):[]
   const feedback=result?[result.feedback,correctedNote(text,result,issues)].filter(Boolean).join('\n\n'):
     linked?t('Ответ передан преподавателю в Live.','Sent to your Live tutor.'):t('Сохранено без проверки.','Saved without grading.')
   const attempt=id()
   log('me',text,{stage:4,round:roundAt(l),attempt,written:true})
-  log(result?'teacher':'note',feedback,{stage:4,written:true,attempt})
+  if(!held)log(result?'teacher':'note',feedback,{stage:4,written:true,attempt})
   if(result){
    l.summary=result.summary
    if(l.kind!=='demo'){
@@ -1152,7 +1153,7 @@ async function sendWriting(){
     C.scores.push({date:dateKey(),title:l.title,skill:skillLabels[4],success:result.success,hint:!!(l.hint||l.ru),attempt})
    }
   }
-  l.writing=result?{text,feedback:result.feedback,corrected:result.corrected||'',ok:result.success,issues}:{text,feedback}
+  l.writing=result?{text,feedback:result.feedback,corrected:result.corrected||'',ok:result.success,issues}:held?{text,attempt,wait:{since:Date.now(),code:held instanceof TypeError?'STOPPED':held.message,hint:!!(l.hint||l.ru)}}:{text,feedback}
   l.draft='';l.dictated=false
   if(linked&&v===voice){
    v.lastSpeech=performance.now()
@@ -1166,6 +1167,8 @@ async function sendWriting(){
    draw()
    $('.writingResult')?.scrollIntoView({block:'nearest'})
   }
+  if(held)recheck(false,blockedTutor(held))
+  if(held&&blockedTutor(held))throw held
  }finally{
   submitting=false;button.disabled=false;input.readOnly=false
  }
@@ -1195,9 +1198,10 @@ function aboutLesson(){
  modal(t('О занятии','About this lesson'),`<h3>${t('Цель','Goal')}</h3><p class="break">${h(trGoal(l))}</p>
  ${l.plan?`<p>${t('Грамматика','Grammar')} · <b>${h(grammarTitle(l.plan))}</b></p><p>${t('Лексика','Vocabulary')} · <b>${h(t(l.plan.lexis,l.plan.lexisEN))}</b></p>`:''}
  ${upgradeButton(l)||(l.contentRevision&&!/^(builtin|starter)/.test(l.contentRevision)?B('content-audit',t('Запросы создания урока','Lesson generation prompts'),'FileText','smallbtn'):'')}
- ${talk||l.kind==='demo'?'':button('difficulty','SlidersHorizontal',t('Сложность','Difficulty')+' · '+h(l.level||C.level))}
+ ${talk||l.kind==='demo'||isPractice(l)?'':button('difficulty','SlidersHorizontal',t('Сложность','Difficulty')+' · '+h(l.level||C.level))}
  ${l.chat.length&&!talk?button('lesson-history','History',t('История разговора','Conversation history')):''}
- ${l.kind==='course'?'':button('mainLesson','BookOpen',t('К основному курсу','Back to course'))}`)
+ ${l.kind==='course'||isPractice(l)?'':button('mainLesson','BookOpen',t('К основному курсу','Back to course'))}
+ ${isPractice(l)?button('drill-remove','Trash2',t('Убрать из курса','Remove from the course')):''}`)
 }
 // Sam leads the warm-up and the challenge, so the fox stands there with the question and the microphone.
 const samLeads=l=>l.kind==='free'||!['intro','trainer'].includes(l.kind)&&[0,5].includes(l.index)
@@ -1220,7 +1224,7 @@ function answerBlock(l){
  if(onlyQuestions(l))return `${feedback(l)}<div id="wait" class="small green"></div>`
  return `${free?'':feedback(l)}${samLeads(l)?helpNotes(l):''}
  <div id="wait" class="small green"></div>
- ${l.pending?`<div class="tip mt">${planMode()?t('Ответ сохранён. Нажмите «Проверить», чтобы продолжить урок.','Answer saved. Select Check to continue.'):t('Ответ сохранён. Повторная проверка может быть платной.','Answer saved. Retrying may incur a charge.')}<p>${h(l.pending.text)}</p>${B('retry',t('Проверить','Check'),'RefreshCw','smallbtn')}${B('revise',t('Изменить','Edit'),'PencilLine','smallbtn')}</div>`:''}
+ ${l.pending?`<div class="tip mt">${l.pending.wait?t('Преподаватель сейчас не отвечает. Ответ сохранён и уйдёт сам, как только связь вернётся.','Your tutor cannot be reached right now. Your answer is saved and will be sent by itself.'):planMode()?t('Ответ сохранён. Нажмите «Проверить», чтобы продолжить урок.','Answer saved. Select Check to continue.'):t('Ответ сохранён. Повторная проверка может быть платной.','Answer saved. Retrying may incur a charge.')}<p>${h(l.pending.text)}</p>${B('retry',t('Проверить','Check'),'RefreshCw','smallbtn')}${B('revise',t('Изменить','Edit'),'PencilLine','smallbtn')}</div>`:''}
  ${writingStep(l)?writingEditor(l,false):`<textarea id="draft" data-place="${h(l.id+workKey(l))}" class="mt" rows="${bookView()&&samLeads(l)?5:2}" maxlength="6000" aria-label="${t('Ответ','Answer')}" placeholder="${t('Напишите ответ или включите разговор…','Type your answer or start talking…')}" ${l.pending?'disabled':''}></textarea>
  <div class="spread mt wrap">${B('dictate',t('Диктовка','Dictate'),'Mic','smallbtn','id="dictate"')}${B('answer',cfg()?t('Ответить','Send'):t('Записать ответ','Save answer'),'Send','primary',l.pending?'disabled':'')}</div>`}`
 }
@@ -1235,7 +1239,7 @@ const connectNote=()=>!cfg()&&S.mode==='api'?B('settings',t('Без провер
 function lessonPage(l){
  const free=l.kind==='free',drill=!paused&&!free&&currentDrill(l),open=!paused&&!drill,led=open&&samLeads(l),book=bookView()
  const x=open&&!free?stageParts(l):{},scene=l.index===3
- const title=free?t('Диалог','Conversation'):stages()[l.index]
+ const title=free?t('Диалог','Conversation'):stageName(l,l.index)
  const head=`<div class="spread stageTitle"><h1>${title}</h1></div>${x.topic||''}`
  const material=!open?'':led?samCard(l,free?`<div class="task" lang="${h(C.locale)}">${h(l.question)}</div>${taskSupport(l)}`:x.task+x.brief+x.model):
   l.index===1?'':x.task+helpNotes(l)+x.source+(scene?x.brief+x.model:'')
@@ -1267,6 +1271,7 @@ function lessonResult(l){
 }
 function classroom(){
  const l=L,calling=voice&&voice.kind!=='dictate'
+ if(isDrill(l))return l.done?drillResult(l):drillPage(l)
  if(l.kind==='trainer')return voice?.kind==='duplex'?conversationView():trainerRoom(l)
  if(l.kind==='intro')return voice?.kind==='duplex'?conversationView():onePage(welcomeSummary())
  if(calling&&(!paused&&!l.done||voice.finishing))return conversationView()
@@ -1278,6 +1283,8 @@ function wordsAdd(w){
 function enterLesson(l){
  L=l;screen='lesson';paused=l.done;audioPlayed=false
  if(!l.done&&l.kind==='course'){C.current=l.id;C.programme=courseKey(l)}
+ const own=!l.done&&isPractice(l)&&courses().find(x=>x.short.includes(l))
+ if(own){C.current=l.id;C.programme=own.key}
  if(!l.done&&!l.pending)recoverDraft(l)
  if(!l.started){l.started=true;if(!['trainer','demo'].includes(l.kind))l.words.forEach(wordsAdd)}
 }
@@ -1289,11 +1296,16 @@ async function start(l,talk=false,welcomeTurns=[]){
  opening=true
  try{await refreshLesson(l)}finally{opening=false}
  if(C!==course)return
+ if(l.form==='dictation'&&!l.words.length){
+  l.words=dictationWords(l.source||[])
+  if(!l.words.length)return notice(t('Для этого диктанта нет слов: его уроков больше нет в курсе.','There are no words for this dictation: its lessons are no longer in the course.'))
+ }
  if(L&&L!==l)leave()
  enterLesson(l)
+ if(l.pending?.wait)recheck(true)
  await save()
  draw();scrollTo(0,0)
- if(talk&&!paused){
+ if(talk&&!paused&&!isDrill(l)){
   if(planMode()&&!cfg()&&!readyLive())return beginPractice()
   await (webMode()?webLesson('talk'):startVoice(false,welcomeTurns))
  }
@@ -1302,6 +1314,7 @@ async function start(l,talk=false,welcomeTurns=[]){
 function moveToStage(i,round=roundAt(L,i)){
  if(voice?.checkIn)voice.checkIn=''
  delete L.activeDrill
+ if(isDrill(L))forgetItem(L)
  const work=L.stageWork ??= {}
  const fields=['question','nextRu','draft','hint','ru','script','heard','dictated','webRU','writing']
  work[workKey(L)]=Object.fromEntries(fields.map(k=>[k,L[k]]))
@@ -1339,12 +1352,12 @@ async function selectStage(i,round){
 }
 function next(){
  if(moreInStage(L)){moveToStage(L.index,roundAt(L)+1);return}
- if(L.kind==='free'||L.index===5){
+ if(nextStage(L)==null){
   L.done=true;L.finished=dateKey();paused=true
   if(voice?.processing)voice.finishing=true
   else {stopVoice();stopSound()}
   clearHints()
- }else moveToStage(L.index+1)
+ }else moveToStage(nextStage(L))
 }
 function clearHints(){L.hint=false;L.ru='';L.nextRu='';L.script=false;L.heard=false;audioPlayed=false}
 let submitting=false
@@ -1375,7 +1388,14 @@ async function grade(text,spoken){
  }else{
   let r
   try{r=await ask('grade',{answer:a.text})}
-  catch(err){if(L===l)draw();throw err}
+  catch(err){
+   // Outside a call the answer is sent again by itself as soon as the tutor can be reached.
+   const again=passingFault(err)&&!voice&&l.pending===a
+   if(again)a.wait=true
+   if(L===l)draw()
+   if(!again)throw err
+   return recheck()
+  }
   if(L!==l||l.pending?.id!==a.id||paused)return
   log('teacher',question)
   log('me',a.text,{attempt:a.id,spoken:a.spoken,round:roundAt(l)})
@@ -1387,7 +1407,7 @@ async function grade(text,spoken){
   l.chat.forEach(m=>delete m.check)
   l.chat.at(-1).check={text:a.text,corrected:r.corrected||'',ok:r.success,feedback:r.feedback,issues}
   // Mistakes never hold a step up. Two answers are enough in grammar, six anywhere else.
-  if(['course','extra'].includes(l.kind)&&(l.index===1?grammarAnswers(l)>=2:stageAnswers(l)>=6))r.complete=true
+  if(['course','extra','practice'].includes(l.kind)&&(l.index===1?grammarAnswers(l)>=2:stageAnswers(l)>=6))r.complete=true
   if(l.kind!=='demo')wordsAdd(r.word)
   if(l.kind!=='demo'&&(l.index!==2||l.heard&&!l.script)&&(l.index!==3||a.spoken)){
    C.scores.push({date:dateKey(),title:l.title,skill:skillLabels[l.index],success:r.success,hint:!!(l.hint||l.ru),attempt:a.id})
@@ -1535,7 +1555,7 @@ async function finishLesson(){
  if(!L)return
  if(L.coach&&!L.done)return endCoach()
  cancel();stopVoice();stopSound();await save()
- if(!['course','extra'].includes(L.kind)||L.done)return go('home')
+ if(!['course','extra','practice'].includes(L.kind)||L.done)return go('home')
  modal(t('Завершить занятие','Finish the lesson'),`<p>${t('Ответы и время сохранены. К уроку можно вернуться с этого же места.','Your answers and time are saved. You can come back to the same place.')}</p>
  ${B('finish-done',t('Отметить урок пройденным','Mark the lesson as completed'),'CheckCheck','outline')}`,t('Сохранить и выйти','Save and leave'),()=>go('home'))
 }
@@ -1747,6 +1767,8 @@ async function handle(act){
  const [k,v,w]=act.split(':')
  if(k==='check-activity')return checkActivity(act)
  if(k==='check-transfer')return checkTransfer()
+ if(k==='late')return showLate()
+ if(k==='late-open')return openLate(+v)
  if(k==='content-audit')return showLessonAudit(L)
  if(k==='programme-file')return programmeFile()
  if(k.startsWith('letters'))return handleLetters(k,v)
@@ -1794,11 +1816,12 @@ async function handle(act){
  if(k==='welcome-resume'&&L?.kind==='intro')return resumeWelcome()
  if(k==='stage')return selectStage(Number(v))
  if(k==='round')return selectStage(L.index,Number(v))
- if(k==='previous')return roundAt(L)?selectStage(L.index,roundAt(L)-1):selectStage(L.index-1)
+ if(k==='previous')return roundAt(L)?selectStage(L.index,roundAt(L)-1):selectStage(previousStage(L))
  if(k==='live-settings'){if(!voice)liveSettings();return}
  if(k==='live-step'){if(voice?.kind==='duplex')advanceLive(voice);return}
  if(k.startsWith('plan-'))return handlePlan(k)
  if(k.startsWith('limit-'))return handleLimit(k)
+ if(k.startsWith('drill-'))return drillAction(k,v)
  if(k.startsWith('call-'))return callControl(k)
  if(k.startsWith('web-'))return webHandle(k,v)
  if(busy&&!['close','pause','endvoice','mute','home','course','words','progress','speaking'].includes(k))return notice(message('WAIT'))
@@ -1903,11 +1926,12 @@ async function handle(act){
  case 'script':L.script=!L.script;if(L.script)L.hint=true;await save();draw();break
  case 'skip':
  if(moreInStage(L))return selectStage(L.index,roundAt(L)+1)
- if(L.kind!=='free'&&L.index<5)return selectStage(L.index+1)
+ if(nextStage(L)!=null)return selectStage(nextStage(L))
+ if(isDrill(L)){endDrill();await save();draw();break}
  if(webMode()&&C.exchange?.lesson===L.id)return webReturn()
  if(L.pending||L.draft.trim()){
  notice(t('Сначала отправьте или очистите ответ.','Send or clear your answer first.'));break}
- stopVoice();stopSound();if(typeof L.writing?.ok!=='boolean')log('note',stages()[L.index]+' · '+t('Завершено вручную без оценки','Ended manually, ungraded'))
+ stopVoice();stopSound();if(typeof L.writing?.ok!=='boolean')log('note',stageName(L,L.index)+' · '+t('Завершено вручную без оценки','Ended manually, ungraded'))
  next();await save();draw();break
  case 'answer':
  if(!L.draft.trim()){notice(t('Сначала напишите ответ или воспользуйтесь диктовкой.','Type or dictate a reply first.'));break}
@@ -1925,9 +1949,8 @@ async function handle(act){
  flash.shown=true;draw();$('.flash .primary')?.focus();break
  case 'hit':case 'miss':{
  const w=flash.items.shift()
- w.hits=k==='hit'?(w.hits||0)+1:0
- if(w.better){w.fixed=w.hits>2;w.due=num()+[1,3,7][Math.min(2,w.hits)]}
- else w.due=num()+[1,1,3,7][Math.min(3,w.hits)]
+ if(w.better){w.hits=k==='hit'?(w.hits||0)+1:0;w.fixed=w.hits>2;w.due=num()+[1,3,7][Math.min(2,w.hits)]}
+ else rateWord(w,k==='hit')
  flash.shown=flash.ok=false;flash.text='';saveSoon();if(!flash.items.length)await go(flash.back||'words');else draw()
  $('#fixInput')?.focus()
  break}
@@ -2009,8 +2032,9 @@ main.addEventListener('input',e=>{
   return
  }
  if(e.target.id==='fixInput'){flash.text=e.target.value;return}
+ if(e.target.id==='drillInput'){L.typing=e.target.value;return}
  if(e.target.id==='transferDraft'){
-  L.transferWork={...L.transferWork,draft:e.target.value}
+  (L.transferWork??={}).draft=e.target.value
   saveSoon()
   return
  }
@@ -2043,6 +2067,7 @@ main.addEventListener('input',e=>{
  }
 })
 main.addEventListener('keydown',e=>{
+ if(e.target.id==='drillInput'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!e.repeat)handle('drill-check').catch(fail);return}
  if(e.target.id==='fixInput'&&e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!e.repeat)handle('fix-check').catch(fail);return}
  if(e.target.id==='draft'&&writingStep(L)&&e.key==='Enter'){
   if((e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();sendWriting().catch(fail)}
@@ -2113,6 +2138,7 @@ async function boot(){
   if(L){screen='lesson';paused=false;recoverDraft(L)}
  }
  draw()
+ recheck(true)
  if(screen==='home')loadDrafts()
  if(result)notice(result==='OK'?t('ChatGPT подключён. Можно начинать разговор.','Connected. You can start talking.'):message(result),false)
 }
@@ -2356,7 +2382,7 @@ ${correctionPolicies[strictness()-1]||strictTips()[strictness()-1]}
 ${history?'Недавние реплики\n'+history:''}
 ${l.summary?'Последний итог этого урока — '+l.summary:''}
 План для учителя, не перечисляй его вслух
-${l.tasks.map((_,i)=>{const task=activeTask(l,i);return `${i+1}. ${task.ask}${task.audio?'\nЗапись звучит в приложении.':''}${task.steps?.length?'\nШаги — '+task.steps.join(' / '):''}${i===3&&l.curriculum?.scenario?'\nФакты сцены, которых я не вижу. Играй собеседника по ним и называй факт, когда я о нём спрошу — '+l.curriculum.scenario:''}`}).join('\n')}
+${route(l).map(i=>{const task=activeTask(l,i);return `${i+1}. ${task.ask}${task.audio?'\nЗапись звучит в приложении.':''}${task.steps?.length?'\nШаги — '+task.steps.join(' / '):''}${i===3&&l.curriculum?.scenario?'\nФакты сцены, которых я не вижу. Играй собеседника по ним и называй факт, когда я о нём спрошу — '+l.curriculum.scenario:''}`}).join('\n')}
 Сейчас этап ${x.index+1}. Точный вопрос — ${x.question}
 ${x.answer?'Мой ответ — '+x.answer:''}
 По команде «Итог урока» или «Lesson report» прекрати тренировку и выполни инструкцию ниже. До команды не выводи отчёт и не произноси его формат.
@@ -2503,9 +2529,9 @@ async function applyWebBlock(x,r,minutes){
    if(r.homework)l.homework=r.homework
    logErrors(r.errors);C.scores.push(...r.scores)
    r.words.forEach(wordsAdd)
-   l.done=r.completed===l.tasks.length
+   l.done=r.completed>route(l).at(-1)
    if(l.done)l.finished=dateKey()
-   l.index=Math.min(l.tasks.length-1,r.completed)
+   l.index=route(l).find(i=>i>=r.completed)??route(l).at(-1)
    l.question=!l.done&&r.next?r.next:activeTask(l).ask
    l.webRU=l.nextRu=!l.done&&r.ru?r.ru:''
    l.ru='';l.script=false;l.heard=false;l.hint=false

@@ -31,6 +31,14 @@ def finished_lessons(job):
     return [n for n in range(1, len(job['slots'])+1) if n not in added_lessons(job) and engine.lesson_ready(job, n)]
 
 
+def finished_practice(job):
+    """Activation lessons that can enter the course: written, not there yet, and the lesson before them is there or enters with them."""
+    if job['state'] != 'draft' or job.get('single'):
+        return []
+    there = {*added_lessons(job), *finished_lessons(job)}
+    return [int(n) for n in job.get('practice', {}) if int(n) not in job['practised'] and int(n) in there and engine.finished(job, f'{n}-activation')]
+
+
 def urgency(step):
     """The first lesson comes first. Only the word lists run one lesson ahead, because the next lessons wait for them."""
     n, name = engine.split_step(step)
@@ -53,9 +61,10 @@ def view(job):
         following.sort(key=urgency)
     now, ready = [step for step in following if step in part], all(state == 'done' for state in states.values())
     return {**engine.pick(job, 'id', 'cid', 'mode', 'provider', 'model', 'writer', 'topic', 'custom', 'replace', 'state', 'revision', 'created',
-                          'sources', 'prompts', 'stage'), 'level': job['brief']['level'],
+                          'sources', 'prompts', 'stage', 'single'), 'level': job['brief']['level'],
             'titles': [row['title'] for row in job['rows']], 'count': len(job['slots']), 'length': job.get('length', ''),
-            'added': added_lessons(job), 'finished': finished_lessons(job),
+            'added': added_lessons(job), 'finished': finished_lessons(job), 'practice': finished_practice(job),
+            'forms': job.get('practice', {}),
             'steps': [dict(id=step, state=state) for step, state in states.items()], 'done': done, 'total': len(part), 'next': now,
             'upto': upto, 'written': sum(engine.lesson_ready(job, n) for n in range(1, len(job['slots'])+1)),
             'resting': done == len(part) and not ready, 'later': following[0] if following and not now and not running else '',
@@ -200,16 +209,20 @@ def run(app, cid, job, step, prompt, key):
 
 def publish(app, rev, state, course, job, known):
     """The finished lessons enter the course in one transaction, the others follow later. A repeated call changes nothing."""
-    numbers, added = finished_lessons(job), added_lessons(job)
-    if numbers or not added:
-        engine.require(numbers, 'the draft is not complete')
+    numbers, added, practice = finished_lessons(job), added_lessons(job), finished_practice(job)
+    if numbers or practice or not added:
+        engine.require(numbers or practice, 'the draft is not complete')
         require_current(course, job)
         if known != rev:
             raise Problem('CONFLICT')
-        engine.insert(course, job, numbers)
+        if numbers:
+            engine.insert(course, job, numbers)
+        engine.insert_practice(course, job, practice)
         app.validate_course(course)
         job['published'] = added = sorted([*added, *numbers])
-        if len(added) == len(job['slots']):
+        if practice:
+            job['practised'] = sorted([*job['practised'], *practice])
+        if len(added) == len(job['slots']) and len(job.get('practised', [])) == len(job.get('practice', {})):
             job['state'] = 'published'
         with app.connect() as db:
             db.execute('INSERT INTO history VALUES (?,?)', (rev+1, json.dumps(state, ensure_ascii=False)))
@@ -250,7 +263,7 @@ def route(app, action, data):
             return save(app, job)
         if action == 'list':
             return [engine.pick(view(job), 'id', 'topic', 'custom', 'replace', 'mode', 'state', 'created', 'titles', 'count', 'done', 'total',
-                                'length', 'stage', 'level', 'added', 'ready', 'upto', 'resting', 'written')
+                                'length', 'stage', 'level', 'added', 'ready', 'upto', 'resting', 'written', 'single')
                     for job in read_jobs(app, "cid=? AND state NOT IN ('published','dropped')", cid)[:12]]
         if action == 'dates':  # programmes made before the lessons carried their date
             return {job['id']: job['created'] for job in read_jobs(app, 'cid=?', cid)}

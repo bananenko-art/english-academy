@@ -3,7 +3,7 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const path=require('node:path')
 const origin='http://127.0.0.1:18747'
-const served=['','main.js','content.js','letters.js','basics.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js','mic.js']
+const served=['','main.js','content.js','checks.js','letters.js','basics.js','practice.js','style.css','fox.svg','voice.js','live.js','trainer.js','icons.js','seed.js','mic.js']
 
 // Stand-ins for shared functions of main.js. The application's own declarations replace them.
 function stubs(){

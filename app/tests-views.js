@@ -32,7 +32,7 @@ async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFact
    status.plan.connected=true
    return r.fulfill({json:{...status,claude:{...c}}})
   }
-  if(name==='api/ask'){box.asked=(box.asked||0)+1;if(box.claudeLimit&&box.state.tutor==='ClaudePlan')return r.fulfill({status:400,json:{error:'CLAUDE_LIMIT'}});return box.limit&&!/^Claude/.test(box.state.tutor)?r.fulfill({status:400,json:{error:'LIMIT'}}):r.fulfill({json:box.reply?.(r.request().postDataJSON())||{feedback:'Good.',success:true,complete:false,next:'And then?',summary:'ok'}})}
+  if(name==='api/ask'){box.asked=(box.asked||0)+1;if(box.claudeLimit&&box.state.tutor==='ClaudePlan')return r.fulfill({status:400,json:{error:'CLAUDE_LIMIT'}});return box.limit&&!/^Claude/.test(box.state.tutor)?r.fulfill({status:400,json:{error:'LIMIT'}}):(x=>box.error?r.fulfill({status:400,json:{error:box.error}}):r.fulfill({json:x}))(box.reply?.(r.request().postDataJSON())||{feedback:'Good.',success:true,complete:false,next:'And then?',summary:'ok'})}
   if(name==='api/content/dates')return r.fulfill({json:box.dates||{}})
   if(name==='api/writers')return r.fulfill({json:{models:[]}})
   errors.push(name);return r.abort()
@@ -701,6 +701,92 @@ checks['the listening step has help by the task and no needless field']=async br
  }
  return p
 }
+// A check that fails keeps the answer, lets the learner go on and comes back by itself.
+checks['answers wait for the tutor and are checked later']=async browser=>{
+ for(const view of ['side','book']){
+  const seen=[],box={state:null,rev:0,error:'NETWORK',reply:d=>{seen.push(d)
+   if(box.error)return null
+   return d.action==='grade'?{feedback:'Clear letter.',success:false,complete:true,next:'',summary:'ok',corrected:'He goes to work.',error:{original:'He go',better:'He goes',why:'-s',critical:false},moreErrors:[]}:
+    {success:d.answer==='good one',feedback:'About: '+d.answer}}}
+  const p=await open(browser,box);await learner(p,{view})
+  const waiting=()=>p.evaluate(()=>waitingAnswers().length)
+  await p.evaluate(()=>{C.errors=[];window.queuePauses.fill(3600)})
+  // Listening: the answer stays, the next question gets the keyboard, no error message.
+  await stage(p,2)
+  const ids=await p.evaluate(()=>{const list=activeTask(L).listening.questions;list.slice(0,2).forEach(q=>{delete q.options;q.answers=['the model']});draw();return list.map(q=>q.id)})
+  const row=id=>p.locator(`[data-question="listening:${id}"]`)
+  await p.fill(`[data-item="${ids[0]}"]`,'good one');await p.press(`[data-item="${ids[0]}"]`,'Enter')
+  await row(ids[0]).getByText(/Ответ сохранён, но проверить его сейчас не получилось/).waitFor()
+  assert.equal(await p.evaluate(()=>document.activeElement.dataset.item),ids[1],view)
+  assert.equal(await p.locator('#notice.show').count(),0)
+  assert.ok(await row(ids[0]).getByText('Show answer').count())
+  await p.fill(`[data-item="${ids[1]}"]`,'bad one');await p.press(`[data-item="${ids[1]}"]`,'Enter')
+  await p.waitForFunction(()=>waitingAnswers().length===2)
+  assert.match(await p.locator('footer [data-do=late]').innerText(),/2/)
+  assert.deepEqual([seen.at(-1).stage,seen.at(-1).round,seen.at(-1).item],[2,0,ids[1]])
+  // The workbook and the letter wait as well.
+  await stage(p,1)
+  const n=await p.evaluate(()=>{const i=L.exercises.findIndex((q,i)=>q.kind!=='choice'&&!L.practice.items[i]);Object.assign(L.exercises[i],{kind:'translate',prompt:'Она идёт домой.',answers:['She goes home.']});L.practice.index=i;draw();return i})
+  await p.fill('#practiceInput','Home she go');await p.click('[data-do=check-practice]')
+  await p.waitForFunction(()=>waitingAnswers().length===3)
+  assert.ok(await p.locator('.checkResult [data-next]').count())
+  await stage(p,4)
+  await p.fill('#draft','He go to work.');await p.click('[data-do=writing-send]')
+  await p.waitForFunction(()=>waitingAnswers().length===4&&!submitting)
+  assert.match(await p.locator('.writingResult').innerText(),/He go to work/)
+  assert.deepEqual(await p.evaluate(()=>[L.draft,C.errors.length]),['',0])
+  if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+view+'-waiting.png'})
+  // They are in the saved data and still wait after a new start.
+  await p.evaluate(()=>save())
+  await p.evaluate(()=>queue)
+  await p.reload();await p.waitForSelector('footer [data-do=late]')
+  assert.equal(await waiting(),4)
+  await p.click('footer [data-do=late]')
+  assert.equal(await p.locator('dialog .lessonRule').count(),4)
+  // The connection is back: all are checked in the order of writing, also outside their step.
+  box.error='';seen.length=0
+  await p.evaluate(()=>{info.plan={connected:true,models:[]};close();recheck(true)})
+  await p.waitForFunction(()=>/checked/.test(document.querySelector('#notice').innerText))
+  assert.deepEqual(seen.map(d=>[d.action,d.stage]),[['content_check',2],['content_check',2],['practice',1],['grade',4]])
+  assert.match(await p.locator('#notice').innerText(),/Saved answers checked: 4\. To correct: 3/)
+  assert.deepEqual(await p.evaluate(n=>{const l=regular()[0],w=l.activityWork['2'].listening;return [Object.values(w).map(a=>a.ok).join(),l.practice.items[n].ok,l.practice.items[n].done,C.errors.length,l.chat.at(-1).role]},n),['true,false',false,true,2,'teacher'])
+  // The list shows every verdict once and leads to the task.
+  await p.click('footer [data-do=late]')
+  assert.match(await p.locator('dialog').innerText(),/About: bad one/)
+  assert.ok(await p.locator('dialog .checkedText mark').count())
+  if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+view+'-late.png'})
+  await p.locator('dialog .lessonRule',{hasText:'About: bad one'}).locator('button').click()
+  await row(ids[1]).getByText('About: bad one').waitFor()
+  assert.equal(await p.locator('footer [data-do=late]').count(),0)
+  // A changed answer drops its old check. A reply that is never usable does not wait for ever.
+  await p.evaluate(()=>window.queuePauses.fill(3600))
+  box.error='FORMAT'
+  await p.fill(`[data-item="${ids[1]}"]`,'third');await p.press(`[data-item="${ids[1]}"]`,'Enter')
+  await p.waitForFunction(()=>waitingAnswers().length===1)
+  await p.fill(`[data-item="${ids[1]}"]`,'fourth')
+  assert.equal(await waiting(),0)
+  await p.press(`[data-item="${ids[1]}"]`,'Enter');await p.waitForFunction(()=>waitingAnswers().length===1)
+  for(let i=0;i<2;i++)await p.evaluate(()=>workQueue())
+  assert.equal(await waiting(),0)
+  assert.match(await row(ids[1]).innerText(),/сохранён без проверки/)
+  // A limit opens its window and keeps the answer.
+  box.error='LIMIT'
+  await p.fill(`[data-item="${ids[1]}"]`,'fifth');await p.press(`[data-item="${ids[1]}"]`,'Enter')
+  await p.waitForFunction(()=>dialog.open&&/limit is used up/.test(dialog.innerText))
+  assert.equal(await waiting(),1)
+  await p.evaluate(()=>close())
+  // An answer in a conversation is sent again by itself.
+  box.error='NETWORK';await stage(p,3)
+  await p.fill('#draft','Hello there');await p.click('[data-do=answer]')
+  await p.waitForFunction(()=>L.pending?.wait&&!submitting)
+  box.error=''
+  await p.evaluate(()=>workQueue())
+  assert.deepEqual(await p.evaluate(()=>[!!L.pending,L.chat.some(m=>m.text==='Hello there'),markedAnswers('wait').length]),[false,true,0])
+  assert.deepEqual(p.errors,[])
+  if(view==='book')return p
+  await p.close()
+ }
+}
 // A programme brings its language and level. Ready-made lessons are not added twice.
 checks['a programme file sets the language and the level']=async browser=>{
  const p=await open(browser);await learner(p)
@@ -722,6 +808,7 @@ checks['a programme file sets the language and the level']=async browser=>{
  await p.evaluate(async()=>{const c=course('Alex','Spanish','es-ES','A2','','Russian');c.learnerId=C.learnerId;S.courses.push(c);await switchTo(c)})
  await load();await p.waitForFunction(()=>screen==='course'&&C.language==='English'&&C.level==='B2')
  assert.deepEqual(await now(),[2,'English','B2',count+1,'course','Made by AI'])
+ await p.waitForFunction(()=>/lessons added/.test(document.querySelector('#notice').innerText))
  assert.match(await p.locator('#notice').innerText(),/English · B2.*lessons added: 1.*level changed from B1/)
  assert.ok(await p.evaluate(()=>C.lessons.at(-1).curriculum.reviewOf[0]===C.lessons.find(l=>l.unit===pack.lessons[0].unit).id))
  // The same file once more: only after a question.

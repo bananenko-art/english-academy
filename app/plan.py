@@ -1,5 +1,5 @@
 """Public loopback client for Sign in with ChatGPT. Never uses API keys."""
-import base64, hashlib, json, secrets, threading, time, uuid, urllib.request, urllib.error
+import base64, hashlib, http.client, json, secrets, threading, time, uuid, urllib.request, urllib.error
 from urllib.parse import urlencode, urlsplit
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -40,12 +40,12 @@ def request(url,form=None,token=None,body=None,timeout=100):
         if code=='subscription_sharing_usage_limit_exceeded' or e.code==429: raise Problem('LIMIT')
         if code=='subscription_sharing_usage_unavailable' or e.code==403: raise Problem('INELIGIBLE')
         raise Problem('CONFIG' if e.code in (400,404) else 'NETWORK')
-    except (OSError,ValueError): raise Problem('NETWORK')
+    except (OSError,ValueError,http.client.HTTPException): raise Problem('NETWORK')
 
 def consume(stream,deadline=None):
     chunks=[]
     for line in stream:
-        if deadline and time.monotonic()>deadline: raise Problem('NETWORK')
+        if deadline and time.monotonic()>deadline: raise Problem('NETWORK') from RuntimeError('reply took too long')
         if not line.startswith(b'data:'): continue
         data=line[5:].strip()
         if not data or data==b'[DONE]': continue
@@ -63,8 +63,8 @@ def consume(stream,deadline=None):
             code=(response.get('error') or event.get('error') or event).get('code')
             if code=='subscription_sharing_usage_limit_exceeded': raise Problem('LIMIT')
             if code=='subscription_sharing_usage_unavailable': raise Problem('INELIGIBLE')
-            raise Problem('FORMAT' if kind=='response.incomplete' else 'NETWORK')
-    raise Problem('NETWORK')
+            raise Problem('FORMAT' if kind=='response.incomplete' else 'NETWORK') from RuntimeError(f'{kind} {code}')
+    raise Problem('NETWORK') from RuntimeError('reply ended early')
 
 def discover():
     if not metadata:

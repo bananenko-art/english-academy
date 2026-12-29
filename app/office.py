@@ -222,11 +222,11 @@ def export(root,c,usage,cache,ui='ru'):
                  lambda:trainer_document(c,l,t))
     if c.get('consultations'):
         save(names['Вопросы учителю.docx'],(c['name'],c['language'],c['consultations']),lambda:questions_document(c,t))
-    idents=[l['id'] for l in lessons if l['kind'] in ('course','extra')]
+    idents=[l['id'] for l in lessons if l['kind'] in programmes.KINDS]
     table('Программа обучения',t('Программа','Programme'),t(['№','Тема','Грамматика','Лексика','Цель урока','Тип','Статус','Этап','Минуты','Практика','Домашнее задание','Сдано'],
         ['No.','Topic','Grammar','Vocabulary','Goal','Type','Status','Step','Minutes','Exercises','Homework','Handed in']),
         [9,32,32,32,50,20,20,12,14,16,50,13],[[i+1,l['title'],own(l.get('plan',{}),'grammar'),own(l.get('plan',{}),'lexis'),own(l,'goal'),
-        {'course':t('Курс','Course'),'extra':t('Практика','Practice'),'free':t('Диалог','Conversation')}[l['kind']],course_status(l,t),l['index']+1,round(l['seconds']/60,1),
+        {'course':t('Курс','Course'),'extra':t('Практика','Practice'),'practice':t('Короткий урок','Short lesson'),'free':t('Диалог','Conversation')}[l['kind']],course_status(l,t),l['index']+1,round(l['seconds']/60,1),
         str(sum(1 for item in l.get('practice',{}).get('items',{}).values() if item.get('ok'))) + t(' из ',' of ')+str(len(l['exercises'])) if l.get('exercises') else '—',
         l['homework'],t('Да','Yes') if l.get('hw') else '—'] for i,l in enumerate(lessons)],programmes.pack(c,idents) if idents else None)
     table('Мой словарь',t('Словарь','Vocabulary'),t(['Слово или выражение','Перевод','Пример','Повторить на уроке','Удачных повторений подряд'],
@@ -276,7 +276,7 @@ def export(root,c,usage,cache,ui='ru'):
                 doc.add_paragraph(t('Грамматика','Grammar')+' — '+safe(own(plan,'grammar'))+'\n'+t('Лексика','Vocabulary')+' — '+safe(own(plan,'lexis')))
             doc.add_paragraph(f"{course_status(l,t)}. {t('Этап','Step')} {l['index']+1}. {t('Активное время','Active time')} {l['seconds']//60} {t('мин','min')}.")
             doc.add_heading(t('Материалы','Materials'),1)
-            if l.get('contentVersion')==2:
+            if l.get('contentVersion')==2 or l['kind']=='practice':
                 for word in l['words']:
                     doc.add_paragraph(safe(word['term']+' — '+word['meaning']+'\n'+word['example']+'\n'+word.get('translation','')))
                 for source in l.get('sources',[]):
@@ -309,7 +309,7 @@ def export(root,c,usage,cache,ui='ru'):
                         active=tutor.work_key(l,l['index'])
                         attempt=(l if key==active else l.get('stageWork',{}).get(key,{})).get('writing',{})
                         if attempt.get('text'):doc.add_paragraph(safe(attempt['text']+'\n'+attempt.get('feedback','')))
-            for idx,task in enumerate(l['tasks'],1):
+            for idx,task in enumerate(l['tasks'],1) if l['kind']!='practice' else [(at+1,task) for at,task in programmes.steps_of(l)]:
                 name=t(['Разминка','Грамматика и лексика','Аудирование','Ролевая игра','Чтение и письмо','Контроль'],
                        ['Warm-up','Grammar and vocabulary','Listening','Role play','Read & write','Challenge'])[idx-1]
                 doc.add_heading(str(idx)+'. '+name if l['kind']!='free' else t('Разговор','Conversation'),2)

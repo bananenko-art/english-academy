@@ -20,6 +20,8 @@ These files decide what the app asks the AI to write. Edit them in any text edit
 | Changing the difficulty of one task | `adapt.txt` |
 | Everything that is different at C1 and C2 | `advanced.txt` |
 | Phrases for the course "From zero" | `basics.txt` |
+| Short lessons that bring a skill into use: listening, conversation | `activation.txt` |
+| Words for a dictation on the learner's own topic | `dictation.txt` |
 | One more recording for a lesson that has fewer than `listeningRounds` | `stories.txt` |
 
 Each request consists of `common.txt`, one section file and a block called DATA with the learner's settings, the level requirements, the approved plan and the words taught so far. To read the complete request for a lesson, open the lesson and choose "Lesson generation prompts", or look at "Exact prompt" while a draft is being made.
@@ -35,6 +37,10 @@ Pairs are minimum and maximum. `reading`, `listening` and `writing` are words pe
 DATA tells the AI what the learner has already done: `earlier` and `earlierWords` (taught), `waiting` and `waitingWords` (in lessons not done yet, never repeated), `weak` (frequent mistakes) and `stage`: 1 foundation, 2 strengthening, 3 expansion. What each stage means is in `common.txt` under "STAGE OF THE LEVEL".
 
 The ranges follow official Oxford University Press sample units (Headway 5th edition, English File 5th edition), measured in December 2026: texts of 120 to 270 words at A1, 155 to 190 at A2, 300 to 430 at B2 and 320 to 620 at C1; dialogues of about 150 words at A1 and 200 at B1; 25 to 50 controlled items for one grammar point.
+
+## Short lessons
+
+A full course gets a listening or conversation lesson after lessons 2, 6 and 10 and a dictation after lessons 3, 7 and 11, unless the learner switches them off. They teach no new grammar and have no number. The places are in `new_job` and `insert_practice` in `content_engine.py`. A dictation of taught words needs no AI. A dictation on a new topic gets its words from `dictation.txt` and a preparation lesson before it.
 
 ## What the app checks itself
 
