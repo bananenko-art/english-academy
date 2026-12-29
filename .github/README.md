@@ -24,6 +24,8 @@ A lesson has no set length. The clock shows only the time you have spent on it. 
 
 Every written answer is checked once. The app shows your text with the corrections marked, a short reason for the main mistakes and whether the answer is accepted. Nobody has to rewrite anything: the lesson goes on either way. The mistakes are kept and come back in the flashcards after a lesson, until you have corrected each one three times.
 
+**Custom lesson** also adds short lessons to a course you already have: a dictation, a listening lesson or a conversation. A dictation takes about 15 minutes. You hear words and phrases and type them, and a missed word comes back a few words later. Use the words from your finished lessons, or name a topic: your AI then chooses the words and a preparation lesson comes first. A new full course includes such short lessons unless you switch them off. They have no number and you can skip them.
+
 The app includes 32 English lessons at B1 and four starter lessons each for English and French from zero. English lessons 1 to 4 and the starter lessons have the full format. Lessons 5 to 32 still have the earlier, shorter format. Open one and choose **Update lesson materials** to have your AI write it in the full format. In a course at another level, lessons 1 to 4 offer to write the same topic for that level. **New course** asks your AI for a full course (12 lessons), a level recap (6) or a thematic course (4, mainly vocabulary), one section at a time, and checks every reply before it is saved. Each finished lesson joins the course at once, and an interrupted programme can be continued from the Course page. **New course → Save or load** keeps lessons in a file without your answers.
 
 **From zero** is a course for a language you do not know at all: 50 spoken sessions of about 15 minutes, 120 phrases, three fixed topics and six of your choice. Sam leads each session aloud: he says a phrase and what it means, takes it apart, listens, points to the part he did not hear and gives hints. This works free with the voices and speech recognition of Microsoft Edge. If you have switched on GPT-Live, you can also have the session as a paid live call. Phrases for English (explained in Russian) and French (explained in Russian or English) are included for nine topics, and for Korean (explained in Russian) for the first three. Your AI writes other topics and languages.
@@ -77,6 +79,7 @@ node app/tests-web.js
 node app/tests-call.js
 node app/tests-live.js
 node app/tests-views.js
+node app/tests-practice.js
 .\.runtime\Scripts\python.exe -B app\tests-window.py
 ```
 

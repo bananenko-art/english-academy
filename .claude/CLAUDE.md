@@ -7,7 +7,7 @@ Local Windows language tutor for one user. Python 3.12 `http.server` on 127.0.0.
 `python` and `node` may be missing from PATH. Use `.runtime\Scripts\python.exe` or `app\runtime\python.exe`, always with `-B`.
 
 - Python: `app\tests.py`, `app\tests-content\test_content.py`, `app\tests-content\test_audio.py`
-- Node: `app/tests-answers.js`, `app/tests-letters.js`, `app/tests-basics.js`, `app/tests-web.js`, `app/tests-call.js`, `app/tests-live.js`, `app/tests-views.js` (the last three and `tests-basics.js` use Playwright and Edge)
+- Node: `app/tests-answers.js`, `app/tests-letters.js`, `app/tests-basics.js`, `app/tests-web.js`, `app/tests-call.js`, `app/tests-live.js`, `app/tests-views.js`, `app/tests-practice.js` (the last four and `tests-basics.js` use Playwright and Edge)
 - `app\tests-window.py` opens the real Edge window for some seconds: start, second start, closing. Run it after changes to `desktop.py`.
 - Package: `app\tests-package\build_portable.py`, then `test_portable.py` there
 
@@ -20,6 +20,7 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 - `app/content/`: lesson prompts and level requirements, see its `README.md`. `content_engine.py` builds requests and checks replies. `content_jobs.py` keeps drafts and publishes them lesson by lesson. `programmes.py` saves lessons as a Word workbook that carries the exact data inside and loads it again (also older JSON files). `Программа обучения.xlsx` in the learner's folder carries the same data (`programmes.Table`). `loadProgramme` takes language and level from the file, opens or adds that language for the learner and leaves out ready-made lessons that are there already.
 - `recordings.py`, `speech.py`, `recording.ps1`: saved listening tracks. Gemini and OpenAI voices are in `speech.py`, acting notes in `content/tones.json` or `listening.tones` of a new lesson.
 - `app/web/basics.js`: the course "From zero" (`C.basics`): plan of 50 sessions, the session led aloud by Sam (`leadStep`), speech check, the Live session (`L.coach`), topics. Ready phrases are in `web/lessons/basics-en.json`, `basics-fr.json` and `basics-ko.json` (first three topics). `basics.py` and `content/basics.txt` get the other topics from AI.
+- `app/web/practice.js`: short lessons, the dictation and its preparation. Rules for the AI are in `content/activation.txt` and `content/dictation.txt`.
 - `app/web/`: `main.js` screens, both page layouts and answer checking, `content.js` lesson materials and generation, `live.js` and `voice.js` speech, `seed.js` old sample lessons and migration of saved data, `lessons/*.json` built-in lessons.
 
 ## Rules
@@ -57,5 +58,8 @@ Tests are offline. Do not call a model, use real keys or touch the user's runnin
 - Written answers are corrected once and never hold a step up: no request to rewrite, at no strictness. `WRITTEN` in `tutor.py` sets how much is explained (five mistakes at most), `CORRECTIONS` with its repeats is only for voice. The reply brings `corrected` (whole text), `success` and the mistakes, `checkedText` shows them. In exercises a wrong typed answer shows the model (`done`), `answered` counts it.
 - Typed answers that need the tutor go through `checkNow` in `web/checks.js`. Until the verdict arrives the answer carries `wait` in the saved lesson, and `recheck` works through all marked answers of all courses by itself (pauses of 5 s to 2 min, 10 min after a limit). Requests carry `stage`, `round` and `drill`, because the learner may have moved on (`at_step` in `tutor.py`). A verdict for a step that is not open gets `late` and stands in the list behind the button in the footer. After three unusable replies the answer stays without a verdict.
 - Within a subscription the server repeats a request once after a short fault (`twice`). `faults.log` in the data folder keeps time, code and technical cause of failed requests, never any text.
+- Short lessons have `kind` `practice` and a `form`: `listening` and `talk` bring a skill into use and have only the steps in `route`, `prep` and `dictation` are drills that the page runs without AI. They stand behind the lesson named in `after`, have an icon instead of a number, can be skipped and never change numbers, `num()` or `courseStage`. Go from step to step with `nextStage` and `previousStage`, not `index+1`.
+- A full course gets activation after lessons 2, 6, 10 and dictations after 3, 7, 11 (`practice` in the dialog switches both off, web mode gets only dictations). An activation reply that fails three times is dropped, so it never holds the course up. Custom lesson adds a single one (`job.single`). A dictation takes the words of the lessons in `source` at its first start, its mistakes go to the flashcards.
+- A new file in `web` must be listed in `types` in `academy.py`, `tests.py` checks the scripts of the page. Top-level names are shared by all scripts.
 - `logErrors` is the only way into `C.errors`. Mistakes have `due` and `hits` like words and come back in the flashcards (`dueErrors`, `fixCard`), three right answers finish them.
 - Paid services stay off until the user switches them on.
