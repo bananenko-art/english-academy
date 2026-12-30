@@ -70,11 +70,15 @@ def programme_folder(root,russian):
     if native_path(old).is_dir() and not native_path(new).exists(): patiently(lambda:native_path(old).rename(native_path(new)))
     return new
 
+def amount(data):
+    """How much of a programme there is: its numbered lessons, or the topics of From zero that have phrases."""
+    return len(data['basics']['sets']) if 'basics' in data else sum(l['kind']=='course' for l in data['lessons'])
+
 def fuller(path,lessons):
-    """A file with more lessons than this computer has, brought in from another one. It is not replaced."""
+    """A file with more lessons (or topics) than this computer has, brought in from another one. It is not replaced."""
     try:
         with open(native_path(path),'rb') as f: found=programmes.summary(programmes.read_file(f.read(programmes.LIMIT)))
-        return bool(found) and len(found['lessons'])>lessons
+        return bool(found) and len(found.get('topics',found['lessons']))>lessons
     except (OSError,Problem,ValueError): return False
 
 class Ready:
@@ -84,6 +88,7 @@ class Ready:
 
 def tag_of(c,key):
     """What tells the files of programmes with the same name apart."""
+    if key=='zero': return f"{programmes.zero_id(c)[:8]}-zero"
     if key in programmes.BUILT_IN: return f"{c['id'][:8]}-{key}"
     return (c['id'] if key=='own' else key)[:8]
 
@@ -93,9 +98,9 @@ def programme_name(data,c,key,russian):
 def programme_copy(home,c,key,members,job,ui):
     """One programme as a document in a folder of the learner's choice, to take it elsewhere. Returns where it is."""
     russian=in_russian(c,ui)
-    data=programmes.pack(c,members,key,job)
+    data=programmes.pack_basics(c) if key=='zero' else programmes.pack(c,members,key,job)
     path=Path(home)/programme_name(data,c,key,russian)
-    count,stem,n=sum(l['kind']=='course' for l in data['lessons']),path.stem,1
+    count,stem,n=amount(data),path.stem,1
     while fuller(path,count):  # a copy with more lessons stays
         n+=1
         path=path.with_name(f'{stem} ({n}).docx')
@@ -274,8 +279,9 @@ def export(root,c,usage,cache,ui='ru',drafts=None,shared=None):
     groups=programmes.groups(c)
     try: home=programme_folder(root,russian if shared is None else shared)
     except OSError as exc: raise failure([PROGRAMME_FOLDERS[0]],isinstance(exc,PermissionError)) from exc
-    for key,members in groups.items():
-        data=programmes.pack(c,members,key,(drafts or {}).get(key))
+    files={key:programmes.pack(c,members,key,(drafts or {}).get(key)) for key,members in groups.items()}
+    if c.get('basics'): files['zero']=programmes.pack_basics(c)  # its topics and phrases, the AI may have written some
+    for key,data in files.items():
         tag=tag_of(c,key)
         new,old=(home/programme_name(data,c,key,language) for language in (russian,not russian))
         if native_path(old).is_file() and not native_path(new).exists():
@@ -283,8 +289,7 @@ def export(root,c,usage,cache,ui='ru',drafts=None,shared=None):
             except OSError: pass  # it is written under the old name below
         found=sorted(native_path(home).glob(f'* · {tag}.docx'))  # a name the learner gave it is kept
         path=new if native_path(new).exists() or not found else home/found[0].name
-        count=sum(l['kind']=='course' for l in data['lessons'])
-        if found and cache.get(path)!=hashlib.sha256(repr(data).encode()).digest() and fuller(path,count): continue
+        if found and cache.get(path)!=hashlib.sha256(repr(data).encode()).digest() and fuller(path,amount(data)): continue
         save(path,data,lambda:Ready(programmes.word_file(data,'ru' if russian else 'en',programmes.title(data,russian))))
     table('Мой словарь',t('Словарь','Vocabulary'),t(['Слово или выражение','Перевод','Пример','Повторить на уроке','Удачных повторений подряд'],
         ['Word or phrase','Meaning','Example','Review in lesson','Right answers in a row']),

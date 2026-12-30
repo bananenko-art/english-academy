@@ -583,15 +583,23 @@ const enroll=c=>{if(!S.courses.includes(c))S.courses.push(c)}
 // The ready-made and the starter lessons come with the app and have ids of their own on every computer.
 const builtInNames={ready:['Готовые уроки','Ready-made lessons'],start:['Первые шаги','First steps']}
 
+// Something has been learnt in the course From zero.
+const zeroBegun=b=>!!(b.n||Object.keys(b.words).length)
+
 // How many lessons of a file are not here yet. A programme that is here as a copy with ids of its own counts as here.
 function newIn(file){
+ if(file.level==='zero'){ // the topics only the file has phrases for, of a begun course just those it has chosen
+  const b=learns(file.language)?.basics
+  return b?file.topics.filter(key=>!b.sets[key]&&(!zeroBegun(b)||b.topics.includes(key))).length:1
+ }
  if(builtInNames[file.id])return learns(file.language)?.lessons.some(l=>!l.programme&&(file.id==='ready'?l.sample:l.zeroStart))?0:file.lessons.length
  const lessons=learnerCourses().flatMap(c=>c.lessons),here=new Set(lessons.map(l=>l.id))
  return lessons.some(l=>file.id&&l.programme?.origin===file.id)?0:file.lessons.filter(x=>!here.has(x)).length
 }
 const fileShown=file=>!!file.id&&(learnerCourses().some(c=>c.lessons.some(l=>l.programme?.id===file.id||l.programme?.origin===file.id))||
  [...shelf.lists.values()].some(list=>list.some(job=>job.id===file.id)))
-const newFiles=(language,level)=>shelf.files.map((file,n)=>[file,n]).filter(([file])=>file.language.toLowerCase()===language.toLowerCase()&&file.level===level&&!fileShown(file)&&(newIn(file)||!file.lessons.length))
+const newFiles=(language,level)=>shelf.files.map((file,n)=>[file,n]).filter(([file])=>file.language.toLowerCase()===language.toLowerCase()&&file.level===level&&!fileShown(file)&&
+ (level==='zero'?!learns(language)?.basics:newIn(file)||!file.lessons.length))
 
 // What comes with the app: ready-made B1 lessons of English and the first four lessons of English and French, explained in Russian.
 function builtIn(c,language,level){
@@ -610,7 +618,17 @@ function shelfRows(){
  const {language,level}=shelf,c=learns(language),rows=[]
  if(level==='zero'){
   const on=c===C&&basicsOn()
-  if(c?.basics)rows.push(shelfRow('Ear',zeroName(),h(t(`Сессий: ${c.basics.n} из ${basicTotal}`,`${c.basics.n} of ${basicTotal} sessions done`)),'',openButton('shelf-basics',zeroName(),on),on))
+  if(c?.basics){
+   // The file of this course, or one that has phrases for more of its topics.
+   const files=shelf.files.map((file,n)=>[file,n]).filter(([file])=>file.level==='zero'&&file.language.toLowerCase()===language.toLowerCase())
+   const [file,at]=files.find(([file])=>newIn(file))||files.find(([file])=>file.file.includes((c.basics.id||c.id).slice(0,8)+'-zero'))||[]
+   const missing=file?newIn(file):0
+   const add=missing?B('shelf-file:'+at,t(`Добавить из файла тем: ${missing}`,`Add topics from the file: ${missing}`),'','smallbtn'):''
+   const keep=B('shelf-save:zero',t('Сохранить файл','Save file'),'','smallbtn',`aria-label="${t('Сохранить файл','Save file')} · ${zeroName()}"`)
+   rows.push(shelfRow('Ear',zeroName(),h(t(`Сессий: ${c.basics.n} из ${basicTotal}`,`${c.basics.n} of ${basicTotal} sessions done`)),file?t('Файл: ','File: ')+file.file:'',
+    add+keep+openButton('shelf-basics',zeroName(),on),on))
+  }else for(const [file,n] of newFiles(language,level))
+   rows.push(shelfRow('FolderOpen',zeroName(),h(t(`Тем с фразами: ${file.topics.length} из 9 · Файл из папки программ`,`${file.topics.length} of 9 topics have phrases · A file in the programmes folder`)),file.file,openButton('shelf-file:'+n,zeroName())))
   return rows
  }
  const open=c===C&&!basicsOn()?openCourse()?.key:''
@@ -639,10 +657,10 @@ function paintShelf(){
  const {language,level,other}=shelf,c=learns(language),rows=shelfRows()
  shelf.names=[...new Set([...learnerCourses().map(x=>x.language),language])]
  const chip=(act,name,on,style='')=>B(act,name,'',style,`aria-pressed="${on}"`)
- const has=v=>v==='zero'?!!c?.basics:c&&courses(c,shelf.lists.get(c.id)||[]).some(x=>x.level===v)||newFiles(language,v).length>0
+ const has=v=>(v==='zero'?!!c?.basics:c&&courses(c,shelf.lists.get(c.id)||[]).some(x=>x.level===v))||newFiles(language,v).length>0
  const name=level==='zero'?zeroName():level,title=languageLabel(language)+' · '+name
  const own=rows.length&&!builtIn(c,language,level)
- const create=level==='zero'?c?.basics?'':B('shelf-new',t('Создать программу «С нуля»','Create the programme From zero'),'Plus','primary'):
+ const create=level==='zero'?c?.basics?'':B('shelf-new',t('Создать программу «С нуля»','Create the programme From zero'),'Plus',rows.length?'outline':'primary'):
   own?B('shelf-new',t('Ещё одна программа','One more programme'),'Plus','outline'):B('shelf-new',t('Создать программу ','Create a programme at ')+level,'Plus','primary')
  const label=(text,items)=>`<div class="row wrap goalIdeas shelfChips" role="group" aria-label="${text}"><b>${text}</b>${items}</div>`
  box.innerHTML=label(t('Язык','Language'),shelf.names.map((x,n)=>chip('shelf-language:'+n,h(languageLabel(x)),x===language)).join('')+(other?'':B('shelf-other',t('Другой язык','Another language'),'Plus','more')))+
@@ -737,6 +755,7 @@ async function loadProgramme(from){
  }else request={name:from.file}
  const opened=C,data=await api('programme/load',{cid:C.id,...request})
  if(C!==opened||!dialog.open)return
+ if(data.basics)return loadZero(data)
  const main=data.lessons.filter(l=>l.kind==='course'),level=levels.includes(data.level)?data.level:'A1'
  let into=data.here&&S.courses.find(c=>c.id===data.here.cid)
  into||=learns(data.language)
@@ -769,6 +788,24 @@ async function loadProgramme(from){
  await openProgramme(into,key,'course')
  notice([languageLabel(into.language)+' · '+into.level,fresh.length?t('Добавлено уроков: ','Lessons added: ')+fresh.length:better.length?t('Обновлено уроков: ','Lessons updated: ')+better.length:data.here||twins.length?t('Эта программа у вас уже есть','You already have this programme'):t('Программа добавлена','Programme added'),
   data.baseLanguage!==(into.baseLanguage||'Russian')?t('Объяснения в уроках — ','Explanations in the lessons: ')+data.baseLanguage:''].filter(Boolean).join('. ')+'.')
+}
+
+// The course From zero from a file: its topics and phrases. What the learner has done here stays.
+async function loadZero(data){
+ const found=learns(data.language),c=found||recordFor(data.language,'zero',data),had=c.basics,{id:ident,topics,sets}=data.basics
+ let added=0
+ if(!had)c.basics={topics,sets,words:{},n:0,v:2,script:true,quiet:false}
+ else{
+  // A course that has not begun takes the topics of the file, a begun one only the phrases it lacks.
+  if(!zeroBegun(had)){had.topics=topics;delete had.run}
+  for(const key of had.topics)if(sets[key]&&!had.sets[key]){had.sets[key]=sets[key];added++}
+ }
+ // A course that has not begun is saved under the name of the file it came from, unless another one here has it.
+ if(ident&&!zeroBegun(c.basics)&&!S.courses.some(x=>x!==c&&x.basics&&(x.basics.id||x.id)===ident))c.basics.id=ident
+ if(!found){await addBasics(c);await addStarterLessons(c)}
+ await openProgramme(c,'basics','course')
+ notice([languageLabel(c.language)+' · '+zeroName(),!had?t('Программа добавлена','Programme added'):added?t('Добавлено тем: ','Topics added: ')+added:t('Эта программа у вас уже есть','You already have this programme'),
+  data.baseLanguage!==(c.baseLanguage||'Russian')?t('Объяснения в фразах — ','Explanations in the phrases: ')+data.baseLanguage:''].filter(Boolean).join('. ')+'.')
 }
 
 async function upgradeLesson(l){

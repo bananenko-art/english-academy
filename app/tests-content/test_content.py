@@ -1035,6 +1035,65 @@ class MoveTests(JobCase):
         self.assertEqual((save().name, len(list(stick.iterdir()))), (copy.stem+' (2).docx', 3))
 
 
+    def test_from_zero_moves_to_another_computer(self):
+        web = Path(__file__).resolve().parent.parent/'web'/'lessons'
+        # Every ready phrase comes through as it is, in both languages of explanations.
+        courses = []
+        for code, language in (('en', 'English'), ('fr', 'French'), ('ko', 'Korean')):
+            topics = json.loads((web/f'basics-{code}.json').read_text(encoding='utf-8'))['topics']
+            for base, explained in (('ru', 'Russian'), ('en', 'English')):
+                if base == code or not all(base in item['meaning'] for items in topics.values() for item in items):
+                    continue
+                sets = {key: [{**{name: item[name] if name in ('text', 'cue', 'own') else item[name][base]
+                                  for name in ('text', 'meaning', 'say', 'cue', 'cueMeaning', 'tip', 'own') if name in item},
+                               **({'parts': [dict(text=part['text'], say=part['say'][base], means=part['means'][base]) for part in item['parts']]}
+                                  if 'parts' in item else {})} for item in items] for key, items in topics.items()}
+                course = dict(new_course(level='A1'), language=language, baseLanguage=explained)
+                course['basics'] = dict(topics=['greet', 'me', 'help', 'cafe', 'shop', 'way', 'family', 'time', 'health'], sets=sets,
+                                        words={'greet-1': dict(step=4, box=2, due='2026-01-01')}, n=7, v=2, script=True, quiet=False)
+                raw = programmes.word_file(programmes.pack_basics(course), 'ru' if base == 'ru' else 'en')
+                found = programmes.summary(programmes.read_file(raw))
+                self.assertEqual((found['level'], found['topics'], found['lessons']), ('zero', list(sets), []))
+                loaded = programmes.unpack(programmes.read_file(raw), course, academy.validate_course)
+                self.assertEqual(loaded['basics'], dict(id=course['id'], topics=course['basics']['topics'], sets=sets))  # nothing of what was done
+                courses.append(course)
+        self.assertEqual(len(courses), 4)  # only French is ready in English too
+        # It has a file of its own like any programme, and a copy when asked for.
+        course = courses[0]
+        self.save_courses(course, mode='plan')
+        self.cid = course['id']
+        root = Path(academy.ROOT)/'zero'
+        root.mkdir()
+        academy.export_courses(root)
+        [file] = [path for path in root.rglob('*-zero.docx') if path.parent.name == 'Программы']
+        self.assertEqual(file.name, f"English · С нуля · {course['id'][:8]}-zero.docx")
+        stick = Path(academy.ROOT)/'card'
+        stick.mkdir()
+        save = lambda: Path(academy.route('programme/save', dict(cid=self.cid, key='zero', path=str(stick)))['file'])
+        copy = save()
+        self.assertEqual((copy.name, save()), (file.name, copy))
+        loaded = academy.route('programme/load', dict(cid=self.cid, file=base64.b64encode(copy.read_bytes()).decode()))
+        self.assertEqual((loaded['here'], loaded['lessons'], len(loaded['basics']['sets'])), (None, [], 9))
+        # Brought to another computer it keeps its name there, so a shared folder holds it once.
+        self.study(lambda mine: mine['basics'].update(id=courses[1]['id']))
+        self.assertEqual(save().name, f"English · С нуля · {courses[1]['id'][:8]}-zero.docx")
+        self.study(lambda mine: mine['basics'].pop('id'))
+        for extra in stick.glob(f"*{courses[1]['id'][:8]}-zero.docx"):
+            extra.unlink()
+        # A document with more topics than this computer has is not replaced.
+        self.study(lambda mine: mine['basics'].update(sets={key: mine['basics']['sets'][key] for key in ('greet', 'me')}, words={}))
+        self.assertEqual((save().name, len(list(stick.iterdir()))), (copy.stem+' (2).docx', 2))
+        academy.export_courses(root)
+        self.assertEqual(len(programmes.summary(programmes.read_file(file.read_bytes()))['topics']), 9)
+        # A damaged file is refused.
+        broken = programmes.pack_basics(course)
+        broken['basics'] = dict(broken['basics'], sets=dict(greet=broken['basics']['sets']['greet'][:3]))
+        with self.assertRaisesRegex(providers.Problem, '^PROGRAMME$'):
+            programmes.unpack(json.dumps(broken, ensure_ascii=False), course, academy.validate_course)
+        with self.assertRaisesRegex(providers.Problem, '^PROGRAMME$'):
+            academy.route('programme/save', dict(cid=self.cid, key='own', path=str(stick)))
+
+
 class PracticeTests(JobCase):
     """Short lessons between the numbered ones: activation lessons and dictations."""
     def write(self, spoil=None, **data):

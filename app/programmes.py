@@ -101,8 +101,25 @@ def pack(course, idents, key='', job=None):
     return data
 
 
+def zero_id(course):
+    """What names the file of From zero. It travels with the file, so that another computer writes to the same one."""
+    return course['basics'].get('id') or course['id']
+
+
+def pack_basics(course):
+    """The course From zero as a file: its topics and phrases, without what the learner has done."""
+    own = course.get('basics')
+    if not own:
+        raise Problem('PROGRAMME')
+    return dict(format=FORMAT, version=1, language=course['language'], locale=course['locale'], level='A1',
+                baseLanguage=course.get('baseLanguage') or 'Russian', lessons=[],
+                basics=dict(id=zero_id(course), topics=own['topics'], sets={key: own['sets'][key] for key in own['topics'] if key in own['sets']}))
+
+
 def title(data, russian=True):
     """A short name for people: language, level and kind of the programme."""
+    if 'basics' in data:
+        return f"{data['language']} · {'С нуля' if russian else 'From zero'}"
     own = data.get('programme') or {}
     kind = own.get('length')
     name = clean(own.get('topic'))[:40] if kind == 'topic' else ''
@@ -121,7 +138,9 @@ def summary(text):
             return None
         own, draft = data.get('programme') or {}, data.get('draft') or {}
         lessons = [lesson for lesson in data['lessons'] if lesson['kind'] == 'course']
-        return dict(language=clean(data['language'])[:80], level=clean(data['level'])[:10], baseLanguage=clean(data['baseLanguage'])[:80],
+        zero = data.get('basics')  # From zero has no lessons, the list counts its topics with phrases
+        extra = dict(level='zero', topics=[clean(key)[:20] for key in zero['sets']][:20]) if zero else dict(level=clean(data['level'])[:10])
+        return dict(extra, language=clean(data['language'])[:80], baseLanguage=clean(data['baseLanguage'])[:80],
                     id=clean(own.get('id'))[:36], length=clean(own.get('length'))[:10], topic=clean(own.get('topic'))[:200],
                     stage=own.get('stage') if own.get('stage') in (1, 2, 3) else 0, created=clean(own.get('created'))[:40],
                     lessons=[str(lesson['id'])[:36] for lesson in lessons], total=max(len(lessons), len(draft.get('slots') or ())))
@@ -196,7 +215,9 @@ def word_file(data, ui='en', name=''):
     def own(item, key):  # in English for the English interface, otherwise in the explanation language
         return item.get(key + 'EN') if ui != 'ru' and item.get(key + 'EN') else item.get(key) or ''
 
-    doc = office.document(name or f"{data['language']} · {data['level']}", dict(name=data['level'], language=data['language']))
+    zero = data.get('basics')
+    level = t('С нуля', 'From zero') if zero else data['level']
+    doc = office.document(name or f"{data['language']} · {level}", dict(name=level, language=data['language']))
     doc.styles['Normal'].font.size = Pt(11)
     doc.styles['Heading 3'].font.color.rgb = RGBColor.from_string('23665A')
     doc.styles['Normal'].paragraph_format.space_after = Pt(6)
@@ -243,14 +264,42 @@ def word_file(data, ui='en', name=''):
         for point in criteria:
             text(point, 'List Bullet')
 
+    how_to_load = t('Чтобы заниматься по этой программе в English Academy на другом компьютере, откройте выбор программы и нажмите «Добавить файл».',
+                    'To study this programme in English Academy on another computer, open the programme chooser and choose Add file.')
+
+    def finished():
+        part = Part(PackURI('/customXml/academy.xml'), 'application/xml', part_inside(data), doc.part.package)
+        doc.part.relate_to(part, RT.CUSTOM_XML)
+        stream = io.BytesIO()
+        doc.save(stream)
+        return stream.getvalue()
+
+    if zero:
+        import basics
+        text(t('Курс с нуля: 50 коротких устных занятий. Упражнения приложение строит из этих фраз само. Пройденное и результаты в файл не входят.',
+               'The course From zero: 50 short spoken sessions. The app builds the exercises from these phrases itself. What you have done is not in the file.'))
+        text(how_to_load)
+        table([t('Настройка', 'Setting'), t('Значение', 'Value')],
+              [[t('Язык и уровень', 'Language and level'), f"{data['language']} · {level}"],
+               [t('Язык объяснений', 'Language of explanations'), data['baseLanguage']]], [5, 11.6])
+        for topic in zero['topics']:
+            doc.add_heading(t(*basics.NAMES[topic]), 1)
+            phrases = zero['sets'].get(topic)
+            if phrases:
+                table([t('Фраза', 'Phrase'), t('Как звучит', 'How it sounds'), t('Значение', 'Meaning')],
+                      [[x['text'], x['say'], x['meaning']] for x in phrases], [6, 5.3, 5.3])
+            else:
+                text(t('Фразы для этой темы ещё не составлены. Их составит ИИ в приложении.',
+                       'This topic has no phrases yet. AI writes them in the app.'), italic=True)
+        return finished()
+
     lessons = data['lessons']
     draft, settings = data.get('draft') or {}, data.get('settings') or {}
     written = {lesson['id'] for lesson in lessons}
     waiting = [row['title'] for slot, row in zip(draft.get('slots') or (), draft.get('rows') or ()) if slot['id'] not in written]
     text(t(f'Уроков: {len(lessons)}. Ответы и тексты записей — в конце документа.',
            f'Lessons: {len(lessons)}. The answers and the texts of the recordings are at the end.'))
-    text(t('Чтобы заниматься по этой программе в English Academy на другом компьютере, откройте выбор программы и нажмите «Добавить файл».',
-           'To study this programme in English Academy on another computer, open the programme chooser and choose Add file.'))
+    text(how_to_load)
     if settings:
         doc.add_heading(t('Настройки программы', 'Programme settings'), 2)
         table([t('Настройка', 'Setting'), t('Значение', 'Value')],
@@ -320,11 +369,7 @@ def word_file(data, ui='en', name=''):
                 if part.get('audio'):
                     text(f"{title} · {t('текст записи', 'text of the recording')}", bold=True, keep=True)
                     text(part['audio'])
-    part = Part(PackURI('/customXml/academy.xml'), 'application/xml', part_inside(data), doc.part.package)
-    doc.part.relate_to(part, RT.CUSTOM_XML)
-    stream = io.BytesIO()
-    doc.save(stream)
-    return stream.getvalue()
+    return finished()
 
 
 def unpack(text, course, validate, used=None):
@@ -333,6 +378,10 @@ def unpack(text, course, validate, used=None):
     try:
         data = json.loads(text.lstrip('\ufeff'))
         lessons, draft = data['lessons'], data.get('draft')
+        if data.get('basics') and data['format'] == FORMAT and data['version'] == 1:
+            import basics
+            return dict(language=clean(data['language'])[:80], locale=clean(data['locale'])[:40], level='A1', baseLanguage=clean(data['baseLanguage'])[:80],
+                        lessons=[], settings={}, draft=None, source=dict(programme='', lessons=[]), basics=basics.restore(data['basics']))
         if data['format'] != FORMAT or data['version'] != 1 or not isinstance(lessons, list) or not (0 if draft else 1) <= len(lessons) <= 200:
             raise Problem('PROGRAMME')
         idents = [lesson['id'] for lesson in lessons]

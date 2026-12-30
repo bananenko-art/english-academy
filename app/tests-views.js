@@ -478,6 +478,55 @@ checks['a programme is saved where the learner wants it']=async browser=>{
  return p
 }
 
+// From zero is a programme like the others: saved where the learner wants it, and opened from its file.
+checks['From zero is saved and comes back from a file']=async browser=>{
+ const p=await open(browser,undefined,[1354,630],2),sent=[];await learner(p);await screens.zero(p)
+ await p.route('**/api/folders',r=>{const{path}=r.request().postDataJSON();return r.fulfill({json:path?{path,parent:'',folders:[],destination:path}:{places:[{kind:'drive',path:'E:\\'}]}})})
+ await p.route('**/api/programme/save',r=>{sent.push(r.request().postDataJSON());return r.fulfill({json:{file:'E:\\French · From zero · abcd1234-zero.docx'}})})
+ const open_=()=>p.click('.programmeButton').then(()=>p.waitForSelector('dialog[open] #shelf'))
+ await open_()
+ assert.match(await p.locator('dialog .shelfRow').innerText(),/From zero\s+12 of 50 sessions done[^]*Save file/)
+ if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,'chooser-zero.png')})
+ assert.ok(await p.evaluate(()=>dialog.scrollWidth<=dialog.clientWidth))
+ await p.click('dialog [data-do="shelf-save:zero"]');await p.waitForSelector('#folderPicker')
+ await p.click('#dirList button');await p.waitForFunction(()=>!document.querySelector('#dirUse').disabled)
+ await p.click('#dirUse');await p.waitForFunction(()=>/Programme saved/.test(dialog.innerText))
+ assert.deepEqual([sent.length,sent[0].key],[1,'zero'])
+ await p.click('dialog button:has-text("Done")')
+ // Korean from a file of the programmes folder, for a learner who has no Korean yet.
+ await p.evaluate(async()=>{
+  const file=await builtinFile('basics-ko'),topics=['greet','me','help','cafe','shop','way','family','time','health']
+  const sets=Object.fromEntries(Object.entries(file.topics).map(([key,list])=>[key,list.map(x=>({text:x.text,meaning:x.meaning.ru,say:x.say.ru,cue:x.cue,cueMeaning:x.cueMeaning.ru}))]))
+  window.pack={language:'Korean',locale:'ko-KR',level:'A1',baseLanguage:'Russian',lessons:[],settings:{},draft:null,here:null,basics:{id:'1234abcd-0000-4000-8000-000000000000',topics,sets}}
+  window.listed={file:'Korean · From zero · 1234abcd-zero.docx',language:'Korean',baseLanguage:'Russian',level:'zero',topics:Object.keys(sets),id:'',length:'',topic:'',stage:0,lessons:[],total:0}
+  const usual=window.fetch
+  window.fetch=async(url,o)=>String(url).endsWith('/api/programme/load')?new Response(JSON.stringify(pack)):
+   String(url).endsWith('/api/programme/list')?new Response(JSON.stringify({folder:'D:/x',files:[listed]})):usual(url,o)
+ })
+ await open_();await p.click('dialog [data-do=shelf-other]');await p.selectOption('#shelfOther','Korean')
+ await p.click('dialog [data-do="shelf-level:zero"]')
+ assert.match(await p.locator('dialog .shelfRow').innerText(),/From zero\s+3 of 9 topics have phrases[^]*1234abcd-zero\.docx/)
+ await choose(p,'dialog [data-do="shelf-file:0"]')
+ const now=()=>p.evaluate(()=>[C.language,basicsOn(),screen,C.basics.n,Object.keys(C.basics.sets).length,S.courses.filter(c=>c.language==='Korean').length])
+ assert.deepEqual(await now(),['Korean',true,'course',0,3,1])
+ assert.equal(await p.evaluate(()=>C.basics.id.slice(0,8)),'1234abcd')
+ assert.match(await p.locator('#notice').innerText(),/Programme added/)
+ // The same file again changes nothing. What has been learnt stays, and a file with more topics adds only those.
+ await p.evaluate(()=>{C.basics.words={'greet-1':{step:4,box:1,due:'2026-01-01'}};C.basics.n=5})
+ const again=async()=>{await open_();await p.click('dialog [data-do="shelf-level:zero"]');await p.setInputFiles('#programmeInput',{name:'a.docx',mimeType:'application/zip',buffer:Buffer.from('PK')});await p.waitForFunction(()=>!dialog.open&&/already have this programme/.test(document.querySelector('#notice').innerText))}
+ await again()
+ assert.deepEqual(await now(),['Korean',true,'course',5,3,1])
+ await p.evaluate(()=>{pack.basics.sets.cafe=Array.from({length:16},(_,n)=>({text:'w'+n,meaning:'m'+n,say:'s',cue:'c',cueMeaning:'d'}));listed.topics.push('cafe')})
+ await open_();await p.click('dialog [data-do="shelf-level:zero"]')
+ assert.match(await p.locator('dialog .shelfRow').innerText(),/5 of 50 sessions done[^]*Add topics from the file: 1[^]*Save file/)
+ await choose(p,'dialog [data-do="shelf-file:0"]')
+ await p.waitForFunction(()=>/Topics added: 1/.test(document.querySelector('#notice').innerText))
+ assert.deepEqual(await now(),['Korean',true,'course',5,4,1])
+ assert.deepEqual(await p.evaluate(()=>Object.keys(C.basics.words)),['greet-1'])
+ assert.deepEqual(p.errors,[])
+ return p
+}
+
 // Its level and its own goals come with a programme.
 // Clicks in the chooser and waits until the programme is on the page.
 async function choose(p,selector){

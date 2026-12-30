@@ -17,6 +17,15 @@ TOPICS = dict(greet='Greetings and politeness', me='Talking about yourself', hel
               family='Family and friends', time='Time, plans and arrangements', health='Health and emergencies',
               hotel='Hotel and housing', work='Work and study', hobby='Hobbies and free time', weather='Weather and small talk',
               home='Home and daily routine', phone='Telephone and internet')
+# As the screens name them, for the document of a programme: Russian and English.
+NAMES = dict(greet=('Приветствия и вежливость', 'Greetings and politeness'), me=('О себе', 'About me'),
+             help=('Если вы не поняли', 'When you need help'), cafe=('Кафе и еда', 'Café and food'),
+             shop=('Покупки и цены', 'Shopping and prices'), way=('Дорога и транспорт', 'Getting around'),
+             family=('Семья и друзья', 'Family and friends'), time=('Время и планы', 'Time and plans'),
+             health=('Здоровье и срочная помощь', 'Health and emergencies'), hotel=('Гостиница и жильё', 'Hotel and housing'),
+             work=('Работа и учёба', 'Work and study'), hobby=('Увлечения и отдых', 'Hobbies and free time'),
+             weather=('Погода и короткая беседа', 'Weather and small talk'), home=('Дом и обычный день', 'Home and daily routine'),
+             phone=('Телефон и интернет', 'Phone and internet'))
 OUTPUT_LIMIT = 16_000
 KEPT = 12  # replies kept until the browser has stored them
 
@@ -54,19 +63,33 @@ def accept(course, topic, raw):
         engine.require(meaning not in meanings, f'phrase {n} has the meaning of another one: {phrase["meaning"]}')
         seen.add(text)
         meanings.add(meaning)
-        parts = item.get('parts')
-        if (isinstance(parts, list) and 1 <= len(parts) <= 5 and all(isinstance(p, dict) and all(isinstance(p.get(k), str) and 0 < len(p[k].strip()) <= 90
-                                                                     for k in ('text', 'say', 'means')) for p in parts)
-                and plain(''.join(p['text'] for p in parts)) == text):
-            phrase['parts'] = [{k: ' '.join(p[k].split()) for k in ('text', 'say', 'means')} for p in parts]
-        tip = item.get('tip')
-        if isinstance(tip, str) and 0 < len(tip.strip()) <= 200:
-            phrase['tip'] = ' '.join(tip.split())
-        own = item.get('own')
-        if isinstance(own, str) and own.strip() and own in phrase['text']:
-            phrase['own'] = own
-        phrases.append(phrase)
+        phrases.append(extras(item, phrase))
     return phrases
+
+
+def extras(item, phrase):
+    """The parts, the hint and the learner's own word of a phrase, where they can be used."""
+    parts = item.get('parts')
+    if (isinstance(parts, list) and 1 <= len(parts) <= 5 and all(isinstance(p, dict) and all(isinstance(p.get(k), str) and 0 < len(p[k].strip()) <= 90
+                                                                 for k in ('text', 'say', 'means')) for p in parts)
+            and plain(''.join(p['text'] for p in parts)) == plain(phrase['text'])):
+        phrase['parts'] = [{k: ' '.join(p[k].split()) for k in ('text', 'say', 'means')} for p in parts]
+    tip = item.get('tip')
+    if isinstance(tip, str) and 0 < len(tip.strip()) <= 200:
+        phrase['tip'] = ' '.join(tip.split())
+    own = item.get('own')
+    if isinstance(own, str) and own.strip() and own in phrase['text']:
+        phrase['own'] = own
+    return phrase
+
+
+def restore(data):
+    """The topics and phrases of a programme file, with nothing in them but what the screens know."""
+    topics, sets, ident = data['topics'], data['sets'], data.get('id')
+    validate(dict(topics=topics, sets=sets, n=0, words={}))
+    named = isinstance(ident, str) and re.fullmatch('[a-f0-9-]{32,36}', ident)
+    return dict(id=ident if named else '', topics=list(topics), sets={key: [extras(x, {name: ' '.join(x[name].split()) for name in ('text', 'meaning', 'say', 'cue', 'cueMeaning')})
+                                                 for x in sets[key]] for key in topics if key in sets})
 
 
 def validate(data):

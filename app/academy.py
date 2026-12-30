@@ -225,9 +225,13 @@ def programme_save(d):
     c=next((c for c in state['courses'] if c['id']==d.get('cid')),None)
     if not c: raise Problem('PROGRAMME')
     key=str(d.get('key') or '')
-    job=next(iter(content_jobs.read_jobs(sys.modules[__name__],"cid=? AND id=? AND state IN ('draft','cancelled')",c['id'],key)),None)
-    members=programmes.groups(c,built_in=True).get(key,set())
-    if not members and not job: raise Problem('PROGRAMME')
+    if key=='zero':  # From zero has no lessons, its phrases are the programme
+        if not c.get('basics'): raise Problem('PROGRAMME')
+        job=members=None
+    else:
+        job=next(iter(content_jobs.read_jobs(sys.modules[__name__],"cid=? AND id=? AND state IN ('draft','cancelled')",c['id'],key)),None)
+        members=programmes.groups(c,built_in=True).get(key,set())
+        if not members and not job: raise Problem('PROGRAMME')
     try: path=office.programme_copy(home,c,key,members,job,state.get('ui'))
     except OSError: raise Problem('FOLDER_WRITE')
     return dict(file=str(path))
