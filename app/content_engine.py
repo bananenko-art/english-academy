@@ -1151,9 +1151,10 @@ def weak_points(course):
 
 
 def same_course(course, job):
-    """A draft goes on as long as the languages and the level are the same. Goals, new lessons and mistakes do not make it out of date."""
+    """A draft goes on as long as the languages are the same. It keeps its own level, so another programme may be open meanwhile.
+    Goals, new lessons and mistakes do not make it out of date."""
     now = brief_for(course)
-    return all(now[key] == job['brief'][key] for key in ('language', 'locale', 'level', 'explanationLanguage'))
+    return all(now[key] == job['brief'][key] for key in ('language', 'locale', 'explanationLanguage'))
 
 
 def stories(lesson):
@@ -1196,6 +1197,9 @@ def new_job(course, data, connection):
     single = data.get('single') or ''
     require(not single or custom and not old and single in SINGLE, 'unknown kind of lesson')
     brief = brief_for(course)
+    if data.get('level') and not old:  # a new programme names its own level
+        require(data['level'] in LEVELS[1:], 'unknown level')
+        brief['level'] = data['level']
     length = '' if custom or old else data.get('length') or ''
     require(not length or length in LENGTHS, 'unknown programme length')
     topic = clean(data.get('topic'))[:800]
@@ -1766,7 +1770,8 @@ def insert(course, job, numbers=None):
         slot, places = job['slots'][n-1], {lesson['id']: at for at, lesson in enumerate(course['lessons'])}
         lesson = assemble(job, n)
         if job.get('length'):
-            lesson['programme'] = dict(id=job['id'], length=job['length'], topic=job['topic'], created=job['created'], **({'stage': job['stage']} if job.get('stage') else {}))
+            lesson['programme'] = dict(id=job['id'], length=job['length'], topic=job['topic'], created=job['created'], level=job['brief']['level'],
+                                       **({'stage': job['stage']} if job.get('stage') else {}))
         lesson.update(id=slot['id'], kind='extra' if job['custom'] else 'course', index=0, seconds=0, done=False, chat=[],
                       question=lesson['tasks'][0]['ask'], draft='', hint=False)
         if not job['replace']:

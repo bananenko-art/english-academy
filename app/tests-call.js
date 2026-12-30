@@ -351,6 +351,7 @@ async function test(){
    const d=r.request().postDataJSON()
    const status={folder:'',backup:{status:'off'},keys:{},plan:{connected,models:[]}}
    if(resource==='api/writers')return r.fulfill({json:{claude:false,selected:'',models:[]}})
+   if(resource==='api/programme/list')return r.fulfill({json:{folder:'',files:[]}})
    if(resource.startsWith('api/content/')){
     assert.ok(connected||!resource.endsWith('/run'))
     return r.fulfill(await server.route(resource.slice(12),d))
@@ -528,8 +529,8 @@ async function test(){
   assert.ok((await p.locator('.programmeRow[aria-current]').innerText()).includes('A change of plans'))
   assert.ok(await p.evaluate(()=>Array.from(document.querySelectorAll('.programmeRow')).filter(row=>row.getBoundingClientRect().bottom<=innerHeight).length>=5))
   await snapshot('programmeDesktop')
-  // Everything the course menu offered is on the page itself.
-  for(const act of ['plan','topic','free','trainer-new'])assert.ok(await p.locator('[data-do="'+act+'"]').first().isVisible(),act)
+  // The programme button and the other ways to a lesson are on the page itself.
+  for(const act of ['pick','topic','free','trainer-new'])assert.ok(await p.locator('[data-do="'+act+'"]').first().isVisible(),act)
   await p.setViewportSize({width:390,height:844})
   await snapshot('programmeMobile')
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
@@ -548,9 +549,9 @@ async function test(){
   await p.setViewportSize({width:1366,height:880})
   await tap('course')
   await snapshot('programmeCourse')
-  assert.ok(await p.locator('[data-do=programme-file]').isVisible())
-  await tap('plan')
-  await p.locator('dialog [data-do="plan:full"]').click()
+  assert.ok(await p.locator('[data-do=edit]').isVisible())
+  await tap('pick')
+  await p.locator('dialog [data-do=shelf-new]').click()
   // A thematic programme needs a topic. The goals come back with another length.
   await p.waitForSelector('dialog[open] [name=length]')
   // Ready-made goals replace the general line, can be combined and taken away, and leave the learner's own words.
@@ -670,11 +671,14 @@ async function test(){
   assert.notEqual(await select('base').inputValue(),await select('target').inputValue())
   assert.equal(await p.locator('dialog input[name=locale]').count(),0)
   await tap('close')
+  // Another language is chosen in the programme window. It is added when its first programme is made, even if writing cannot start now.
   await tap('profiles')
-  await tap('newlang')
-  await select('base').selectOption('English')
-  await select('target').selectOption('French')
+  await p.locator('dialog [data-do="pick:language"]').click()
+  await p.selectOption('#shelfOther','French')
+  await p.selectOption('#shelfBase','English')
   await snapshot('languageSelect')
+  await p.locator('dialog [data-do=shelf-new]').click()
+  await p.route('**/api/content/start',r=>r.fulfill({status:400,json:{error:'BUSY'}}))
   await p.locator('dialog [type=submit]').click()
   await p.waitForFunction(()=>C.language==='French'&&!dialog.open)
   assert.ok(await p.evaluate(()=>C.baseLanguage==='English'&&C.locale==='fr-FR'&&C.lessons.length===0&&S.courses[0].lessons.filter(l=>l.kind==='course').length===36))

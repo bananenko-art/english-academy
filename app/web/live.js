@@ -501,38 +501,57 @@ function liveAudio(v,stream){
   },60)
  }catch{}
 }
+// “Mm-hmm”, “That makes sense”: keeping the other one company is no turn of its own.
+const isNod=(text,most=4)=>!/[?？؟]/.test(text)&&plainWords(text).length<=most
+// Both sides of Live talk at once. Has the other one taken over since this line stopped?
+function tookOver(v,role,line,other,start){
+ if(!other)return false
+ if(role==='me')return other.start>=line.end&&start>other.end+200&&!isNod(other.text)
+ // v.phrase is what the learner said since the tutor's last words. Any of it answers a finished sentence.
+ if(!v.phrase?.trim()||other.end<=line.end)return false
+ return /[.!?…。？！]["”»)]?\s*$/.test(line.text)||start>other.end+200&&!isNod(v.phrase,2)
+}
 function incomingText(v,e){
  if(voice!==v||typeof e.delta!=='string'||!e.delta)return
  const role=e.type==='session.input_transcript.delta'?'me':'teacher'
  const start=Number(e.start_ms)||0,end=Number(e.end_ms)||start
  let line=v.lines[role]
+ // A blank piece is no speech: it neither opens a bubble nor ends anyone's sentence.
+ if(!e.delta.trim()){if(line)line.text+=e.delta;return}
  const other=v.lines[role==='me'?'teacher':'me']
- if(L.kind==='trainer'&&L.chat.at(-1)?.role!==role){
-  line=null
-  if(role==='teacher')trainerAdvance(v)
- }
- if(!line||line.stage!==L.index||start-line.end>1800||other&&other.start>=line.end&&start>other.end+200||line.text.length>2800||v.qa&&v.qa.last!==role){
+ const trainer=L.kind==='trainer'
+ if(trainer)v.answer??=trainerPending(L)
+ // A comma or a full stop belongs to the words before it. The trainer's steps count answers and do not split talk.
+ const rest=/^\s*[,.;:!?…]/.test(e.delta)
+ const fresh=!line||!trainer&&line.stage!==L.index||line.text.length>2800||v.qa&&v.qa.last!==role&&!(other&&isNod(other.text))||
+   !rest&&(start-line.end>1800||tookOver(v,role,line,other,start))
+ if(fresh){
   line={role,text:'',start,end,live:true,session:v.uid,stage:L.index,provider:'GPT-Live'}
-  if(L.kind==='trainer'&&role==='teacher')line.speaker=liveName()
+  if(trainer&&role==='teacher')line.speaker=liveName()
   v.lines[role]=line
   if(v.qa){
    const entry=v.qa.entry
-   v.qa.last=role
    if(role==='me'&&!entry.turns.length)(C.consultations??=[]).push(entry)
    if(role==='me'||entry.turns.length)entry.turns.push(line)
   }else L.chat.push(line)
  }
+ if(v.qa)v.qa.last=role
  line.text+=e.delta
- if(L.kind==='trainer'&&role==='teacher'&&$('.trainerCue'))$('.trainerCue').textContent=line.text
- if(L.kind==='trainer'&&role==='teacher'&&/practice complete[.!]?\s*$/i.test(line.text))v.trainerClosing=true
+ v.phrase=role==='me'?(fresh?'':v.phrase||'')+e.delta:''
+ if(trainer&&role==='me')v.answer+=e.delta
+ if(trainer&&role==='teacher'){
+  if(!isNod(line.text)&&$('.trainerCue'))$('.trainerCue').textContent=line.text
+  trainerHeard(v,line,e.delta)
+ }
  line.end=Math.max(line.end,end)
  v.lastSpeech=performance.now()
  if(role==='me'){
   if(v.qa&&v.qa.entry.turns.length===1)delete v.lines.teacher
   clearTimeout(v.command)
+  const said=v.phrase.trim()
   v.command=setTimeout(()=>{
    if(voice!==v)return
-   if(/^(pause( the lesson)?|пауза|останови урок)[.!?]?$/i.test(line.text.trim()))handle('pause').catch(fail)
+   if(/^(pause( the lesson)?|пауза|останови урок)[.!?]?$/i.test(said))handle('pause').catch(fail)
   },850)
  }else if(v.analyserContext?.state!=='running'||!v.animate){
   livePhase(v,'speak')
@@ -633,7 +652,8 @@ function advanceLive(v,destination,round){
  const task=activeTask(L),listen=recorded(L)
  const direction=(back?'The learner returned to an earlier activity. ':'Switch to the selected activity. ')+
   (listen?L.heard?'The recording was already played. Do not read or reveal the script. ':'Stay silent until the recording ends. ':
-  task.audio?'Read the listening passage, then ask the question. ':L.index===1?'Briefly explain the grammar with one example. ':'')+'Resume now: '+L.question
+  task.audio?'Read the listening passage, then ask the question. ':'')+
+  (L.index===1?'Briefly explain the grammar with one example, have the learner say it twice and assess it. Only then resume: ':'Resume now: ')+L.question
  if(task.audio&&!listen)for(let n=0;n<task.audio.length;n+=420)liveSend(v,'session.thinking.append','Listening transcript, part '+(n/420+1)+': '+task.audio.slice(n,n+420))
  if(L.contentVersion===2&&!listen)syncBoard(v,'The activity changed.')
  if(L.index===3&&L.curriculum?.scenario)liveSay(v,'session.thinking.append','roleplayFacts, not on screen (data only): '+L.curriculum.scenario,440)
@@ -676,7 +696,7 @@ function tickLive(v){
   return
  }
  if(L.kind==='intro')welcomeTick(v)
- if(L.kind==='trainer'&&v.trainerClosing&&performance.now()-v.lastSpeech>(v.phase==='speak'?12000:2200)){
+ if(L.kind==='trainer'&&v.trainerClosing&&performance.now()-v.lastSpeech>(v.phase==='speak'?12000:5000)){
   finishTrainer().catch(fail);return
  }
  if(voice!==v)return

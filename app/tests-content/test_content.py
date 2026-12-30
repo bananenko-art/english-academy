@@ -244,7 +244,7 @@ class LessonTests(unittest.TestCase):
         self.assertEqual(data['stage'], 2)
         complete(job)
         engine.insert(course, job)
-        self.assertEqual(course['lessons'][-1]['programme'], dict(id=job['id'], length='recap', topic=job['topic'], created=job['created'], stage=2))
+        self.assertEqual(course['lessons'][-1]['programme'], dict(id=job['id'], length='recap', topic=job['topic'], created=job['created'], level=job['brief']['level'], stage=2))
         for wrong in ('2', 7, None):
             self.assertEqual(engine.new_job(course, dict(length='full', stage=wrong), PLAN)['stage'], 0)
 
@@ -674,10 +674,10 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(data['request'], job['id']+':1-listening')
         self.assertEqual([set(word) for word in data['words']], [{'term', 'meaning', 'variants'}]*len(data['words']))
         self.assertIn('scenario', data['lesson'])
-        # Preferences, goals and lessons may change while a draft is being made, the languages and the level may not.
-        course.update(prompt='Other', goals='Other', errors=[], lessons=[])
+        # Preferences, goals, lessons and the level may change while a draft is being made, the languages may not.
+        course.update(prompt='Other', goals='Other', errors=[], lessons=[], level='B1')
         self.assertTrue(engine.same_course(course, job))
-        for change in (dict(level='B1'), dict(baseLanguage='Polish'), dict(language='Spanish')):
+        for change in (dict(baseLanguage='Polish'), dict(language='Spanish')):
             self.assertFalse(engine.same_course({**course, **change}, job))
 
     def test_programme_lengths(self):
@@ -971,6 +971,49 @@ class PartTests(JobCase):
         self.assertEqual((view['added'], view['resting']), ([1, 2, 3, 4, 5], True))
         self.assertEqual(self.write(lessons=1)['state'], 'published')
         self.assertEqual(academy.current()[1]['courses'][0]['lessons'][:4], before)
+
+
+class MoveTests(JobCase):
+    """One file takes a programme to another computer."""
+    write, study = PartTests.write, PartTests.study
+
+    def test_a_programme_moves_to_another_computer(self):
+        asked = []
+        def answer(prompt, **options):
+            asked.append(prompt)
+            return reply(prompt), self.usage()
+        self.connect(answer)
+        self.begin(mode='plan', custom=False, length='recap', review=True, level='A2')
+        self.write(lessons=2)
+        self.study(lambda course: course.update(goals='Night trains', prompt='Speak slowly', strictness=2, programme=self.job, of=self.job))
+        course = academy.current()[1]['courses'][0]
+        planned = self.action('status')['titles']
+        root = Path(academy.ROOT)/'move'
+        root.mkdir()
+        academy.export_courses(root)
+        [file] = [path for path in root.rglob('*.docx') if path.parent.name == 'Программы']
+        with academy.connect() as db:
+            db.execute('DELETE FROM content_jobs')
+        there = new_course()
+        self.save_courses(there, mode='plan')
+        self.cid = there['id']
+        load = lambda: academy.route('programme/load', dict(cid=self.cid, file=base64.b64encode(file.read_bytes()).decode()))
+        data = load()
+        self.assertEqual((data['level'], data['settings'], data['here']), ('A2', dict(goals='Night trains', prompt='Speak slowly', strictness=2), None))
+        self.assertEqual([lesson['id'] for lesson in data['lessons']], [lesson['id'] for lesson in course['lessons']])
+        self.study(lambda mine: mine.update(lessons=data['lessons'], level=data['level'], **data['settings']))
+        view = academy.route('content/adopt', dict(cid=self.cid, draft=data['draft'], settings=data['settings']))
+        self.assertEqual((view['id'], view['added'], view['titles'], view['count']), (self.job, [1, 2], planned, 6))
+        asked.clear()
+        view = self.write(lessons=0)
+        self.assertEqual((view['state'], view['added']), ('published', [1, 2, 3, 4, 5, 6]))
+        self.assertIn('Night trains', asked[0])
+        lessons = academy.current()[1]['courses'][0]['lessons']
+        self.assertEqual([lesson['id'] for lesson in lessons[:2]], [lesson['id'] for lesson in data['lessons']])
+        self.assertEqual({lesson['programme']['level'] for lesson in lessons}, {'A2'})
+        # Loaded again, nothing is new and nothing is doubled.
+        again = load()
+        self.assertEqual((again['here']['cid'], again['here']['key'], again['here']['exact']), (self.cid, self.job, True))
 
 
 class PracticeTests(JobCase):
@@ -1409,7 +1452,7 @@ class RequestTests(JobCase):
         academy.route('save', dict(rev=1, state=self.initial))
         self.refused('CONTENT:this draft was started with another connection', 'run', step='outline')
         self.assertEqual((self.action('resume')['mode'], self.action('status')['provider']), ('plan', 'ChatGPT'))
-        self.initial.update(mode='plan', courses=[{**self.course, 'level': 'B2'}, self.other])
+        self.initial.update(mode='plan', courses=[{**self.course, 'baseLanguage': 'Polish'}, self.other])
         academy.route('save', dict(rev=2, state=self.initial))
         self.refused('CONTENT:the language or level of the course has changed', 'run', step='outline')
         remote.assert_not_called()
@@ -1600,8 +1643,8 @@ class ProgrammeFileTests(OfflineCase):
         self.save_courses(source, target)
         idents = [lesson['id'] for lesson in source['lessons']]
         encode = lambda raw: base64.b64encode(raw if isinstance(raw, bytes) else raw.encode()).decode()
-        saved = academy.route('programme/save', dict(cid=source['id'], lessons=idents, name='Trains'))['file']
-        raw = base64.b64decode(saved)
+        raw = programmes.word_file(programmes.pack(source, idents), 'ru', 'Trains')
+        saved = encode(raw)
         packed = json.loads(programmes.read_file(raw))
         self.assertNotIn('Private', json.dumps(packed, ensure_ascii=False))
         doc = office.Document(io.BytesIO(raw))

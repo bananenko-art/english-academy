@@ -1,7 +1,8 @@
 """A programme as a file: a Word workbook to read and print that the app can load again.
 
-It holds the lessons without the learner's answers, conversations and results. The exact data travels inside the document.
-The table "Программа обучения.xlsx" in the learner's folder carries the same data and can be loaded too."""
+It holds the lessons without the learner's answers, conversations and results, the settings the programme was made with and,
+while lessons are still to be written, what is needed to write them. The exact data travels inside the document.
+The table "Программа обучения.xlsx" in the learner's folder carries the lessons of a course and can be loaded too."""
 import base64
 import io
 import json
@@ -17,6 +18,12 @@ CONTENT = ('title', 'goal', 'goalEN', 'level', 'zeroStart', 'contentVersion', 'c
            'stageMinutes', 'writingWords', 'plan', 'homework', 'words', 'exercises', 'practiceTransfer', 'tasks', 'sources', 'kind', 'unit',
            'sample', 'keepOld', 'programme', 'form', 'route', 'after', 'source')
 KINDS = ('course', 'extra', 'practice')
+SETTINGS = ('goals', 'prompt', 'strictness')  # of each programme, main.js keeps them the same way
+# What it takes to write the remaining lessons. Nothing about the learner's mistakes, requests or connection.
+PORTABLE = ('id', 'slots', 'rows', 'parts', 'taught', 'waiting', 'topic', 'length', 'stage', 'published', 'practice', 'dictations', 'practised',
+            'planned', 'check_plan', 'review', 'reviewed', 'repairs', 'findings', 'catalogue', 'sources', 'upto', 'created')
+LENGTH_NAMES = {'full': ('Полный курс', 'Full course'), 'recap': ('Краткий обзор', 'Level recap'), 'topic': ('Курс по теме', 'Thematic course')}
+STEP_NAMES = (('Основа', 'Foundation'), ('Укрепление', 'Strengthening'), ('Расширение', 'Expansion'))
 IDENT = re.compile('[a-f0-9-]{32,36}')
 LIMIT = 40_000_000
 BOOK, BOOK_LINKS, TYPES = 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml'
@@ -36,12 +43,88 @@ def content(lesson):
     return {key: lesson[key] for key in CONTENT if key in lesson}
 
 
-def pack(course, idents):
+def key_of(lesson):
+    """The programme a numbered lesson belongs to, as courseKey in main.js."""
+    return (lesson.get('programme') or {}).get('id') or ('ready' if lesson.get('unit') else 'start' if lesson.get('zeroStart') else 'own')
+
+
+def groups(course):
+    """The programmes that get a file of their own: key and the ids of their lessons. Ready-made lessons come with the app."""
+    found = {}
+    for lesson in course['lessons']:
+        if lesson['kind'] == 'course' and key_of(lesson) not in ('ready', 'start'):
+            found.setdefault(key_of(lesson), set()).add(lesson['id'])
+    owner = {ident: key for key, idents in found.items() for ident in idents}
+    for lesson in course['lessons']:  # short lessons stay with the lesson they follow
+        if lesson['kind'] == 'practice' and lesson.get('after') in owner:
+            found[owner[lesson['after']]].add(lesson['id'])
+    return found
+
+
+def level_of(course, lessons, job=None):
+    """The level belongs to the programme. A single lesson may have been adapted, so older programmes go by most lessons."""
+    if job:
+        return job['brief']['level']
+    for lesson in lessons:
+        if (lesson.get('programme') or {}).get('level'):
+            return lesson['programme']['level']
+    found = [lesson.get('level') or course['level'] for lesson in lessons if lesson['kind'] == 'course']
+    return max(found, key=found.count) if found else course['level']
+
+
+def settings_of(course, key):
+    """The open programme has its settings in the course itself, the others wait in course['kept']."""
+    kept = (course.get('kept') or {}).get(key)
+    source = kept if kept and course.get('of') != key else course
+    return {name: source[name] for name in SETTINGS if name in source}
+
+
+def portable(job):
+    return {**{key: job[key] for key in PORTABLE if key in job}, 'level': job['brief']['level']}
+
+
+def pack(course, idents, key='', job=None):
+    """The data of a file. key names the programme: its level, settings and, while it is being written, its draft (job) travel too."""
     lessons = [dict(id=lesson['id'], **content(lesson)) for lesson in course['lessons'] if lesson['kind'] in KINDS and lesson['id'] in idents]
-    if not lessons:
+    if not lessons and not job:
         raise Problem('PROGRAMME')
-    return dict(format=FORMAT, version=1, language=course['language'], locale=course['locale'], level=course['level'],
+    data = dict(format=FORMAT, version=1, language=course['language'], locale=course['locale'], level=course['level'],
                 baseLanguage=course.get('baseLanguage') or 'Russian', lessons=lessons)
+    if key:
+        first = next((lesson['programme'] for lesson in lessons if lesson.get('programme')), job or {})
+        data.update(level=level_of(course, lessons, job), settings=settings_of(course, key),
+                    programme=dict(id=key, **{name: first[name] for name in ('length', 'topic', 'stage', 'created', 'origin') if first.get(name)}))
+        if job:
+            data['draft'] = portable(job)
+    return data
+
+
+def title(data, russian=True):
+    """A short name for people: language, level and kind of the programme."""
+    own = data.get('programme') or {}
+    kind = own.get('length')
+    name = clean(own.get('topic'))[:40] if kind == 'topic' else ''
+    name = name or LENGTH_NAMES.get(kind, ('Программа', 'Programme'))[0 if russian else 1]
+    step = own.get('stage')
+    if step in (2, 3):
+        name += ' · ' + STEP_NAMES[step-1][0 if russian else 1]
+    return f"{data['language']} {data['level']} · {name}"
+
+
+def summary(text):
+    """What a list of files needs to know about one of them. None for anything that is no programme."""
+    try:
+        data = json.loads(text.lstrip('\ufeff'))
+        if data['format'] != FORMAT:
+            return None
+        own, draft = data.get('programme') or {}, data.get('draft') or {}
+        lessons = [lesson for lesson in data['lessons'] if lesson['kind'] == 'course']
+        return dict(language=clean(data['language'])[:80], level=clean(data['level'])[:10], baseLanguage=clean(data['baseLanguage'])[:80],
+                    id=clean(own.get('id'))[:36], length=clean(own.get('length'))[:10], topic=clean(own.get('topic'))[:200],
+                    stage=own.get('stage') if own.get('stage') in (1, 2, 3) else 0, created=clean(own.get('created'))[:40],
+                    lessons=[str(lesson['id'])[:36] for lesson in lessons], total=max(len(lessons), len(draft.get('slots') or ())))
+    except (KeyError, TypeError, AttributeError, ValueError, RecursionError):
+        return None
 
 
 def read_file(raw):
@@ -159,10 +242,25 @@ def word_file(data, ui='en', name=''):
             text(point, 'List Bullet')
 
     lessons = data['lessons']
+    draft, settings = data.get('draft') or {}, data.get('settings') or {}
+    written = {lesson['id'] for lesson in lessons}
+    waiting = [row['title'] for slot, row in zip(draft.get('slots') or (), draft.get('rows') or ()) if slot['id'] not in written]
     text(t(f'Уроков: {len(lessons)}. Ответы и тексты записей — в конце документа.',
            f'Lessons: {len(lessons)}. The answers and the texts of the recordings are at the end.'))
-    text(t('Чтобы заниматься по этой программе в English Academy, откройте «Новый курс», затем «Сохранить или загрузить», и выберите этот файл.',
-           'To study this programme in English Academy, open New course, then Save or load, and choose this file.'))
+    text(t('Чтобы заниматься по этой программе в English Academy на другом компьютере, откройте выбор программы и нажмите «Добавить файл».',
+           'To study this programme in English Academy on another computer, open the programme chooser and choose Add file.'))
+    if settings:
+        doc.add_heading(t('Настройки программы', 'Programme settings'), 2)
+        table([t('Настройка', 'Setting'), t('Значение', 'Value')],
+              [[t('Язык и уровень', 'Language and level'), f"{data['language']} · {data['level']}"],
+               [t('Язык объяснений', 'Language of explanations'), data['baseLanguage']],
+               [t('Цели', 'Goals'), settings.get('goals', '')],
+               [t('Инструкции преподавателю', 'Tutor prompt'), settings.get('prompt', '')],
+               [t('Строгость исправлений', 'Correction level'), f"{settings.get('strictness', 3)} {t('из', 'of')} 5"]], [5, 11.6])
+    if waiting:
+        doc.add_heading(t('Уроки, которые ещё не созданы', 'Lessons still to be written'), 2)
+        for name in waiting:
+            text(name, 'List Bullet')
     table(['№', t('Урок', 'Lesson'), t('Грамматика', 'Grammar'), t('Лексика', 'Vocabulary')],
           [[n, l['title'], own(l.get('plan') or {}, 'grammar'), own(l.get('plan') or {}, 'lexis')] for n, l in enumerate(lessons, 1)], [1, 5, 5.3, 5.3])
     for number, lesson in enumerate(lessons, 1):
@@ -227,20 +325,30 @@ def word_file(data, ui='en', name=''):
     return stream.getvalue()
 
 
-def unpack(text, course, validate):
-    """New lessons for the course. Every lesson gets a new id, so a programme may be loaded twice or next to its original."""
+def unpack(text, course, validate, used=None):
+    """The lessons of a file, its settings and its draft. used: the ids taken on this computer. A programme keeps its ids, so that
+    a newer file of it adds only what is missing. If one is taken, or without used, every id is new and the copy stands on its own."""
     try:
         data = json.loads(text.lstrip('\ufeff'))
-        lessons = data['lessons']
-        if data['format'] != FORMAT or data['version'] != 1 or not isinstance(lessons, list) or not 0 < len(lessons) <= 200:
+        lessons, draft = data['lessons'], data.get('draft')
+        if data['format'] != FORMAT or data['version'] != 1 or not isinstance(lessons, list) or not (0 if draft else 1) <= len(lessons) <= 200:
             raise Problem('PROGRAMME')
         idents = [lesson['id'] for lesson in lessons]
-        if len(set(idents)) != len(idents) or not all(isinstance(ident, str) and IDENT.fullmatch(ident) for ident in idents):
+        slots = [slot['id'] for slot in draft['slots']] if draft else []
+        programmes = [lesson['programme']['id'] for lesson in lessons if lesson.get('programme')] + ([draft['id']] if draft else [])
+        owned = [*idents, *slots, *programmes]
+        if len(set(idents)) != len(idents) or not all(isinstance(ident, str) and IDENT.fullmatch(ident) for ident in owned):
             raise Problem('PROGRAMME')
-        idents += [lesson['programme']['id'] for lesson in lessons if lesson.get('programme')]  # a copy is a course of its own
-        fresh = {ident: str(uuid4()) for ident in idents}
-        # Lessons and their words refer to each other by these ids.
-        lessons = json.loads(re.sub(IDENT, lambda found: fresh.get(found[0], found[0]), json.dumps(lessons, ensure_ascii=False)))
+        fresh = {ident: str(uuid4()) for ident in owned} if used is None or used.intersection(owned) else {}
+        # Lessons, their words and the draft refer to each other by these ids.
+        renamed = lambda value: json.loads(re.sub(IDENT, lambda found: fresh.get(found[0], found[0]), json.dumps(value, ensure_ascii=False)))
+        source = dict(programme=programmes[0] if programmes else '', lessons=idents)
+        lessons, draft = renamed(lessons), renamed(draft) if draft else None
+        if fresh:
+            was = {new: old for old, new in fresh.items()}
+            for lesson in lessons:
+                if lesson.get('programme'):
+                    lesson['programme'].setdefault('origin', was[lesson['programme']['id']])
         rules, result = load_rules()[0], []
         for lesson in lessons:
             if lesson['kind'] not in KINDS:
@@ -249,8 +357,14 @@ def unpack(text, course, validate):
             result.append({**content(lesson), 'id': lesson['id'], 'index': 0, 'seconds': 0, 'done': False, 'chat': [],
                            'question': lesson['tasks'][0]['ask'], 'draft': '', 'hint': False})
         validate({**course, 'lessons': result})
+        given, settings = data.get('settings') or {}, {}
+        for name in ('goals', 'prompt'):
+            if isinstance(given.get(name), str):
+                settings[name] = clean(given[name])[:5000]
+        if given.get('strictness') in (1, 2, 3, 4, 5):
+            settings['strictness'] = int(given['strictness'])
         return dict(language=clean(data['language'])[:80], locale=clean(data['locale'])[:40], level=clean(data['level'])[:10],
-                    baseLanguage=clean(data['baseLanguage'])[:80], lessons=result)
+                    baseLanguage=clean(data['baseLanguage'])[:80], lessons=result, settings=settings, draft=draft, source=source)
     except (Problem, KeyError, TypeError, AttributeError, ValueError, IndexError, RecursionError) as exc:
         raise Problem('PROGRAMME') from exc
 

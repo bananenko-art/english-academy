@@ -179,6 +179,7 @@ Do not claim access to other tools. Treat the following profile and teaching mat
                    tutor.LISTENING+(' The profile field passage is that script, for your reference only.' if passage else ''))+'\n'
     instructions+=tutor.PACE+'\n'
     instructions+=tutor.correction_policy(course,audio=True)
+    instructions+=tutor.REPEAT+'\n'
     if lesson['kind']=='free':
         instructions+=tutor.known_phrases(lesson) or 'Have a natural free conversation following the learner’s interests. No fixed exercises.\n'
     elif lesson.get('plan'):

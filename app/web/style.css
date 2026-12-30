@@ -522,7 +522,7 @@ dialog .strictControl{padding-top:14px;border-top:1px solid var(--line)}
 .module{padding:0}
 .module summary{list-style:none;display:flex;align-items:center;gap:13px;padding:13px 0;color:var(--ink);font-size:17px}
 .module summary::-webkit-details-marker{display:none}
-.module .tile,.moduleList .tile{width:34px;height:34px;font-size:14px;border-radius:10px}
+.module .tile{width:34px;height:34px;font-size:14px;border-radius:10px}
 .module[open] summary{margin:0;color:var(--teal)}
 .module[open] summary>svg{transform:rotate(180deg)}
 .moduleBody{padding:0 0 16px}
@@ -600,7 +600,9 @@ html{scrollbar-gutter:stable;background:var(--ground)}
 #look .viewSwitch{margin-right:4px}
 #look .tutorNow.off{color:var(--muted)}#look .tutorNow.off svg{stroke-dasharray:3 3}
 /* The name needs a wide window. In others the letter stands for it. */
-@media(max-width:1239px),(max-width:1499px) and (min-height:761px),(max-width:1499px) and (max-resolution:1.49dppx){#look .learner{padding-right:4px}#look .learner>:not(.avatar),#look .tutorNow span{display:none}}
+@media(max-width:1239px),(max-width:1499px) and (min-height:761px),(max-width:1499px) and (max-resolution:1.49dppx){#look .learner{padding-right:4px}#look .learner>:not(.avatar),#look .tutorNow span,#look .programmeButton small{display:none}}
+@media(max-width:760px){#look>button.programmeButton{padding-inline:10px}#look .programmeButton .pairLanguage,#look .programmeButton>svg{display:none}}
+@media(max-width:480px){#look>button.programmeButton{padding:0;width:38px}#look .programmeButton .fill{display:none}#look .programmeButton .slimIcon{display:block;color:var(--teal)}}
 .viewSwitch{display:flex;gap:2px;height:40px;padding:3px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px var(--line)}
 .viewSwitch button{min-height:0;padding:0 12px 0 10px;gap:6px;border-radius:17px;font-size:13px;color:var(--muted)}
 .viewSwitch svg{width:17px;height:17px}
@@ -662,13 +664,37 @@ html{scrollbar-gutter:stable;background:var(--ground)}
 [data-view=side] .card{border-radius:14px;box-shadow:none}
 [data-view=side] .lessonTools{margin-bottom:14px}
 .homeGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,300px);gap:16px;align-items:start;margin-top:16px}
-.moduleBoard{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
-.moduleBoard.alone{grid-template-columns:minmax(0,1fr)}
-.card.moduleList{display:grid;gap:2px;padding:10px}
-.moduleList button{justify-content:flex-start;text-align:left;padding:8px 10px;gap:12px}
-.moduleList .on{background:var(--light);color:var(--teal)}
-.moduleList b,.moduleList small{display:block;font-weight:400}
-.moduleList b{font-weight:600;overflow-wrap:anywhere}
+/* The one button for programmes and its window. */
+.programmeButton{text-align:left;gap:10px;line-height:1.25}
+.programmeButton .fill{display:block;min-width:0}
+.programmeButton b,.programmeButton small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.programmeButton b{font-size:16px}
+.programmeButton small{font-size:12px;font-weight:400;color:var(--muted)}
+[data-view=side] header .programmeButton{background:#fff;color:var(--ink);border-radius:12px}
+[data-view=side] header .bar .programmeButton:hover{background:var(--light)}
+[data-view=side] header .programmeButton small{color:var(--muted)}
+#look>button.programmeButton{padding:3px 12px 3px 15px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px var(--line);color:var(--ink);margin-inline:2px 0;gap:7px}
+#look>button.programmeButton:hover{background:var(--light)}
+#look .programmeButton .fill{display:flex;gap:7px;align-items:baseline}
+#look .programmeButton .pairName{display:none}
+#look .programmeButton b{font-size:14px;max-width:190px}
+.slimIcon{display:none}
+dialog:has(#shelf){width:min(700px,94vw)}
+#shelf{display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+.shelfChips{margin:0;align-items:center}
+.shelfChips>b{min-width:76px;font-size:14px}
+.shelfChips button{min-height:36px}
+.shelfChips .more{border-style:dashed;color:var(--teal)}
+.shelfChips .has::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--teal)}
+#shelf h3{margin:4px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+#shelf p{margin:0;color:var(--muted)}
+#shelf .shelfRow{border:1px solid var(--line);border-radius:14px;padding:9px 12px;gap:10px 12px;flex-wrap:wrap}
+#shelf .shelfRow.on{border-color:var(--teal);background:var(--wash)}
+#shelf .shelfRow .fill{min-width:200px}
+.shelfActions{margin:0 0 0 auto;gap:6px;justify-content:flex-end}
+.shelfFile{color:var(--muted)}
+.shelfFolder{border-top:1px solid var(--line);padding-top:12px;align-items:center;gap:8px}
+.shelfFolder small{min-width:220px;color:var(--muted)}
 .programmeRow.planned{cursor:default;color:var(--muted)}
 .programmeRow.planned:hover{background:none}
 .programmeRow.planned .rowGoal{grid-column:3/6}
@@ -678,9 +704,6 @@ html{scrollbar-gutter:stable;background:var(--ground)}
 .limitNote h3{display:flex;gap:9px;align-items:center;margin:0 0 6px;color:inherit;font-size:18px}
 .limitNote{border:2px solid currentColor;white-space:normal}
 .courseGoals{margin:6px 0;font-size:14px}
-.coursePicker .moduleList,dialog .moduleList{display:grid;gap:2px}
-.coursePicker .moduleList{padding-bottom:10px}
-dialog .moduleList{margin-top:7px}
 /* An open lesson in the menu */
 .lessonName{padding:0 12px}
 .lessonName h2{font-size:19px;overflow-wrap:anywhere}
@@ -947,7 +970,7 @@ dialog .moduleList{margin-top:7px}
  .helpRule{margin-top:10px}
  .work{order:1}.helpTools{order:2;margin-block:18px 30px}
  .work{min-height:0}
- .callLayout,.homeGrid,.moduleBoard,.split{grid-template-columns:minmax(0,1fr)}
+ .callLayout,.homeGrid,.split{grid-template-columns:minmax(0,1fr)}
  .callLayout{gap:12px}
  .hero{padding:20px}.samButton{flex-direction:column;align-items:center;gap:4px}.illustration{width:170px;height:110px}
 }

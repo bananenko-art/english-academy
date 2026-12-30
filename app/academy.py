@@ -88,12 +88,15 @@ live=Live(get,put,connect,schedule)
 
 export_lock=threading.Lock()
 def export_courses(folder):
-    import office
+    import office,content_jobs
     rev,state=current()
     if not Path(folder).is_dir(): raise Problem('FOLDER')
     files,locked=[],[]
-    for c in (state or {}).get('courses',[]):
-        try: office.export(folder,c,charges(c['id']),cache,state.get('ui'))
+    courses=(state or {}).get('courses',[])
+    shared=any(office.in_russian(c,state.get('ui')) for c in courses)
+    for c in courses:
+        drafts={job['id']:job for job in content_jobs.read_jobs(sys.modules[__name__],"cid=? AND state IN ('draft','cancelled')",c['id'])}
+        try: office.export(folder,c,charges(c['id']),cache,state.get('ui'),drafts,shared)
         except Problem as ex:
             if not getattr(ex,'files',None): raise
             files+=ex.files
@@ -185,6 +188,77 @@ def recognize(pcm):
         return {'text':value['Text'][:6000],'confidence':float(value['Confidence'])}
     except (OSError,ValueError,subprocess.TimeoutExpired): raise Problem('VOICE')
     finally: speech_slots.release()
+
+summaries={}  # path of a programme file -> (time of change, size, what the list shows)
+def programme_files():
+    """The files in the folder of the programmes, by name."""
+    import office
+    folder=get('folder')
+    found={}
+    for name in office.PROGRAMME_FOLDERS if folder else ():
+        home=office.native_path(Path(folder)/'English Academy'/name)
+        for path in sorted(home.glob('*')) if home.is_dir() else ():
+            if path.suffix.lower() in ('.docx','.xlsx','.json') and not path.name.startswith('~$') and path.is_file(): found.setdefault(path.name,path)
+    return found
+
+def programme_list():
+    import programmes
+    result=[]
+    for name,path in programme_files().items():
+        try:
+            info_=path.stat()
+            known=summaries.get(path)
+            if not known or known[:2]!=(info_.st_mtime_ns,info_.st_size):
+                if info_.st_size>programmes.LIMIT: continue
+                try: found=programmes.summary(programmes.read_file(path.read_bytes()))
+                except Problem: found=None
+                known=summaries[path]=(info_.st_mtime_ns,info_.st_size,found)
+            if known[2]: result.append(dict(known[2],file=name))
+        except OSError: pass  # held by another program, it appears next time
+    return dict(folder=get('folder') or '',files=result)
+
+def programme_save(d):
+    """A copy of one programme where the learner wants it, for example on a USB stick."""
+    import programmes,office,content_jobs
+    home=folders.directory(d.get('path'))
+    _,state=current()
+    c=next((c for c in state['courses'] if c['id']==d.get('cid')),None)
+    if not c: raise Problem('PROGRAMME')
+    key=str(d.get('key') or '')
+    job=next(iter(content_jobs.read_jobs(sys.modules[__name__],"cid=? AND id=? AND state IN ('draft','cancelled')",c['id'],key)),None)
+    members=programmes.groups(c).get(key,set())
+    if not members and not job: raise Problem('PROGRAMME')
+    try: path=office.programme_copy(home,c,key,members,job,state.get('ui'))
+    except OSError: raise Problem('FOLDER_WRITE')
+    return dict(file=str(path))
+
+def programme_load(d):
+    """The content of a file. A programme that is here already keeps its ids, so only what is missing is added."""
+    import base64,programmes,content_jobs
+    courses=current()[1]['courses']
+    c=next(x for x in courses if x['id']==d['cid'])
+    try:
+        if 'name' in d: raw=programme_files()[d['name']].read_bytes()
+        else: raw=base64.b64decode(d['file'],validate=True)
+    except (KeyError,TypeError,ValueError,OSError): raise Problem('PROGRAMME')
+    text=programmes.read_file(raw)
+    found=programmes.summary(text) or {}
+    ident,here=found.get('id') or '',None
+    for course in courses:
+        if course['learnerId']!=c['learnerId'] or len(ident)<32: continue
+        owns=[l.get('programme') or {} for l in course['lessons']]
+        jobs=content_jobs.read_jobs(sys.modules[__name__],'cid=? AND id=?',course['id'],ident)
+        if jobs and jobs[0]['state']!='dropped' or any(p.get('id')==ident for p in owns): here=dict(cid=course['id'],key=ident,exact=True)
+        else:
+            key=next((p['id'] for p in owns if p.get('origin')==ident),'')
+            if key: here=dict(cid=course['id'],key=key,exact=False)
+        if here: break
+    used=set()
+    for course in courses:
+        if here and course['id']==here['cid']: continue
+        used|={l['id'] for l in course['lessons']}|{(l.get('programme') or {}).get('id','') for l in course['lessons']}
+    used|={job['id'] for job in content_jobs.read_jobs(sys.modules[__name__],'cid<>?',here['cid'] if here else '')}
+    return dict(programmes.unpack(text,c,validate_course,used),here=here)
 
 def validate_course(c):
     def uid(x): return isinstance(x,str) and re.fullmatch('[a-f0-9-]{32,36}',x)
@@ -297,15 +371,19 @@ def route(path,d):
         if not re.fullmatch(r'https://[^\s"<>\\^`{|}]+',url): raise Problem('FORMAT')
         webbrowser.open(url)
         return {}
-    if path in ('programme/save','programme/load'):
-        import base64,programmes
-        c=next(c for c in current()[1]['courses'] if c['id']==d['cid'])
-        if path=='programme/save':
-            data=programmes.pack(c,d['lessons'])
-            return dict(file=base64.b64encode(programmes.word_file(data,current()[1].get('ui'),str(d.get('name') or '')[:120])).decode())
-        try: raw=base64.b64decode(d['file'],validate=True)
-        except (KeyError,TypeError,ValueError): raise Problem('PROGRAMME')
-        return programmes.unpack(programmes.read_file(raw),c,validate_course)
+    if path=='programme/list': return programme_list()
+    if path=='programme/load': return programme_load(d)
+    if path=='programme/save': return programme_save(d)
+    if path=='programme/folder':
+        import office
+        folder=get('folder')
+        if not folder or not Path(folder).is_dir(): raise Problem('FOLDER')
+        _,state=current()
+        home=office.programme_folder(folder,any(office.in_russian(c,state.get('ui')) for c in state['courses']))
+        office.native_path(home).mkdir(parents=True,exist_ok=True)
+        try: os.startfile(home)
+        except OSError: pass
+        return {}
     if path=='speech/settings':
         import speech
         val=str(d.get('key') or '').strip()

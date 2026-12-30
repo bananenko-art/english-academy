@@ -21,6 +21,7 @@ async function open(browser,box={state:null,rev:0},size=sizes[0],deviceScaleFact
   if(name==='api/save'){if(box.slow)await new Promise(done=>setTimeout(done,box.slow));box.state=r.request().postDataJSON().state;return r.fulfill({json:{rev:++box.rev,status:'off'}})}
   if(name==='api/usage')return r.fulfill({json:[]})
   if(name==='api/content/list')return r.fulfill({json:[]})
+  if(name==='api/programme/list')return r.fulfill({json:{folder:'',files:[]}})
   if(name==='api/content/cancel')return r.fulfill({json:{}})
   if(name==='api/content/preview')return r.fulfill({json:{prompt:'Prompt',prompts:[],files:[]}})
   if(name==='api/connect'){status.keys={Claude:true};status.plan.connected=true;return r.fulfill({json:status})}
@@ -80,8 +81,9 @@ const screens={
   for(let i=0;i<2;i++)add('new'+i,planned[i],false,{id:'new',...made})
   const job={id:'new',cid:C.id,state:'draft',level:'B2',titles:planned,count:12,done:14,total:74,added:[1,2],finished:[],...made}
   builds.set(job.id,{job,since:Date.now()-6e5,from:0});C.programme='new'
-  await go(name);if(name==='course'&&bookView())document.querySelector('.coursePicker').open=true
+  await go(name)
  },name)])),
+ chooser:p=>p.evaluate(async()=>{await go('home');await chooseProgramme()}),
  limit:p=>p.evaluate(async()=>{await go('home');voice=null;limitDialog()}),
  amount:p=>p.evaluate(async()=>{
   await go('course')
@@ -182,9 +184,10 @@ const checks={
   assert.equal(await p.locator('.illustration').count(),0)
   await p.click('[data-do=sam]');assert.equal(await p.locator('dialog .speakChoice').count(),2);await p.keyboard.press('Escape')
   // Beginners find the letters next to the vocabulary.
-  await p.evaluate(async()=>{C.level='A1';S.view='book';await go('words')});assert.ok(await p.locator('.leftPage [data-do=letters]').isVisible())
+  const at=level=>p.evaluate(level=>{for(const l of C.lessons)l.level=level;C.level=level},level)
+  await at('A1');await p.evaluate(async()=>{S.view='book';await go('words')});assert.ok(await p.locator('.leftPage [data-do=letters]').isVisible())
   await p.evaluate(()=>{S.view='side';draw()});assert.ok(await p.locator('nav [data-do=words]+[data-do=letters]').isVisible())
-  await p.evaluate(async()=>{C.level='B1';await go('home')});await stage(p,0)
+  await at('B1');await p.evaluate(()=>go('home'));await stage(p,0)
   assert.equal(await p.locator('.teacherPic').count(),0)
   assert.ok(await p.locator('.samBubble').isVisible())
   return p
@@ -196,7 +199,7 @@ const checks={
    for(const name of names){await screens[name](p);for(const a of await p.evaluate(()=>[...document.querySelectorAll('[data-do]')].filter(x=>x.offsetWidth).map(x=>x.dataset.do)))all.add(a)}
    return all
   }
-  const main=['plan','topic','free','trainer-new','programme-file','demo','welcome','lang','settings','quit','profiles','storage','cards','word']
+  const main=['pick','topic','free','trainer-new','edit','demo','welcome','lang','settings','quit','profiles','storage','cards','word']
   const step=['home','lang','settings','quit','lesson-about','pause','finish','voice','ask-teacher','dictate','answer','writing-send','previous','skip','hint','translate','say','slow','word','extra-picker','round:1','stage:0','stage:5','listen','provider']
   const seen={}
   for(const view of ['side','book']){
@@ -252,7 +255,7 @@ const checks={
    const spots=[]
    for(const view of ['side','book']){
     await p.evaluate(v=>{voice=null;S.view=v;draw()},view);await screens[name](p)
-    const at=[name,width,view].join(),box=await p.locator('#look').boundingBox();spots.push([Math.round(box.x),Math.round(box.y)])
+    const at=[name,width,view].join(),box=await p.locator('#look').boundingBox();spots.push([Math.round(box.x+box.width),Math.round(box.y)])
     assert.ok(box.x>=0&&box.x+box.width<=width&&box.y<20,at)
     const under=await p.evaluate(()=>{
      const a=document.querySelector('#look').getBoundingClientRect()
@@ -264,8 +267,9 @@ const checks={
      }).map(x=>x.tagName+' '+(x.dataset.do||x.textContent.trim().slice(0,30)))})
     assert.deepEqual(under,[],at)
    }
+   // The book has the programme button there too, outside a lesson, so the block is wider. Its right end stays.
    assert.deepEqual(spots[0],spots[1],name+width)
-   assert.deepEqual(await p.locator('#look>[data-do]').evaluateAll(all=>all.map(x=>x.dataset.do)),['provider','lang','settings','quit','profiles'])
+   assert.deepEqual(await p.locator('#look>[data-do]').evaluateAll(all=>all.map(x=>x.dataset.do)),['provider','lang','settings','quit',...['home','words','progress'].includes(name)?['pick']:[],'profiles'])
   }
   return p
  },
@@ -282,20 +286,36 @@ const checks={
   }
   return p
  },
- async 'the course menu makes, saves and loads'(browser){
+ async 'one button chooses, makes and loads programmes'(browser){
   const p=await open(browser,undefined,[1354,630],2);await learner(p)
   await p.route('**/api/writers',r=>r.fulfill({json:{models:[]}}))
-  for(const view of ['side','book'])for(const kind of ['full','recap','topic']){
+  for(const view of ['side','book']){
    await p.evaluate(v=>{S.view=v;return go('home')},view)
-   await p.locator('[data-do=plan]').first().click()
-   for(const act of ['programme-file','topic','edit','newlang'])assert.ok(await p.locator('dialog [data-do='+act+']').isVisible(),act)
-   assert.ok(await p.evaluate(()=>dialog.scrollHeight<=dialog.clientHeight+1),'the menu fits')
-   await p.locator('dialog [data-do="plan:'+kind+'"]').click()
-   await p.waitForSelector('dialog [name=length]')
-   assert.equal(await p.locator('dialog [name=length]').inputValue(),kind)
-   assert.equal(await p.locator('dialog [name=topic]').inputValue()==='',kind==='topic')
+   assert.match(await p.locator('.programmeButton').innerText(),/English · B1/,view)
+   await p.click('.programmeButton');await p.waitForSelector('dialog[open] #shelf')
+   for(const act of ['shelf-other','shelf-new','shelf-add','folder','shelf-level:zero','shelf-level:C2','shelf-open:ready'])
+    assert.ok(await p.locator(`dialog [data-do="${act}"]`).isVisible(),view+' '+act)
+   assert.ok(await p.evaluate(()=>dialog.scrollHeight<=dialog.clientHeight+1&&dialog.scrollWidth<=dialog.clientWidth),'the window fits')
+   if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,view+'-chooser.png')})
+   assert.deepEqual(await p.evaluate(pale),[],view)
+   // A level without a programme says so and offers to make one.
+   await p.click('dialog [data-do="shelf-level:A2"]')
+   assert.match(await p.locator('#shelf').innerText(),/No programme for English · A2 yet[^]*Create a programme at A2/)
+   await p.click('dialog [data-do=shelf-new]');await p.waitForSelector('dialog [name=length]')
+   assert.match(await p.locator('dialog').innerText(),/New programme[^]*English · A2/)
+   assert.equal(await p.locator('dialog [name=base]').count(),0)
+   for(const kind of ['recap','topic','full']){
+    await p.selectOption('dialog [name=length]',kind)
+    assert.equal(await p.locator('dialog [name=topic]').inputValue()==='',kind==='topic')
+   }
    await p.keyboard.press('Escape')
+   assert.equal(await p.evaluate(()=>C.level),'B1') // looking changes nothing
   }
+  // A language the learner does not study is added only when something is put into it.
+  await p.click('.programmeButton');await p.click('dialog [data-do=shelf-other]');await p.selectOption('#shelfOther','French')
+  assert.ok(await p.locator('dialog [data-do=shelf-starter]').count()+await p.locator('dialog [data-do=shelf-new]').count())
+  await p.keyboard.press('Escape')
+  assert.equal(await p.evaluate(()=>S.courses.length),1)
   return p
  },
  async 'the cards do not wait for saving'(browser){
@@ -371,18 +391,16 @@ Object.assign(checks,{
   }
   return p
  },
- async 'a new course builds on the course the learner picks'(browser){
+ async 'a new programme builds on the lessons of its language'(browser){
   const p=await open(browser);await learner(p)
   await p.evaluate(async()=>{
    const c=course('Alex','Spanish','es-ES','B2','','English');c.goals='Films';c.learnerId=C.learnerId;S.courses.push(c)
    c.lessons=Array.from({length:6},(x,i)=>({...regular()[0],id:'es'+i,index:i,done:true,level:'B2',sample:false}))
-   await openContentGeneration(false)
   })
-  const base=p.locator('dialog [name=base]'),step=p.locator('dialog [name=stage]'),open1=await p.evaluate(()=>C.id)
-  assert.equal(await base.inputValue(),open1) // the open one comes first
-  const other=await p.evaluate(()=>S.courses.at(-1).id)
-  await base.selectOption(other)
-  await p.waitForFunction(id=>document.querySelector('dialog [name=base]')?.value===id&&document.querySelector('dialog [name=stage]').value==='2',other)
+  const step=p.locator('dialog [name=stage]'),open1=await p.evaluate(()=>C.id),other=await p.evaluate(()=>S.courses.at(-1).id)
+  await p.click('.programmeButton');await p.click('dialog [data-do^="shelf-language:"]:has-text("Spanish")');await p.click('dialog [data-do=shelf-new]')
+  await p.waitForSelector('dialog [name=length]')
+  assert.equal(await step.inputValue(),'2')
   assert.equal(await p.locator('dialog [name=topic]').inputValue(),'Films')
   assert.equal(await p.evaluate(()=>C.id),open1) // looking changes nothing
   assert.ok((await p.locator('#courseHours').innerText()).trim())
@@ -392,7 +410,7 @@ Object.assign(checks,{
   await p.click('dialog form [type=submit]')
   await p.waitForFunction(id=>C.id===id,other)
   for(let n=0;!sent&&n<50;n++)await p.waitForTimeout(50)
-  assert.deepEqual([sent.cid,sent.stage,sent.topic],[other,3,'Films'])
+  assert.deepEqual([sent.cid,sent.level,sent.stage,sent.topic],[other,'B2',3,'Films'])
   return p
  },
  async 'the second draft starts from the first one'(browser){
@@ -433,6 +451,35 @@ for(const view of ['side','book'])for(const accent of accents)checks[`${view} ${
  return p
 }
 
+// Its level and its own goals come with a programme.
+// Clicks in the chooser and waits until the programme is on the page.
+async function choose(p,selector){
+ await p.evaluate(()=>{if(window.shelfOpened!==undefined)return;window.shelfOpened=0;const real=openProgramme;openProgramme=async(...a)=>{await real(...a);shelfOpened++}})
+ const before=await p.evaluate(()=>shelfOpened)
+ await p.click(selector);await p.waitForFunction(n=>shelfOpened>n,before)
+}
+checks['a programme brings its level and settings']=async browser=>{
+ const box={state:null,rev:0},p=await open(browser,box);await learner(p)
+ await p.evaluate(async()=>{
+  C.goals='Old goals'
+  const made={...structuredClone(regular()[1]),unit:undefined,sample:undefined,started:false,id:'kids1',title:'Kids',level:'A2',programme:{id:'kids',length:'full',level:'A2',created:'2026-12-27T09:00:00+00:00'}}
+  C.lessons.push(made);(C.kept??={}).kids={goals:'New goals',prompt:'Slowly',strictness:2}
+  await go('home')
+ })
+ const now=()=>p.evaluate(()=>[C.level,C.goals,C.strictness??3,C.of])
+ const before=await now()
+ assert.deepEqual([before[0],before[1],before[3]],['B1','Old goals','ready'])
+ await p.click('.programmeButton');await p.click('dialog [data-do="shelf-level:A2"]');await choose(p,'dialog [data-do="shelf-open:kids"]')
+ assert.deepEqual(await now(),['A2','New goals',2,'kids'])
+ assert.match(await p.locator('.programmeButton').innerText(),/English · A2/)
+ // Back again: the first programme has what it had, and both are saved.
+ await p.click('.programmeButton');await p.click('dialog [data-do="shelf-level:B1"]');await choose(p,'dialog [data-do="shelf-open:ready"]')
+ assert.deepEqual(await now(),before)
+ await p.evaluate(()=>queue)
+ assert.equal(box.state.courses[0].kept.kids.goals,'New goals')
+ return p
+}
+
 checks['the chosen course fills the home page']=async browser=>{
  const box={state:null,rev:0,dates:{old:'2026-11-02T10:00:00+00:00'}},p=await open(browser,box);await learner(p)
  const text=q=>p.locator(q).innerText(),rows=()=>p.locator('.programmeRow').count()
@@ -443,13 +490,14 @@ checks['the chosen course fills the home page']=async browser=>{
  assert.match(await text('.hero'),/Full course · Foundation · Lesson 1 of 12/)
  assert.match(await text('#courseBoard'),/Created 26 Dec 2026 · B2 · 12 lessons · Being written · 2 of 12 ready/)
  await p.click('#courseBoard [data-do=course]')
- const list=p.locator('.moduleList button')
- assert.equal(await list.count(),3)
- assert.match(await list.nth(1).innerText(),/Travelling for work\s+Created 2 Nov 2026 · B2 · 4 lessons\s+Completed/)
- assert.equal(await p.locator('.moduleList [aria-current]').count(),1)
+ await p.click('.programmeButton');await p.waitForSelector('dialog[open] #shelf')
+ const list=p.locator('dialog .shelfRow')
+ assert.equal(await list.count(),2) // both programmes of this level
+ assert.match(await list.nth(1).innerText(),/Travelling for work\s+Created 2 Nov 2026 · B2 · 4 lessons · Completed/)
+ assert.equal(await p.locator('dialog [aria-current]').count(),1)
  // The choice is kept, moves nothing and changes no lesson.
  const before=await p.evaluate(()=>JSON.stringify(C.lessons))
- await list.nth(1).click()
+ await choose(p,'dialog [data-do="shelf-open:old"]')
  await p.evaluate(()=>go('home'))
  assert.equal(await rows(),4)
  assert.match(await text('.hero'),/You have finished this course/)
@@ -458,8 +506,7 @@ checks['the chosen course fills the home page']=async browser=>{
  assert.equal(box.state.courses[0].programme,'old')
  // The book opens the same choice, and a lesson started elsewhere brings its course along.
  await p.evaluate(()=>{S.view='book';draw()})
- await p.click('.hero [data-do=course]')
- await p.locator('.coursePicker [data-do="programme:ready"]').click()
+ await p.click('.hero [data-do=pick]');await p.click('dialog [data-do="shelf-level:B1"]');await choose(p,'dialog [data-do="shelf-open:ready"]')
  assert.match(await text('.hero'),/Ready-made lessons · Lesson 1 of 32/)
  await p.evaluate(()=>start(C.lessons.find(l=>l.id==='new1')))
  assert.equal(await p.evaluate(()=>C.programme),'new')
@@ -479,24 +526,27 @@ checks['every language and course is one click away']=async browser=>{
  await p.evaluate(id=>{C.learnerId=S.courses.find(c=>c.id===id).learnerId;S.courses.push(course('Maria','German','de-DE'))},english)
  // A course of the other language that is written only in part says so.
  await p.route('**/api/content/list',r=>r.fulfill({json:r.request().postDataJSON().cid===english?[{id:'old',state:'draft',resting:true,count:12,done:20,total:20,added:[1,2,3,4],titles:Array(12).fill('Trip')}]:[]}))
- const rows=p.locator('dialog .moduleList button')
+ const rows=p.locator('dialog .shelfRow'),chips=p.locator('dialog [data-do^="shelf-language:"]')
+ const language=name=>p.click(`dialog [data-do^="shelf-language:"]:has-text("${name}")`)
  for(const view of ['side','book']){
   await p.evaluate(([v,id])=>{S.view=v;C=S.courses.find(c=>c.id===id);S.cid=id;return go('course')},[view,french])
-  await p.click('main [data-do=pick]');await p.waitForSelector('dialog[open] h3')
-  assert.deepEqual(await p.locator('dialog h3').allInnerTexts(),['English · B1','French · From zero'],view)
-  assert.equal(await rows.count(),4)
-  assert.match(await rows.nth(1).innerText(),/Travelling for work[^]*12 lessons\s+Partly written · 4 of 12 ready/)
-  assert.match(await rows.nth(3).innerText(),/From zero\s+12 of 50 sessions done/)
+  await p.click('.programmeButton');await p.waitForSelector('dialog[open] #shelf')
+  assert.deepEqual(await chips.allInnerTexts(),['English','French'],view)
+  assert.match(await rows.first().innerText(),/From zero\s+12 of 50 sessions done/)
   assert.equal(await p.locator('dialog [aria-current]').count(),1)
+  await language('English');await p.click('dialog [data-do="shelf-level:B2"]')
+  assert.equal(await rows.count(),2)
+  assert.match(await rows.nth(1).innerText(),/Travelling for work[^]*12 lessons · Partly written · 4 of 12 ready/)
+  assert.ok(await rows.nth(1).locator('[data-do="shelf-resume:old"]').isVisible())
   if(process.env.RESULT)await p.screenshot({path:path.join(process.env.RESULT,view+'-pick.png')})
   assert.deepEqual(await p.evaluate(pale),[],view)
   assert.ok(await p.evaluate(()=>dialog.scrollWidth<=dialog.clientWidth),view)
-  await p.click(`dialog [data-do="pick:${english}:old"]`)
+  await p.click('dialog [data-do="shelf-open:old"]')
   await p.waitForFunction(()=>!dialog.open&&C.language==='English'&&!!document.querySelector('#courseBoard'))
-  assert.deepEqual(await p.evaluate(()=>[C.programme,S.cid===C.id,screen]),['old',true,'course'],view)
-  await p.click('main [data-do=pick]');await p.waitForSelector('dialog[open] h3')
-  assert.match(await p.locator('dialog [aria-current]').innerText(),/Travelling for work/)
-  await p.click(`dialog [data-do="pick:${french}"]`)
+  assert.deepEqual(await p.evaluate(()=>[C.programme,S.cid===C.id,screen,C.level]),['old',true,'course','B2'],view)
+  await p.click('.programmeButton');await p.waitForSelector('dialog[open] #shelf')
+  assert.match(await p.locator('dialog .shelfRow.on').innerText(),/Travelling for work/)
+  await language('French');await p.click('dialog [data-do=shelf-basics]')
   await p.waitForFunction(()=>!dialog.open&&C.language==='French')
   assert.deepEqual(await p.evaluate(()=>[S.cid===C.id,!!document.querySelector('.basicsBoard')]),[true,true],view)
  }
@@ -787,7 +837,7 @@ checks['answers wait for the tutor and are checked later']=async browser=>{
   await p.close()
  }
 }
-// A programme brings its language and level. Ready-made lessons are not added twice.
+// A programme brings its language and level, nothing is added twice.
 checks['a programme file sets the language and the level']=async browser=>{
  const p=await open(browser);await learner(p)
  await p.evaluate(()=>{
@@ -796,11 +846,11 @@ checks['a programme file sets the language and the level']=async browser=>{
   delete made.unit;delete made.sample
   Object.assign(made,{title:'Made by AI',level:'B2',programme:{id:id(),length:'full',stage:1,topic:'Work',created:'2026-12-26T09:00:00+00:00'}})
   made.curriculum={...made.curriculum,reviewOf:[ready.id]}
-  window.pack={language:'English',locale:'en-US',level:'B1',baseLanguage:'Russian',lessons:[ready,made]}
+  window.pack={language:'English',locale:'en-US',level:'B1',baseLanguage:'Russian',lessons:[ready,made],settings:{},draft:null}
   window.fetch=async(url,o)=>String(url).endsWith('/api/programme/load')?new Response(JSON.stringify(pack)):usual(url,o)
  })
  const load=async()=>{
-  await p.evaluate(()=>programmeFile());await p.setInputFiles('#programmeInput',{name:'a.xlsx',mimeType:'application/zip',buffer:Buffer.from('PK')})
+  await p.evaluate(()=>chooseProgramme());await p.setInputFiles('#programmeInput',{name:'a.xlsx',mimeType:'application/zip',buffer:Buffer.from('PK')})
  }
  const now=()=>p.evaluate(()=>[S.courses.length,C.language,C.level,C.lessons.length,screen,openCourse().lessons.map(l=>l.title).join()])
  const count=await p.evaluate(()=>C.lessons.length)
@@ -808,19 +858,28 @@ checks['a programme file sets the language and the level']=async browser=>{
  await p.evaluate(async()=>{const c=course('Alex','Spanish','es-ES','A2','','Russian');c.learnerId=C.learnerId;S.courses.push(c);await switchTo(c)})
  await load();await p.waitForFunction(()=>screen==='course'&&C.language==='English'&&C.level==='B2')
  assert.deepEqual(await now(),[2,'English','B2',count+1,'course','Made by AI'])
- await p.waitForFunction(()=>/lessons added/.test(document.querySelector('#notice').innerText))
- assert.match(await p.locator('#notice').innerText(),/English · B2.*lessons added: 1.*level changed from B1/)
+ await p.waitForFunction(()=>/Lessons added/.test(document.querySelector('#notice').innerText))
+ assert.match(await p.locator('#notice').innerText(),/English · B2.*Lessons added: 1/)
  assert.ok(await p.evaluate(()=>C.lessons.at(-1).curriculum.reviewOf[0]===C.lessons.find(l=>l.unit===pack.lessons[0].unit).id))
- // The same file once more: only after a question.
- let asked=0;p.once('dialog',d=>{asked++;d.dismiss()})
- await load();await p.waitForTimeout(300)
- assert.deepEqual([asked,(await now())[3]],[1,count+1])
- await p.keyboard.press('Escape')
+ // The same file once more: it opens, without a question and without copies.
+ let asked=0;p.on('dialog',d=>{asked++;d.dismiss()})
+ await load();await p.waitForFunction(()=>!dialog.open)
+ assert.deepEqual([asked,(await now())[3]],[0,count+1])
  // A language the learner does not study yet is added.
  await p.evaluate(()=>Object.assign(pack,{language:'German',locale:'de-DE',lessons:[{...pack.lessons[1],id:id(),level:'A2'}]}))
  await load();await p.waitForFunction(()=>screen==='course'&&C.language==='German'&&openCourse()?.lessons.length===1)
  assert.deepEqual((await now()).slice(0,3),[3,'German','A2'])
  assert.ok(await p.evaluate(()=>C.learnerId===S.courses[0].learnerId&&C.locale==='de-DE'&&S.cid===C.id&&S.courses[0].level==='B2'))
+ // A programme that lies in the folder is in the list and opens from there.
+ await p.evaluate(()=>{
+  const usual=window.fetch
+  window.fetch=async(url,o)=>String(url).endsWith('/api/programme/list')?new Response(JSON.stringify({folder:'D:/x',files:[{file:'Italian A2 · Full course · 1234.docx',language:'Italian',level:'A2',id:'0'.repeat(36),length:'full',topic:'',stage:1,lessons:['it1'],total:12}]})):usual(url,o)
+  Object.assign(pack,{language:'Italian',locale:'it-IT',level:'A2',lessons:[{...pack.lessons[0],id:'it1',level:'A2',programme:{id:'0'.repeat(36),length:'full',level:'A2'}}],settings:{goals:'Holidays',strictness:2}})
+ })
+ await p.click('.programmeButton');await p.click('dialog [data-do=shelf-other]');await p.selectOption('#shelfOther','Italian');await p.click('dialog [data-do="shelf-level:A2"]')
+ assert.match(await p.locator('dialog .shelfRow').innerText(),/Full course[^]*12 lessons · 1 of 12 ready[^]*Italian A2 · Full course · 1234\.docx/)
+ await choose(p,'dialog [data-do="shelf-file:0"]')
+ assert.deepEqual(await p.evaluate(()=>[C.level,C.goals,C.strictness,screen,openCourse().lessons.length]),['A2','Holidays',2,'course',1])
  return p
 }
 // The player keeps its buttons inside the card at every width of the window.

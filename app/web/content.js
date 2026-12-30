@@ -57,7 +57,7 @@ function contentSourceCard(source){
 }
 
 const draftTitle=job=>job.replace?t('Обновление урока','Update lesson'):job.single?t(...singleNames[job.single]):job.custom?t('Урок на свою тему','Custom lesson'):
- job.length?programmeLabel(job):t('Новый курс','New course')
+ job.length?programmeLabel(job):t('Новая программа','New programme')
 
 // The lesson to begin a new programme with, until any of its lessons has been opened.
 function firstLesson(job){
@@ -94,13 +94,13 @@ const claudeRow=()=>{
  ${B('content-claude',state?t('Изменить','Change'):t('Подключить Claude','Connect Claude'),'Link2','smallbtn')}</div>
  <small id="claudeNeeds">${t('Для Claude по подписке на этом компьютере должна быть установлена программа Claude Code.','Claude with your subscription requires the Claude Code app installed on this computer.')}</small>`
 }
-let generationCustom=false,generationCourse=null,claudeBack=null,claudeWaits=false
+let generationCustom=false,generationCourse=null,generationLevel='',claudeBack=null,claudeWaits=false
 // Two ways: the learner's own subscription through the program Claude Code, or a paid key. Nothing is used before a click here.
 async function connectClaude(back){
  const form=dialog.open&&dialog.querySelector('form'),writer=form?.querySelector('[name=writer]'),state=contentDialog
  if(form?.querySelector('[name=topic]')){
-  const kept=new FormData(form),custom=generationCustom,base=generationCourse
-  claudeBack=()=>openContentGeneration(custom,kept,null,base)
+  const kept=new FormData(form),custom=generationCustom,base=generationCourse,level=generationLevel
+  claudeBack=()=>openContentGeneration(custom,kept,null,base,level)
  }else claudeBack=writer&&state?()=>renderContentGeneration(state.job):planMode()&&!info.plan?.connected?useClaude:()=>settings()
  claudeWaits=!!back
  if(back)claudeBack=back
@@ -172,22 +172,23 @@ async function draftToClaude(){
  const go=async()=>renderContentGeneration(await contentAction('writer',job,{writer:'claude|Claude|opus'}))
  return claudePlan()?go():connectClaude(()=>claudePlan()?go():renderContentGeneration(job))
 }
-// base is the course the new lessons go on from: the open one, unless the learner picks another.
-async function openContentGeneration(custom,kept,size,base=C){
+// base is the course the new lessons go on from: the open one, for a new programme that of its language, which may not be in the
+// list yet. A single lesson may build on any course. level is that of a new programme.
+async function openContentGeneration(custom,kept,size,base=C,level=base.level){
  if(webMode()&&C.exchange)return webReturn()
  const [jobs,list]=await Promise.all([base===C?contentApi('list'):[],loadWriters()])
- generationCustom=custom;generationCourse=base
+ generationCustom=custom;generationCourse=base;generationLevel=level
  const mine=S.courses.filter(c=>c.learnerId===C.learnerId)
  const drafts=jobs.filter(job=>job.custom===custom)
- const title=custom?t('Один урок','One lesson'):t('Новый курс','New course')
- const course=base.lessons.filter(l=>l.kind==='course')
- const zero=!custom&&base.level==='A1'&&!course.some(l=>l.done)&&course.filter(l=>l.zeroStart).length<4
- modal(title,`${custom?'':`<p>${t('Уроки создаются по одному. Каждый готовый урок сразу появляется в курсе.','Lessons are created one by one. Each finished lesson appears in your course at once.')}</p>`}
- ${mine.length>1?`<label>${t('На основе какого курса?','Which course should it build on?')}<select name="base">${mine.map(c=>{
+ const title=custom?t('Один урок','One lesson'):t('Новая программа','New programme')
+ const own=base.lessons.filter(l=>l.kind==='course')
+ const zero=!custom&&level==='A1'&&!own.some(l=>l.done)&&own.filter(l=>l.zeroStart).length<4
+ modal(title,`${custom?'':`<p><b>${h(languageLabel(base.language))} · ${h(level)}</b>. ${t('Уроки создаются по одному. Каждый готовый урок сразу появляется в программе.','Lessons are created one by one. Each finished lesson appears in your programme at once.')}</p>`}
+ ${custom&&mine.length>1?`<label>${t('На основе какого курса?','Which course should it build on?')}<select name="base">${mine.map(c=>{
   const all=c.lessons.filter(l=>l.kind==='course'),name=`${c.language} · ${levelName(c)}`
   return `<option value="${h(c.id)}" ${c===base?'selected':''}>${h(name)}${all.length?` · ${t('пройдено','done')} ${all.filter(l=>l.done).length} ${t('из','of')} ${all.length}`:''}${c===C?t(' (открыт сейчас)',' (open now)'):''}</option>`}).join('')}</select></label>`:''}
  ${custom?singleFields(base):`<label>${t('Вид курса','Kind of course')}<select name="length">${programmeLengths.map(([key,ru,en])=>`<option value="${key}">${t(ru,en)}</option>`).join('')}</select><small id="courseHours"></small></label>
- <label>${t('Ступень уровня','Step of the level')}<select name="stage">${courseStages().map(([name,about],n)=>`<option value="${n+1}" ${n+1===courseStage(base)?'selected':''}>${n+1}. ${name} · ${about}</option>`).join('')}</select>
+ <label>${t('Ступень уровня','Step of the level')}<select name="stage">${courseStages().map(([name,about],n)=>`<option value="${n+1}" ${n+1===courseStage({...base,level})?'selected':''}>${n+1}. ${name} · ${about}</option>`).join('')}</select>
  <small>${t('Выбрана по вашим пройденным урокам. Новые уроки учитывают прежние темы, слова и ошибки.','Chosen from the lessons you have finished. New lessons take your earlier topics, words and mistakes into account.')}</small></label>`}
  <label><span id="topicName">${custom?t('Тема','Topic'):t('Цели курса','Course goals')}</span><textarea name="topic" maxlength="800" required rows="3">${h(custom?'':goalsText(base.goals))}</textarea></label>
  <div id="topicExamples"></div>
@@ -196,16 +197,24 @@ async function openContentGeneration(custom,kept,size,base=C){
  <div data-ai="full">${check('catalogue',t('Добавить подходящие открытые материалы, если они есть','Include matching open materials if available'),false)}
  ${webMode()?'':check('review',t('Проверять уроки вторым проходом ИИ. Ошибок меньше, ждать примерно вдвое дольше','Check lessons with a second AI pass. Fewer mistakes, about twice the wait'),true)}</div>
  <div data-ai="any">${writerField(list)}</div>
- <small data-ai="any">${h(base.language)} · ${h(base.level)}${list?.models.length?'':' · '+h(tutorName())}</small>
+ <small data-ai="any">${h(base.language)} · ${h(level)}${list?.models.length?'':' · '+h(tutorName())}</small>
  ${drafts.length?`<details class="transfer"><summary>${t('Черновики','Drafts')}</summary>${drafts.map(job=>B('content-resume:'+job.id,h(job.topic||draftTitle(job))+' · '+(job.done??job.accepted??0)+'/'+(job.total??job.count),'History','smallbtn')).join('')}</details>`:''}`,
  t('Подготовить','Prepare'),async data=>{
   const drill=custom&&data.kind==='dictation'&&data.words!=='topic',single=custom&&(data.kind==='dictation'?'set':data.kind!=='lesson'&&data.kind)||''
   if(!data.zero&&!drill&&(!single||single==='set')&&!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
+  enroll(base)
   if(base!==C){
    await switchTo(base)
    if(webMode()&&C.exchange)return webReturn()
   }
+  if(!custom){
+   if(basicsOn())C.basics.done=dateKey()
+   C.of??=openCourse()?.key
+   C.level=level
+  }
   if(data.zero&&await addStarterLessons(C)){
+   C.programme='start'
+
    await save();close();await go('course')
    return notice(t('Добавлены четыре готовых урока для начинающих, запросы к ИИ не понадобились. Продолжение можно составить в любой момент.',
     'Added four ready-made starter lessons without any AI request. You can build the next part at any time.'))
@@ -214,7 +223,13 @@ async function openContentGeneration(custom,kept,size,base=C){
   if(['listening','talk'].includes(single)&&!wordLessons().some(l=>l.done||l.index||l.seconds>=300))return notice(t('Сначала пройдите хотя бы один урок: это занятие строится на его словах.','Do at least one lesson first: this one is built on its words.'))
   if(!single&&!data.topic.trim())return notice(t('Укажите тему.','Enter a topic.'))
   await save()
-  await renderContentGeneration(await contentApi('start',{custom,topic:data.topic,...data.writer?{writer:data.writer}:{},catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...single?{single,after:shortSpot()}:custom?{}:{length:data.length,stage:Number(data.stage),practice:!!data.practice}}))
+  const job=await contentApi('start',{custom,topic:data.topic,...data.writer?{writer:data.writer}:{},catalogue:!!data.catalogue,review:!!data.review,zero:!!data.zero,...single?{single,after:shortSpot()}:custom?{}:{length:data.length,level,stage:Number(data.stage),practice:!!data.practice}})
+  if(!custom){ // the programme has its own goals, instructions and strictness from the start
+   (C.kept??={})[job.id]={goals:data.length==='topic'?C.goals:data.topic,prompt:C.prompt,strictness:C.strictness}
+   C.programme=job.id
+   await save()
+  }
+  await renderContentGeneration(job)
  })
  watchWriter(list)
  watchSingle()
@@ -223,7 +238,7 @@ async function openContentGeneration(custom,kept,size,base=C){
   const next=mine.find(c=>c.id===chosen.value),now=new FormData(dialog.querySelector('form'))
   if(!custom&&now.get('length')!=='topic')now.set('topic',goalsText(next.goals))
   now.delete('stage')
-  openContentGeneration(custom,now,null,next).catch(fail)
+  openContentGeneration(custom,now,null,next,next.level).catch(fail)
  }
  const length=dialog.querySelector('[name=length]'),topic=dialog.querySelector('[name=topic]')
  const restore=()=>{ // what was typed before Claude was connected
@@ -250,8 +265,8 @@ async function openContentGeneration(custom,kept,size,base=C){
  }
  topic.addEventListener('input',()=>{if(!thematic)markGoals()})
  length.onchange=()=>{
-  const hours=courseHours(length.value,base.level),all=levelHours[base.level]
-  $('#courseHours').textContent=all?t(`Около ${hours} ч, примерно ${Math.round(100*hours/all)}% уровня ${base.level} (~${all} ч)`,`About ${hours} h, roughly ${Math.round(100*hours/all)}% of ${base.level} (~${all} h)`):''
+  const hours=courseHours(length.value,level),all=levelHours[level]
+  $('#courseHours').textContent=all?t(`Около ${hours} ч, примерно ${Math.round(100*hours/all)}% уровня ${level} (~${all} ч)`,`About ${hours} h, roughly ${Math.round(100*hours/all)}% of ${level} (~${all} h)`):''
   if(thematic===(length.value==='topic'))return
   thematic=!thematic;[topic.value,other]=[other,topic.value]
   ideas()
@@ -528,69 +543,223 @@ async function publishContent(job){
  if(job.replace||job.custom)await start(lesson);else await go('course')
 }
 
-// A programme as a file, without answers and results.
-function programmeFile(){
- const lessons=C.lessons.filter(l=>['course','extra','practice'].includes(l.kind))
- const parts=courses().filter(x=>x.lessons.length).map(x=>[x.key,[x.title,x.level,courseDate(x)].filter(Boolean).join(' · '),withShort(x)])
- modal(t('Программа в файле','Programme file'),`<p>${t('Документ Word: уроки, задания и ответы в конце. Его можно читать, распечатать, отправить другому и снова загрузить в приложение. Ваших ответов, результатов и записей голосов в нём нет. Загрузить можно и таблицу Excel «'+fileName('Программа обучения','Study programme')+'» из вашей папки.',
-  'A Word document with the lessons, the exercises and a key at the end. Read it, print it, share it or load it back into the app. Your answers, your results and voice recordings are not included. You can also load the Excel table “'+fileName('Программа обучения','Study programme')+'” from your folder.')} ${t('При загрузке язык и уровень курса берутся из файла.','Loading takes the language and the level from the file.')}</p>
- <label>${t('Загрузить из файла Word или Excel','Load from a Word or Excel file')}<input type="file" id="programmeInput" accept=".docx,.xlsx,.json"></label>
- ${lessons.length?`<label>${t('Сохранить в Word','Save as a Word document')}<select name="part"><option value="">${t('Все уроки курса','All lessons of the course')} · ${lessons.length}</option>${
-  parts.map(([key,name,own])=>`<option value="${h(key)}">${h(name)} · ${own.length}</option>`).join('')}</select></label>`:''}`,
- lessons.length?t('Сохранить в Word','Save as Word'):'',async data=>{
-  await save()
-  const chosen=data.part?parts.find(([key])=>key===data.part)[2]:lessons
-  const name=[C.language,...data.part?[]:[C.level],data.part?parts.find(([key])=>key===data.part)[1]:t('все уроки','all lessons')].join(' · ')
-  const {file}=await api('programme/save',{cid:C.id,lessons:chosen.map(l=>l.id),name})
-  const link=document.createElement('a')
-  link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file),x=>x.charCodeAt(0))],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}))
-  link.download=name.replace(/[\\/:*?"<>|]/g,'').slice(0,90)+'.docx'
-  link.click()
-  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
-  close();notice(t('Документ в папке загрузок браузера: ','The document is in your browser’s downloads folder: ')+link.download)
- })
+// One window for programmes: the language and the level on top, what there is for that pair below. That is the programmes of the
+// learner, what comes with the app and the files of the programmes folder, nothing of it twice.
+let shelf=null
+const shelfLevels=['zero',...levels]
+const learnerCourses=()=>S.courses.filter(c=>c.learnerId===C.learnerId)
+const learns=language=>learnerCourses().find(c=>c.language.toLowerCase()===language.toLowerCase())
+const zeroName=()=>t('С нуля','From zero')
+const shelfLevel=language=>{const c=learns(language);return !c?'A1':basicsOn(c)?'zero':c.level}
+
+async function chooseProgramme(language=C.language,level='',other=false){
+ const [lists,found]=await Promise.all([
+  Promise.all(learnerCourses().map(c=>contentApi('list',{cid:c.id}).then(list=>[c.id,list],()=>[c.id,draftsOf(c)]))),
+  api('programme/list').catch(()=>({folder:'',files:[]}))])
+ shelf={language,level:level||shelfLevel(language),lists:new Map(lists),files:found.files||[],other,base:C.baseLanguage||'Russian'}
+ modal(t('Выберите программу','Choose a programme'),'<div id="shelf"></div><input id="programmeInput" type="file" accept=".docx,.xlsx,.json" hidden>',
+  '',async data=>pickOther((data.other||'').trim()))
+ paintShelf()
  $('#programmeInput').onchange=e=>loadProgramme(e.target).catch(fail)
 }
-async function loadProgramme(field){
- const file=field.files[0],opened=C
- if(!file)return
- if(file.size>2.8e7)throw Error('PROGRAMME')
- const url=await new Promise((done,no)=>{const r=new FileReader;r.onload=()=>done(r.result);r.onerror=()=>no(Error('PROGRAMME'));r.readAsDataURL(file)})
- const data=await api('programme/load',{cid:C.id,file:url.slice(url.indexOf(',')+1)})
- field.value=''
+function pickOther(name){
+ if(!name||!languageLocale(name)&&name.length>50)return
+ const known=languageChoices.find(([en,,ru])=>[en,ru].some(x=>x.toLowerCase()===name.toLowerCase()))
+ shelf.language=learns(known?.[0]||name)?.language||known?.[0]||name
+ Object.assign(shelf,{level:shelfLevel(shelf.language),other:false})
+ paintShelf()
+}
+
+// The record of a language holds its lessons, vocabulary and progress. A new one enters the list when something is put into it.
+function recordFor(language,level,from={}){
+ const found=learns(language)
+ if(found)return found
+ const mine=from.baseLanguage||shelf?.base||C.baseLanguage||'Russian',base=mine.toLowerCase()===language.toLowerCase()?mine==='English'?'Russian':'English':mine
+ const c=course(C.name,language,from.locale||languageLocale(language)||'und',level==='zero'?'A1':level,'',base)
+ return Object.assign(c,{learnerId:C.learnerId,goals:C.goals,strictness:C.strictness??3,lessons:[]})
+}
+const enroll=c=>{if(!S.courses.includes(c))S.courses.push(c)}
+
+// How many lessons of a file are not here yet. A programme that is here as a copy with ids of its own counts as here.
+function newIn(file){
+ const lessons=learnerCourses().flatMap(c=>c.lessons),here=new Set(lessons.map(l=>l.id))
+ return lessons.some(l=>file.id&&l.programme?.origin===file.id)?0:file.lessons.filter(x=>!here.has(x)).length
+}
+const fileShown=file=>!!file.id&&(learnerCourses().some(c=>c.lessons.some(l=>l.programme?.id===file.id||l.programme?.origin===file.id))||
+ [...shelf.lists.values()].some(list=>list.some(job=>job.id===file.id)))
+const newFiles=(language,level)=>shelf.files.map((file,n)=>[file,n]).filter(([file])=>file.language.toLowerCase()===language.toLowerCase()&&file.level===level&&!fileShown(file)&&(newIn(file)||!file.lessons.length))
+
+// What comes with the app: ready-made B1 lessons of English and the first four lessons of English and French, explained in Russian.
+function builtIn(c,language,level){
+ const baseLanguage=c?.baseLanguage||shelf.base
+ if(level==='B1'&&offersB1({language,baseLanguage,level})&&!c?.lessons.some(l=>l.sample))
+  return ['shelf-ready',t('Готовые уроки','Ready-made lessons'),t('Идут вместе с приложением, ИИ не нужен','Come with the app, no AI needed')]
+ if(level==='A1'&&['English','French'].includes(language)&&baseLanguage==='Russian'&&!c?.lessons.some(l=>l.zeroStart))
+  return ['shelf-starter',t('Первые шаги','First steps'),t('4 готовых урока для начинающих, ИИ не нужен','4 ready-made lessons for beginners, no AI needed')]
+ return null
+}
+
+const shelfRow=(icon,name,facts,note,actions,on=false)=>`<div class="spread item shelfRow${on?' on':''}"><span class="tile ${on?'current':''}">${I(icon)}</span><div class="fill"><strong>${h(name)}</strong><small>${facts}</small>${note?`<small class="shelfFile">${h(note)}</small>`:''}</div><div class="row wrap shelfActions">${actions}</div></div>`
+const openButton=(act,name,on=false)=>B(act,on?t('Открыта','Open now'):t('Открыть','Open'),'',on?'smallbtn':'primary smallbtn',`aria-label="${t('Открыть','Open')} · ${h(name)}"${on?' aria-current="true"':''}`)
+
+function shelfRows(){
+ const {language,level}=shelf,c=learns(language),rows=[]
+ if(level==='zero'){
+  const on=c===C&&basicsOn()
+  if(c?.basics)rows.push(shelfRow('Ear',zeroName(),h(t(`Сессий: ${c.basics.n} из ${basicTotal}`,`${c.basics.n} of ${basicTotal} sessions done`)),'',openButton('shelf-basics',zeroName(),on),on))
+  return rows
+ }
+ const open=c===C&&!basicsOn()?openCourse()?.key:''
+ for(const x of c?courses(c,shelf.lists.get(c.id)||[]):[]){
+  if(x.level!==level)continue
+  const at=shelf.files.findIndex(file=>file.id===x.key),file=shelf.files[at],missing=file?newIn(file):0
+  const resume=x.job&&!builds.has(x.key)?B('shelf-resume:'+x.key,t('Дописать уроки','Write more lessons'),'','smallbtn'):''
+  const add=missing?B('shelf-file:'+at,t(`Добавить из файла: ${missing}`,`Add from the file: ${missing}`),'','smallbtn'):''
+  // The ready-made and the starter lessons come with the app, there is nothing to take elsewhere.
+  const keep=x.key==='ready'||x.key==='start'?'':B('shelf-save:'+x.key,t('Сохранить файл','Save file'),'','smallbtn',`aria-label="${t('Сохранить файл','Save file')} · ${h(x.title)}"`)
+  rows.push(shelfRow(x.job?'PencilLine':doneIn(x)===x.total?'Check':'BookOpen',x.title,h(courseFacts(x))+' · '+courseState(x),file?t('Файл: ','File: ')+file.file:'',
+   resume+add+keep+openButton('shelf-open:'+x.key,x.title,x.key===open),x.key===open))
+ }
+ const ready=builtIn(c,language,level)
+ if(ready)rows.push(shelfRow('BookOpen',ready[1],h(ready[2]),'',openButton(ready[0],ready[1])))
+ for(const [file,n] of newFiles(language,level)){
+  const name=programmeLabel({length:file.length,topic:file.topic,stage:file.stage})
+  const ready=file.lessons.length,size=file.total?[lessonsWord(file.total),ready<file.total?t(`готово ${ready} из ${file.total}`,`${ready} of ${file.total} ready`):'']:[]
+  rows.push(shelfRow('FolderOpen',name,h([...size,t('Файл из папки программ','A file in the programmes folder')].filter(Boolean).join(' · ')),file.file,openButton('shelf-file:'+n,name)))
+ }
+ return rows
+}
+
+function paintShelf(){
+ const box=$('#shelf')
+ if(!box)return
+ const {language,level,other}=shelf,c=learns(language),rows=shelfRows()
+ shelf.names=[...new Set([...learnerCourses().map(x=>x.language),language])]
+ const chip=(act,name,on,style='')=>B(act,name,'',style,`aria-pressed="${on}"`)
+ const has=v=>v==='zero'?!!c?.basics:c&&courses(c,shelf.lists.get(c.id)||[]).some(x=>x.level===v)||newFiles(language,v).length>0
+ const name=level==='zero'?zeroName():level,title=languageLabel(language)+' · '+name
+ const own=rows.length&&!builtIn(c,language,level)
+ const create=level==='zero'?c?.basics?'':B('shelf-new',t('Создать программу «С нуля»','Create the programme From zero'),'Plus','primary'):
+  own?B('shelf-new',t('Ещё одна программа','One more programme'),'Plus','outline'):B('shelf-new',t('Создать программу ','Create a programme at ')+level,'Plus','primary')
+ const label=(text,items)=>`<div class="row wrap goalIdeas shelfChips" role="group" aria-label="${text}"><b>${text}</b>${items}</div>`
+ box.innerHTML=label(t('Язык','Language'),shelf.names.map((x,n)=>chip('shelf-language:'+n,h(languageLabel(x)),x===language)).join('')+(other?'':B('shelf-other',t('Другой язык','Another language'),'Plus','more')))+
+ (other?`<div class="languageFields"><label>${t('Какой язык изучать?','Language to study')}<select id="shelfOther"><option value="">${t('Выберите язык','Choose a language')}</option>${languageChoices.filter(([x])=>!learns(x)).map(([x,,ru])=>`<option value="${x}">${h(t(ru,x))}</option>`).join('')}<option value="__other">${t('Другой язык','Another language')}</option></select></label>
+  <label id="shelfCustom" hidden>${t('Название языка','Language name')}<input name="other" maxlength="50"></label></div>`:'')+
+ (c||other?'':`<div class="languageFields"><label>${t('Язык объяснений для нового языка','Language of explanations for the new language')}<select id="shelfBase">${[...new Set([...languageChoices.map(x=>x[0]),shelf.base])].filter(x=>x!==language).map(x=>`<option value="${h(x)}" ${x===shelf.base?'selected':''}>${h(languageLabel(x))}</option>`).join('')}</select></label></div>`)+
+ label(t('Уровень','Level'),shelfLevels.map(v=>chip('shelf-level:'+v,v==='zero'?zeroName():v,v===level,has(v)?'has':'')).join(''))+
+ `<h3>${rows.length?t('Программы: ','Programmes: ')+h(title):h(t(`Для ${title} программы пока нет`,`No programme for ${title} yet`))}</h3>
+ ${rows.join('')}
+ ${rows.length?'':`<p>${level==='zero'?t('Для языка, которого вы совсем не знаете: слушаете и говорите вслух.','For a language you do not know at all: you listen and speak aloud.'):t('Уроки по вашим целям. Они появляются по одному, прежние программы остаются на месте.','Lessons for your goals. They arrive one by one, your other programmes stay.')}</p>`}
+ <div>${create}</div>
+ <div class="row wrap shelfFolder"><small class="fill">${info.folder?t('Файлы программ лежат в папке English Academy → Программы. Всё, что там есть, видно в этом списке.','Programme files are in the folder English Academy → Programmes. Everything in it shows in this list.'):t('Выберите папку, и каждая программа будет сохраняться в ней отдельным файлом.','Choose a folder and every programme is saved there as a file of its own.')}</small>
+ ${info.folder?B('shelf-folder',t('Открыть папку','Open folder'),'FolderOpen','smallbtn'):B('folder',t('Выбрать папку','Choose folder'),'FolderOpen','smallbtn')}${B('shelf-add',t('Добавить файл','Add file'),'Plus','smallbtn')}</div>`
+ if($('#shelfBase'))$('#shelfBase').onchange=e=>{shelf.base=e.target.value;paintShelf()}
+ const select=$('#shelfOther')
+ if(select){
+  select.onchange=()=>{const own=select.value==='__other';$('#shelfCustom').hidden=!own;if(own)$('#shelfCustom input').focus();else pickOther(select.value)}
+  select.focus()
+ }
+}
+
+// A copy of one programme for another computer, in a folder or on a USB stick of the learner's choice.
+function saveProgramme(c,key){
+ folderPicker({title:t('Куда сохранить программу?','Where to save the programme?'),button:t('Сохранить сюда','Save here'),from:'',
+  busy:t('Создаю документ…','Writing the document…'),chosen:current=>t('Документ будет в ','The document goes to ')+current.path,
+  hint:t('Выберите папку или флешку. Туда ляжет один документ Word со всей программой.','Choose a folder or a USB stick. One Word document with the whole programme goes there.'),
+  save:async path=>{
+   const {file}=await api('programme/save',{cid:c.id,key,path})
+   modal(t('Программа сохранена','Programme saved'),`<p class="break">${h(file)}</p>
+   <p>${t('Чтобы перенести программу, скопируйте этот документ на другой компьютер. Там нажмите кнопку «Программа», затем «Добавить файл».','To move the programme, copy this document to the other computer. There select the Programme button, then Add file.')}</p>
+   ${B('close',t('Готово','Done'),'','primary')}`)
+  }})
+}
+
+// Opens a programme of a course: its language, level and settings with it.
+async function openProgramme(c,key,where=['lesson','basics'].includes(screen)?'home':screen){
+ close();enroll(c)
+ if(c!==C){leave();S.cid=c.id;C=c}
+ if(key==='basics')await addBasics(C)
+ else{
+  if(basicsOn())C.basics.done=dateKey()
+  C.of??=openCourse()?.key // the settings in use belong to the programme that was open
+  C.programme=key
+  followProgramme()
+  await loadDrafts()
+  followProgramme()
+ }
+ await save();await go(where)
+}
+
+async function shelfAction(act,value){
+ if(!shelf)return
+ if(act==='shelf-language'){Object.assign(shelf,{language:shelf.names[+value],level:shelfLevel(shelf.names[+value]),other:false});return paintShelf()}
+ if(act==='shelf-level'){shelf.level=value;return paintShelf()}
+ if(act==='shelf-other'){shelf.other=true;return paintShelf()}
+ if(act==='shelf-add')return $('#programmeInput').click()
+ if(act==='shelf-folder')return api('programme/folder')
+ if(act==='shelf-save')return saveProgramme(learns(shelf.language),value)
+ if(act==='shelf-file')return loadProgramme(shelf.files[+value])
+ const {language,level}=shelf
+ if(act==='shelf-basics')return openProgramme(learns(language),'basics')
+ if(act==='shelf-open')return openProgramme(learns(language),value)
+ if(act==='shelf-resume'){await openProgramme(learns(language),value);return handle('content-resume:'+value)}
+ if(act==='shelf-ready'||act==='shelf-starter'){
+  const ready=act==='shelf-ready',c=recordFor(language,ready?'B1':'A1')
+  c.of??=openCourse(courses(c,[]),c)?.key
+  c.level=ready?'B1':'A1'
+  if(ready)extendB1(c);else await addStarterLessons(c)
+  return openProgramme(c,ready?'ready':'start')
+ }
+ if(act==='shelf-new'){
+  if(level==='zero'){close();return basicsSetup(false,language)}
+  return openContentGeneration(false,null,null,recordFor(language,level),level)
+ }
+}
+
+// A programme from a file: one that was chosen, or one of the programmes folder. It opens in the course of its language, which is
+// added if the learner has none. What is here already is not added again, a newer file adds what is missing.
+async function loadProgramme(from){
+ let request
+ if(from instanceof HTMLInputElement){
+  const file=from.files[0]
+  if(!file)return
+  if(file.size>2.8e7)throw Error('PROGRAMME')
+  const url=await new Promise((done,no)=>{const r=new FileReader;r.onload=()=>done(r.result);r.onerror=()=>no(Error('PROGRAMME'));r.readAsDataURL(file)})
+  request={file:url.slice(url.indexOf(',')+1)}
+  from.value=''
+ }else request={name:from.file}
+ const opened=C,data=await api('programme/load',{cid:C.id,...request})
  if(C!==opened||!dialog.open)return
- // The newest course in the file sets the level, the ready-made lessons only when there is nothing else.
- const main=data.lessons.filter(l=>l.kind==='course'),own=main.findLast(l=>l.programme)||main[0]
- const level=[own&&levelOf(own,data),data.level].find(x=>levels.includes(x))
- const same=x=>x.toLowerCase()===data.language.toLowerCase(),mine=S.courses.find(c=>c.learnerId===C.learnerId&&same(c.language))
- if(own?.programme&&mine?.lessons.some(l=>l.title===own.title&&l.programme?.created===own.programme.created)&&
-  !confirm(t('Этот курс у вас уже есть. Добавить ещё одну копию?','You already have this course. Add another copy?')))return
- let into=mine
- if(!into){
-  const base=C.baseLanguage||'Russian'
-  into=course(C.name,data.language,data.locale||languageLocale(data.language)||'und',level||'B1','',same(base)?data.baseLanguage:base)
-  Object.assign(into,{learnerId:C.learnerId,goals:C.goals,strictness:C.strictness??3})
-  await addStarterLessons(into)
-  if(C!==opened||!dialog.open)return
-  S.courses.push(into)
- }
+ const main=data.lessons.filter(l=>l.kind==='course'),level=levels.includes(data.level)?data.level:'A1'
+ let into=data.here&&S.courses.find(c=>c.id===data.here.cid)
+ into||=learns(data.language)
+ const added=!into
+ into||=recordFor(data.language,level,data)
+ into.of??=openCourse(courses(into,[]),into)?.key
  // The ready-made lessons come with the app. The ones that are here already are not added again.
- const here=new Map(into.lessons.filter(l=>l.unit&&!l.programme).map(l=>[l.unit,l.id]))
- let text=JSON.stringify(data.lessons.filter(l=>l.programme||!here.has(l.unit)))
- for(const l of data.lessons)if(!l.programme&&here.has(l.unit))text=text.replaceAll(l.id,here.get(l.unit))
- const fresh=JSON.parse(text),before=into.level
- close()
- if(into!==C)await switchTo(into)
- C.lessons.push(...fresh)
- if(own)C.programme=courseKey(own)
- if(level){
-  if(basicsOn()&&!own?.zeroStart)C.basics.done=dateKey()
-  C.level=level
+ const have=new Set(into.lessons.map(l=>l.id)),units=new Map(into.lessons.filter(l=>l.unit&&!l.programme).map(l=>[l.unit,l.id]))
+ const twins=data.lessons.filter(l=>l.unit&&!l.programme&&units.has(l.unit))
+ let text=JSON.stringify(data.here&&!data.here.exact?[]:data.lessons.filter(l=>!twins.includes(l)&&!have.has(l.id)))
+ for(const l of twins)text=text.replaceAll(l.id,units.get(l.unit))
+ const fresh=JSON.parse(text)
+ for(const l of fresh)l.level??=l.sample?'B1':level
+ into.lessons.push(...fresh)
+ const newest=main.findLast(l=>l.programme)||main[0]
+ const key=data.here?.key||(newest?courseKey(newest):data.draft?.id)
+ if(!data.here&&Object.keys(data.settings).length){
+  if(added)Object.assign(into,data.settings,{of:key})
+  else(into.kept??={})[key]={...Object.fromEntries(programmeSettings.map(x=>[x,into[x]])),...data.settings}
  }
- await save();await go('course')
- notice([C.language+' · '+C.level,fresh.length?t('добавлено уроков: ','lessons added: ')+fresh.length:t('эти уроки у вас уже есть','you already have these lessons'),
-  mine&&before!==C.level?t('уровень изменён с ','level changed from ')+before:'',
-  data.baseLanguage!==(C.baseLanguage||'Russian')?t('объяснения в уроках — ','explanations in the lessons: ')+data.baseLanguage:''].filter(Boolean).join('. ')+'.')
+ if(added)into.level=level
+ enroll(into)
+ if(data.draft&&!(data.here&&!data.here.exact)){
+  await save()
+  try{await contentApi('adopt',{cid:into.id,draft:data.draft,settings:data.settings})}
+  catch(err){fail(err)}
+ }
+ await openProgramme(into,key,'course')
+ notice([languageLabel(into.language)+' · '+into.level,fresh.length?t('Добавлено уроков: ','Lessons added: ')+fresh.length:data.here?t('Эта программа у вас уже есть','You already have this programme'):t('Программа добавлена','Programme added'),
+  data.baseLanguage!==(into.baseLanguage||'Russian')?t('Объяснения в уроках — ','Explanations in the lessons: ')+data.baseLanguage:''].filter(Boolean).join('. ')+'.')
 }
 
 async function upgradeLesson(l){

@@ -33,6 +33,7 @@ async function open(browser,{ears=true}={}){
   if(name==='api/status')return r.fulfill({json:status})
   if(name==='api/save'){box.state=d.state;return r.fulfill({json:{rev:++box.rev,status:'off'}})}
   if(name==='api/content/list')return r.fulfill({json:[]})
+  if(name==='api/programme/list')return r.fulfill({json:{folder:'',files:[]}})
   if(name==='api/writers')return r.fulfill({json:{models:[{value:'plan|ChatGPT|m',name:'M',provider:'ChatGPT',mode:'plan',tier:3,best:true}],selected:'plan|ChatGPT|m',claude:true}})
   if(name==='api/basics'){
    box.asked.push(d.topic)
@@ -248,13 +249,12 @@ const checks={
   assert.ok((await p.locator('#modalMsg').innerText()).includes('5'))
   await p.check('[name=topic-hotel]');await p.click('dialog [type=submit]');await p.waitForFunction(()=>!dialog.open)
   assert.deepEqual(await p.evaluate(()=>[C.basics.topics.includes('hotel'),C.basics.topics.includes('shop'),C.basics.topics[3],basicMissing()]),[true,false,'cafe',['hotel']])
-  assert.ok((await p.locator('#look .learner').getAttribute('title'))&&await p.evaluate(()=>document.querySelector('#look').textContent.includes('С нуля')))
-  // Another level closes the course, "From zero" opens it again with its progress.
-  for(const [level,on] of [['A2',false],['zero',true]]){
-   await p.evaluate(()=>handle('edit'));await p.selectOption('dialog [name=level]',level);await p.click('dialog [type=submit]');await p.waitForFunction(()=>!dialog.open)
-   assert.deepEqual(await p.evaluate(()=>[basicsOn(),!!C.basics.words['cafe-1']]),[on,true])
+  assert.ok(await p.locator('.programmeButton').innerText().then(x=>x.includes('С нуля')))
+  // An A1 programme closes the course, "From zero" opens it again with its progress.
+  for(const [level,open,on] of [['A1','shelf-open:start',false],['zero','shelf-basics',true]]){
+   await p.click('.programmeButton');await p.click(`dialog [data-do="shelf-level:${level}"]`);await p.click(`dialog [data-do="${open}"]`);await p.waitForFunction(()=>!dialog.open)
+   assert.deepEqual(await p.evaluate(()=>[basicsOn(),!!C.basics.words['cafe-1'],C.level]),[on,true,'A1'])
   }
-  await p.evaluate(()=>handle('plan'));assert.ok(await p.locator('dialog [data-do=basics]').isVisible());await p.keyboard.press('Escape')
   // Sam keeps to the known phrases, in a conversation of its own.
   await p.evaluate(async()=>{C.basics.last={ids:[],missed:[]};await talkBasics()})
   assert.deepEqual(await p.evaluate(()=>[L.kind,L.zeroStart,L.phrases.length,screen]),['free',true,1,'lesson'])

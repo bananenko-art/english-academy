@@ -21,6 +21,7 @@ async function open(browser,view,size){
   if(name==='api/status')return r.fulfill({json:status})
   if(name==='api/save'){box.state=r.request().postDataJSON().state;return r.fulfill({json:{rev:++box.rev,status:'off'}})}
   if(name==='api/usage'||name==='api/content/list')return r.fulfill({json:[]})
+  if(name==='api/programme/list')return r.fulfill({json:{folder:'',files:[]}})
   if(name==='api/content/dates')return r.fulfill({json:{}})
   if(name==='api/writers')return r.fulfill({json:{models:[]}})
   if(name==='api/content/start'){box.started.push(r.request().postDataJSON());return r.fulfill({status:400,json:{error:'LIMIT'}})}

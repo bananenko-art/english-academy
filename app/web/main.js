@@ -280,7 +280,7 @@ function paintLook(){
  page.dataset.mascot=mascot()
  $('meta[name=theme-color]')?.setAttribute('content',getComputedStyle(document.body).backgroundColor) // the title bar of the window
  const colour=t('Цвет','Colour')
- const html=`${appTools()}${learnerButton()}<div class="viewSwitch" role="group" aria-label="${t('Вид страниц','Page layout')}">${
+ const html=`${appTools()}${bookView()&&screen!=='lesson'?programmeButton():''}${learnerButton()}<div class="viewSwitch" role="group" aria-label="${t('Вид страниц','Page layout')}">${
   [['side','PanelLeft',t('Меню','Menu')],['book','BookOpen',t('Книга','Book')]].map(([key,icon,name])=>B('view:'+key,`<span>${name}</span>`,icon,'',`title="${name}"`)).join('')}</div>
  <button type="button" class="colourButton" popovertarget="palette" aria-label="${colour}" title="${colour}"></button>
  <div id="palette" popover role="group" aria-label="${colour}">${Object.entries(accentNames).map(([key,name])=>B('accent:'+key,`<i>${I('Check',18)}</i>${t(...name)}`,'',key)).join('')}</div>`
@@ -327,6 +327,7 @@ function drawPage(){
  const page=document.documentElement
  page.lang=S.ui
  page.dataset.screen=screen
+ followProgramme()
  paintLook()
  $('header').innerHTML=screen==='lesson'?lessonMenu(L):bookView()?bookMenu():sideMenu()
  main.innerHTML=({home,course:courseView,lesson:classroom,words:wordView,progress:progress,flash:flashView,letters:lettersPage,speaking:speakingView,basics:basicsView})[screen]()
@@ -353,7 +354,14 @@ function tutorButton(){
  return B('provider',`<span>${kind}</span>`,'Tutor'+kind,'tutorNow'+(on?'':' off'),`title="${on?t('Преподаватель','Tutor')+' · '+h(model):t('Преподаватель не подключён','No tutor connected')}" aria-label="${on?t('Преподаватель','Tutor')+' · '+h(model):t('Преподаватель не подключён','No tutor connected')}"`)
 }
 const appTools=()=>tutorButton()+B('lang',S.ui==='ru'?'EN':'RU','Languages','',`title="${S.ui==='ru'?'English':'Русский'}"`)+iconBtn('settings','Settings',t('Настройки','Settings'))+iconBtn('quit','Power',t('Закрыть приложение','Close the application'))
-const learnerButton=()=>B('profiles',`<span class="avatar">${h(displayName(C)[0].toUpperCase())}</span><span class="fill"><b>${h(displayName(C).slice(0,24))}</b><small>${h(C.language)} · ${h(levelName())}</small></span>${I('ChevronDown',15)}`,'','learner',`title="${t('Ученики и языки','Learners and languages')}"`)
+const learnerButton=()=>B('profiles',`<span class="avatar">${h(displayName(C)[0].toUpperCase())}</span><span class="fill"><b>${h(displayName(C).slice(0,24))}</b></span>${I('ChevronDown',15)}`,'','learner',`title="${t('Ученики и языки','Learners and languages')}"`)
+// The one way to choose, make or load a programme. At the side it stands under the name of the app, in the book in the top right corner.
+function programmeButton(){
+ const zero=basicsOn(),own=zero?null:openCourse()
+ const pair=`<span class="pairLanguage">${h(languageLabel(C.language))} · </span>${h(levelName())}`,name=zero?t('50 коротких сессий','50 short sessions'):own?own.title:t('Выбрать программу','Choose a programme')
+ const hint=t('Выбрать программу','Choose a programme')+': '+h(languageLabel(C.language))+' · '+h(levelName())
+ return B('pick',`<span class="fill"><small>${t('Программа','Programme')}</small><b>${pair}</b><small class="pairName">${h(name)}</small></span><span class="slimIcon">${I('ListChecks',18)}</span>${I('ChevronDown',16)}`,'','programmeButton',`title="${hint}" aria-label="${hint}" aria-haspopup="dialog"`)
+}
 const courseCount=()=>{const own=openCourse();return own?`<small>${doneIn(own)} / ${own.total}</small>`:''}
 const wordCount=()=>C.words.length?`<small>${C.words.length}</small>`:''
 const lettersOffered=()=>letterSet()&&lowLevel(C.level)
@@ -361,8 +369,8 @@ const waitingTrainer=()=>trainers().filter(x=>!x.done).at(-1)
 function sideMenu(){
  const page={flash:'words',basics:'home'}[screen]||screen,waiting=waitingTrainer()
  const link=(act,icon,name,extra='')=>menuItem(act,icon,name,extra,page===act)
- return `<div class="bar"><div class="menuTop" data-scroll="menu">${logo()}
- <nav aria-label="${t('Страницы','Pages')}">${link('home','Home',t('Главная','Home'))}${link('course','BookOpen',t('Мой курс','Course'),courseCount())}${link('plan','Plus',t('Новый курс','New course'))}${link('words','Layers3',t('Словарь','Vocabulary'),wordCount())}${lettersOffered()?link('letters','AudioLines',t('Буквы и звуки','Letters and sounds')):''}${link('progress','ChartSpline',t('Прогресс','Progress'))}</nav>
+ return `<div class="bar"><div class="menuTop" data-scroll="menu">${logo()}${programmeButton()}
+ <nav aria-label="${t('Страницы','Pages')}">${link('home','Home',t('Главная','Home'))}${link('course','BookOpen',t('Мой курс','Course'),courseCount())}${link('words','Layers3',t('Словарь','Vocabulary'),wordCount())}${lettersOffered()?link('letters','AudioLines',t('Буквы и звуки','Letters and sounds')):''}${link('progress','ChartSpline',t('Прогресс','Progress'))}</nav>
  <div class="menuGroup"><small>${t('Разговор','Speak')}</small>
  ${link('trainer-new','MessagesSquare',t('Разговорный тренажёр','Conversation practice'),liveTag())}
  ${waiting?link('trainer-open:'+waiting.id,'Play',t('Продолжить: ','Resume: ')+h(waiting.title)):''}
@@ -402,24 +410,6 @@ async function go(where){
  draw()
  if(['course','home'].includes(where))await loadDrafts()
 }
-const planButton=style=>B('plan',t('Новый курс','New course'),'Plus',style)
-const pickButton=style=>B('pick',t('Выбрать','Select'),'ListChecks',style,`title="${t('Все языки и курсы','All languages and courses')}"`)
-const fileButton=style=>B('programme-file',t('Сохранить или загрузить','Save or load'),'FolderOpen',style,`title="${t('Программа в файле','The programme as a file')}"`)
-// Everything that makes, brings in or changes a course.
-function courseMenu(){
- const option=(act,icon,name,text='')=>B(act,`<span>${name}${text?`<small>${text}</small>`:''}</span>${text?I('ChevronRight'):''}`,icon,'white drillOption')
- const about={full:['BookOpen',t('Главная грамматика уровня и самые разные ситуации','The main grammar of the level in a wide range of situations')],
-  recap:['RotateCcw',t('Вдвое короче. Самое нужное на уровне и общая проверка в конце','Half the size. The essentials of the level with one review at the end')],
-  topic:['MessagesSquare',t('Связанные уроки на одну тему, упор на лексику','Connected lessons on a single topic, mainly vocabulary')]}
- modal(t('Новый курс','New course'),`<p>${h(C.language)} · ${h(C.level)}. ${t('Новый курс появится отдельно в «Моих курсах». Пройденное сохранится.','The new course gets its own place in My courses. Your progress is kept.')}</p>
- ${programmeLengths.map(([key,ru,en])=>option('plan:'+key,about[key][0],t(ru,en),about[key][1])).join('')}
- ${option('basics','Ear',t('С нуля · 50 коротких сессий','From zero · 50 short sessions'),t('Для языка, которого вы совсем не знаете: слушаете и говорите','For a language you do not know at all: you listen and speak'))}
- <h3>${t('Другие действия','More')}</h3>
- <div class="grid2">${option('programme-file','FolderOpen',t('Сохранить или загрузить','Save or load'))}
- ${option('topic','NotebookPen',t('Один урок: своя тема, диктант, слушание','One lesson: your topic, dictation, listening'))}
- ${option('edit','SlidersHorizontal',t('Уровень и цели','Level and goals'))}
- ${option('newlang','Languages',t('Курс другого языка','Another language'))}</div>`)
-}
 const lessonLabel=l=>l.done?t('Открыть','Review'):l.started?t('Продолжить урок','Resume lesson'):t('Начать урок','Start lesson')
 const pausedState=()=>`<span class="lessonState" role="status">${t('Урок на паузе','Lesson paused')}</span>`
 function lessonClock(l){
@@ -445,7 +435,7 @@ function programmeOverview(current){
  return `<section class="card programme" id="courseBoard">
   <div class="spread wrap"><div class="fill"><h2>${own?h(own.title):t('План занятий','Lesson plan')}</h2>${own?`<small>${h(courseFacts(own))} · ${courseState(own)}</small>`:''}</div>
    <div class="row tight">${moreLessons(own)}${lessons.indexOf(current)>5?B('current-row',t('К текущему','Current lesson'),'Target','smallbtn'):''}
-   ${B('course',(courses().length>1?t('Выбрать курс','Choose a course'):t('Страница курса','Course page'))+I('ArrowRight',16),'','smallbtn')}</div>
+   ${B('course',t('Страница курса','Course page')+I('ArrowRight',16),'','smallbtn')}</div>
   </div>
   ${rows?`<div class="programmeHead"><span>№</span><span>${t('Урок','Lesson')}</span><span>${t('Грамматика','Grammar')}</span><span>${t('Лексика','Vocabulary')}</span></div>${rows}`:list([])}
  </section>`
@@ -497,6 +487,12 @@ function programmeLabel(p){
 }
 // The courses of this language: every programme the learner has made, the lessons that came with the app and those still being written.
 // Newest first. A programme that is being written has its draft in job.
+// A single lesson may be adapted to another level, so a programme without a level of its own goes by most of its lessons.
+function programmeLevel(lessons,job,c){
+ const set=job?.level||lessons.find(l=>l.programme?.level)?.programme.level
+ if(set)return set
+ return [...Map.groupBy(lessons,l=>levelOf(l,c))].sort((a,b)=>b[1].length-a[1].length)[0]?.[0]||c.level
+}
 const courseKey=l=>l.programme?.id||(l.unit?'ready':l.zeroStart?'start':'own')
 const draftsOf=c=>drafts.cid===c.id?drafts.list:[]
 const draftOf=(key,c=C,list=draftsOf(c))=>{const job=builds.get(key)?.job||list.find(x=>x.id===key);return job&&(job.cid||c.id)===c.id&&!job.custom&&!job.replace&&job.state!=='published'?job:null}
@@ -509,12 +505,27 @@ function courses(c=C,list=draftsOf(c)){
   const job=draftOf(key,c,list),from=lessons[0]?.programme||(job?{length:job.length,topic:job.topic,stage:job.stage,created:job.created}:null)
   return {key,lessons,job,created:from?.created||job?.created||'',length:from?.length||'',topic:from?.topic||'',stage:from?.stage,
    short:c.lessons.filter(l=>l.kind==='practice'&&lessons.some(x=>x.id===l.after)),
-   level:lessons[0]?levelOf(lessons[0],c):job?.level||c.level,total:Math.max(lessons.length,job?.count||0),
+   level:programmeLevel(lessons,job,c),total:Math.max(lessons.length,job?.count||0),
    title:key==='ready'?t('Готовые уроки','Ready-made lessons'):key==='start'?t('Первые шаги','First steps'):programmeLabel(from)}
  }).sort((a,b)=>(rank[a.key]||0)-(rank[b.key]||0)||String(b.created).localeCompare(String(a.created)))
 }
-function openCourse(all=courses()){
- return all.find(x=>x.key===C.programme)||all.find(x=>x.lessons.some(l=>l.id===C.current))||all.find(x=>x.lessons.some(l=>!l.done))||all[0]
+function openCourse(all=courses(),c=C){
+ return all.find(x=>x.key===c.programme)||all.find(x=>x.lessons.some(l=>l.id===c.current))||all.find(x=>x.lessons.some(l=>!l.done))||all[0]
+}
+// Opening a programme brings its level and its own goals, tutor instructions and strictness. Those of the open one are in the course
+// itself, where the tutor reads them, the others wait in C.kept. C.of tells whose are in use.
+const programmeSettings=['goals','prompt','strictness']
+function followProgramme(){
+ if(basicsOn())return
+ const all=courses(),own=openCourse(all)
+ // The chosen programme may be one whose draft is not known yet or has no lesson titles yet.
+ if(!own||C.programme&&own.key!==C.programme&&(drafts.cid!==C.id||draftOf(C.programme)))return
+ if(C.of!==own.key){
+  if(C.of)(C.kept??={})[C.of]=Object.fromEntries(programmeSettings.map(x=>[x,C[x]]))
+  Object.assign(C,C.kept?.[own.key])
+  C.of=own.key
+ }
+ if(levels.includes(own.level))C.level=own.level
 }
 const courseOf=l=>courses().find(x=>x.lessons.includes(l))
 const doneIn=x=>x.lessons.filter(l=>l.done).length
@@ -546,38 +557,13 @@ function courseLessons(x){
   <span class="tile ${here(items)?'current':''}">${items.every(l=>l.done)?I('Check'):I('BookOpen')}</span><span class="fill">${h(title)}</span><small>${items.filter(l=>l.done).length} / ${items.length}</small>${I('ChevronDown',18)}</summary>
   <div class="moduleBody">${list(withShort(x,items))}</div></details>`).join('')
 }
-const choiceRow=(act,icon,title,facts,state,on)=>B(act,`<span class="tile ${on?'current':''}">${I(icon)}</span><span class="fill"><b>${h(title)}</b>${facts?`<small>${h(facts)}</small>`:''}<small class="green">${state}</small></span>`,'',on?'on':'',on?'aria-current="true"':'')
-const courseRow=(act,x,on)=>choiceRow(act,x.job?'PencilLine':doneIn(x)===x.total?'Check':'BookOpen',x.title,courseFacts(x),courseState(x),on)
-const courseChoice=(all,own)=>all.map(x=>courseRow('programme:'+x.key,x,x===own)).join('')
-// Every language of the learner with its courses, to go to any of them at once. The drafts tell which courses are still being written.
-async function pickDialog(){
- const mine=S.courses.filter(c=>c.learnerId===C.learnerId)
- const lists=await Promise.all(mine.map(c=>contentApi('list',{cid:c.id}).catch(()=>draftsOf(c))))
- const group=(c,n)=>{
-  const all=courses(c,lists[n]),here=c===C,open=here&&!basicsOn(c)?openCourse()?.key:''
-  const rows=all.map(x=>courseRow(`pick:${c.id}:${x.key}`,x,x.key===open))
-  if(basicsOn(c))rows.unshift(choiceRow('pick:'+c.id,'Ear',t('С нуля','From zero'),'',t(`Сессий: ${c.basics.n} из ${basicTotal}`,`${c.basics.n} of ${basicTotal} sessions done`),here))
-  if(!rows.length)rows.push(choiceRow('pick:'+c.id,'BookOpen',t('Открыть','Open'),'',t('Курсов пока нет','No courses yet'),here))
-  return `<div><h3>${h(languageLabel(c.language))} · ${h(levelName(c))}</h3><div class="moduleList">${rows.join('')}</div></div>`
- }
- modal(t('Выбрать курс','Choose a course'),mine.map(group).join(''))
-}
-async function pickCourse(cid,key){
- const c=S.courses.find(x=>x.id===cid),where=screen
- if(!c)return
- close()
- if(c!==C){leave();S.cid=c.id;C=c}
- if(key)C.programme=key
- await save();await go(where)
-}
 const courseHead=x=>`<small>${h(courseFacts(x))} · ${courseState(x)}</small>${courseGoals(x)}${courseMeter(x)}`
-// Side menu: the courses on the left, the chosen one on the right. In the book the courses open above its lessons.
+// The open programme with its lessons. Another one is chosen with the programme button.
 function courseBoard(){
- const all=courses(),own=openCourse(all),several=all.length>1
+ const own=openCourse()
  if(!own)return `<section id="courseBoard"${bookView()?'':' class="card"'}>${list([])}</section>`
- if(bookView())return `<div id="courseBoard">${several?`<details class="module coursePicker"><summary><span class="fill"><b>${h(own.title)}</b></span><small>${t('Выбрать курс','Choose a course')} · ${all.length}</small>${I('ChevronDown',18)}</summary><nav class="moduleList" aria-label="${t('Мои курсы','My courses')}">${courseChoice(all,own)}</nav></details>`:`<h2 class="mt">${h(own.title)}</h2>`}${courseHead(own)}${courseLessons(own)}</div>`
- return `<div class="moduleBoard${several?'':' alone'}" id="courseBoard">${several?`<nav class="card moduleList" aria-label="${t('Мои курсы','My courses')}"><h2>${t('Мои курсы','My courses')}</h2>${courseChoice(all,own)}</nav>`:''}
- <section class="card"><h2>${h(own.title)}</h2>${courseHead(own)}${courseLessons(own)}</section></div>`
+ const content=`${courseHead(own)}${courseLessons(own)}`
+ return bookView()?`<div id="courseBoard"><h2 class="mt">${h(own.title)}</h2>${content}</div>`:`<section class="card mt" id="courseBoard"><h2>${h(own.title)}</h2>${content}</section>`
 }
 // Repaints the courses when a draft has moved on, but not on every section.
 let boardSign=''
@@ -589,8 +575,7 @@ function paintCourses(){
  if(screen==='home')draw();else board.outerHTML=courseBoard()
 }
 function lessonActions(l){
- if(!l&&moreLessons(openCourse()))return moreLessons(openCourse(),'primary')+B('course',t('Выбрать курс','Choose a course'),'BookOpen','white')
- if(!l)return (courses().length>1||openCourse()?.job?B('course',t('Выбрать курс','Choose a course'),'BookOpen','primary'):'')+planButton(openCourse()?'white':'primary')
+ if(!l){const more=moreLessons(openCourse(),'primary');return more+B('pick',t('Выбрать программу','Choose a programme'),'ListChecks',more?'white':'primary')}
  const later=isPractice(l)&&afterShort(l),skip=later?B('start:'+later.id,t('Сразу к уроку: ','Skip to: ')+h(later.title),'ArrowRight','white'):''
  const enabled=planMode()&&(cfg()||readyLive())
  const talk=enabled?(l.started?t('Продолжить с голосом','Continue with voice'):t('Начать с голосом','Start with voice'))+(readyLive()?' · Live':''):
@@ -618,8 +603,8 @@ function noLesson(){
  if(own?.job?.resting&&own.lessons.length&&!builds.has(own.key))return [t('Готовые уроки пройдены','You have done all the lessons written so far'),t('Создайте следующие. ИИ учтёт пройденные уроки, слова и ваши ошибки.','Write the next ones. The AI takes the lessons, the words and your mistakes into account.')]
  if(own?.job)return builds.has(own.key)?[t('Урок создаётся','Your lesson is being written'),t('Он откроется здесь сам. Приложение должно оставаться открытым, свернуть его можно.','It will appear here by itself. Keep the app open, you can minimise it.')]:
   [t('Создание курса на паузе','Writing is paused'),t('Продолжить можно на странице курса.','You can continue it on the course page.')]
- if(own)return [t('Курс пройден','You have finished this course'),t('Выберите другой курс или создайте следующий: он учтёт всё пройденное.','Choose another course or create the next one. It will build on everything you have done.')]
- return [t('Новая программа','A new course'),t('Составьте план занятий с учётом вашего уровня и целей.','Build a plan for your level and goals.')]
+ if(own)return [t('Курс пройден','You have finished this course'),t('Выберите другую программу или создайте следующую: она учтёт всё пройденное.','Choose another programme or create the next one. It will build on everything you have done.')]
+ return [t('Уроков пока нет','No lessons yet'),t('Выберите программу или создайте новую под свой уровень и цели.','Choose a programme or make one for your level and goals.')]
 }
 function lessonCard(l){
  return `<section class="hero"><div class="copy">
@@ -662,14 +647,14 @@ function weekCard(){
  return `<section class="card weekly"><h2>${t('Эта неделя','This week')}</h2>
  <div class="week">${week.map(x=>`<div><small>${x.toLocaleString(S.ui,{weekday:'short'})}</small><span class="dot ${C.activity[dateKey(x)]?'current':''} ${dateKey(x)===dateKey()?'today':''}">${C.activity[dateKey(x)]?I('Check',16):x.getDate()}</span></div>`).join('')}</div>
  <div class="stats"><div><b>${Math.round(minutes/60)}</b><small>${t('минут','minutes')}</small></div><div><b>${week.filter(x=>C.activity[dateKey(x)]).length}/7</b><small>${t('дней','days')}</small></div><div><b>${C.lessons.filter(x=>x.kind!=='trainer'&&week.some(a=>dateKey(a)===x.finished)).length}</b><small>${t('уроков','lessons')}</small></div></div>${levelLine()}
- <div class="weekActions">${cardCount()?B('cards',t('Карточки','Flashcards')+' · '+cardCount(),'Layers3','outline'):''}${bookView()?'':planButton('outline')}</div></section>`
+ <div class="weekActions">${cardCount()?B('cards',t('Карточки','Flashcards')+' · '+cardCount(),'Layers3','outline'):''}</div></section>`
 }
 function home(){
  const l=actLesson()
  const zero=basicsOn(),card=()=>zero?basicsCard():lessonCard(l)
  if(!bookView())return `${greeting()}${homeSetup()}${card()}
  <div class="homeGrid">${zero?basicsBoard():programmeOverview(l)}<aside class="homeTools">${weekCard()}</aside></div>${homeNote()}`
- return spread(pageBody(`<div class="spread wrap contentsHead"><h1>${t('Содержание','Contents')}</h1><div class="row wrap tight">${planButton('smallbtn')}${B('topic',t('Урок на свою тему','Custom lesson'),'NotebookPen','smallbtn')}${fileButton('smallbtn')}${pickButton('smallbtn')}</div></div>
+ return spread(pageBody(`<div class="spread wrap contentsHead"><h1>${t('Содержание','Contents')}</h1><div class="row wrap tight">${B('topic',t('Урок на свою тему','Custom lesson'),'NotebookPen','smallbtn')}${B('edit',t('Настройки программы','Programme settings'),'SlidersHorizontal','smallbtn')}</div></div>
  <div id="courseDrafts">${draftRows()}</div>${zero?basicsBoard():''}${zero&&!regular().length?'':courseBoard()}${missingB1()}${otherLessons()}`),
  pageBody(greeting()+homeSetup()+card()+weekCard()+homeNote()),'contents')
 }
@@ -681,7 +666,7 @@ function otherLessons(){
 }
 function courseView(){
  if(bookView())return home()
- return `<div class="spread mb wrap courseHeader"><div class="fill"><h1>${t('Мой курс','My course')}</h1></div><div class="row wrap">${B('edit',h(C.language)+' · '+h(levelName()),'SlidersHorizontal','white')}${fileButton('white')}${planButton('primary')}${pickButton('white')}</div></div>
+ return `<div class="spread mb wrap courseHeader"><div class="fill"><h1>${t('Мой курс','My course')}</h1></div><div class="row wrap">${B('edit',t('Настройки программы','Programme settings'),'SlidersHorizontal','white')}</div></div>
  <div id="courseDrafts">${draftRows()}</div>${basicsOn()?basicsBoard():''}${basicsOn()&&!regular().length?'':courseBoard()}${missingB1()}${otherLessons()}`
 }
 function wordView(){
@@ -1285,6 +1270,7 @@ function enterLesson(l){
  if(!l.done&&l.kind==='course'){C.current=l.id;C.programme=courseKey(l)}
  const own=!l.done&&isPractice(l)&&courses().find(x=>x.short.includes(l))
  if(own){C.current=l.id;C.programme=own.key}
+ followProgramme()
  if(!l.done&&!l.pending)recoverDraft(l)
  if(!l.started){l.started=true;if(!['trainer','demo'].includes(l.kind))l.words.forEach(wordsAdd)}
 }
@@ -1487,7 +1473,7 @@ function settings(advanced=false){
  <small>${t('Ключи общие для профилей этого пользователя Windows. Запросы и голос могут оплачиваться отдельно. Тарифы применяются к новым занятиям.','Keys are shared across profiles under this Windows user. Requests and voice may incur charges. Prices apply to new activity.')}</small>
  ${S.mode==='api'?B('test',t('Проверить сохранённое подключение','Test saved connection'),'Link2','outline'):''}
  ${B('plan-enable',t('Использовать подписку ChatGPT','Use ChatGPT subscription'),'UserRound','outline')}
- ${B('edit',t('Цели, уровень и промпт','Goals, level and prompt'),'SlidersHorizontal','white')}
+ ${B('edit',t('Цели и преподаватель','Goals and tutor'),'SlidersHorizontal','white')}
  ${B('storage',t('Папка и восстановление','Folder and recovery'),'FolderOpen','white')}`,saveLabel(),async d=>{
  const params={models:{},keys:{},liveModel:d.liveModel,rates:{},remove:[]}
  for(const p of providers){
@@ -1532,7 +1518,7 @@ function languageLabel(name){
 }
 function profiles(){
  modal(t('Ученики и языки','Learners and languages'),`<div>${S.courses.map(c=>`<div class="spread item"><span class="avatar">${h(displayName(c)[0])}</span><div class="fill"><b>${h(displayName(c))}</b><p>${h(languageLabel(c.language))} · ${h(levelName(c))} · ${t('Объяснения','Explanations')} — ${h(languageLabel(c.baseLanguage||'Russian'))}</p></div>${c.id===C.id?B('edit',t('Изменить','Edit'),'PencilLine','smallbtn'):B('switch:'+c.id,t('Выбрать','Select'),'ArrowRight','smallbtn')}${iconBtn('delcourse:'+c.id,'Trash2',t('Удалить','Delete'))}</div>`).join('')}</div>
- ${B('newuser',t('Добавить ученика','Add learner'),'UserRound','outline')}${B('newlang',t('Добавить язык','Add language'),'Languages','outline')}`)
+ ${B('newuser',t('Добавить ученика','Add learner'),'UserRound','outline')}${B('pick:language',t('Добавить язык','Add language'),'Languages','outline')}`)
 }
 async function deleteCourse(c){
  if(!c)return
@@ -1578,38 +1564,33 @@ async function switchTo(c){
  if(!c)return
  leave();S.cid=c.id;C=c;await save();go('home')
 }
+// The goals, the tutor instructions and the strictness belong to the open programme. Its level is chosen with the programme.
 function profileEdit(mode){
- const edit=mode==='edit',newLang=mode==='newlang'
- const base=edit||newLang?C.baseLanguage||'Russian':'Russian'
- const target=languageChoices.map(([name])=>name).find(lang=>lang!==base&&
-  (!newLang||!S.courses.some(c=>c.learnerId===C.learnerId&&c.language===lang)))||''
- modal(edit?t('Настройки курса','Course settings'):newLang?t('Добавить язык','Add language'):t('Добавить ученика','Add learner'),`${newLang?'':input('name',nameLabel(),edit?preferredName():'','maxlength="50"')+'<small>'+nameNote()+'</small>'}
+ const edit=mode==='edit'
+ const base=edit?C.baseLanguage||'Russian':'Russian'
+ const target=languageChoices.map(([name])=>name).find(lang=>lang!==base)||''
+ modal(edit?t('Настройки программы','Programme settings'):t('Добавить ученика','Add learner'),`${input('name',nameLabel(),edit?preferredName():'','maxlength="50"')+'<small>'+nameNote()+'</small>'}
  <div class="languageFields">${languageSelect('base',t('Язык объяснений','Language for explanations'),base)}
  ${edit?`<div class="note">${t('Изучаемый язык','Language being studied')} · ${h(C.language)}</div>`:languageSelect('target',t('Какой язык изучать?','Language to study'),target)}</div>
- ${edit?`<small>${t('Смена языка объяснений сохранит прежние уроки и историю на исходном языке.','Changing the explanation language keeps existing lessons and history in their original language.')}</small>`:''}
- <label>${t('Уровень','Level')}<select name="level"><option value="zero" ${edit&&basicsOn()?'selected':''}>${t('С нуля: языка совсем не знаю','From zero: I do not know the language at all')}</option>${options(levels,edit?basicsOn()?'':C.level:'B1')}</select></label>
+ ${edit?`<small>${t('Смена языка объяснений сохранит прежние уроки и историю на исходном языке.','Changing the explanation language keeps existing lessons and history in their original language.')}</small>`:
+ `<label>${t('Уровень','Level')}<select name="level"><option value="zero">${t('С нуля: языка совсем не знаю','From zero: I do not know the language at all')}</option>${options(levels,'B1')}</select></label>`}
  <details class="profileAdvanced"><summary>${t('Дополнительные настройки','Advanced settings')}</summary>
  ${box('goals',t('Цели','Goals'),goalsText(edit?C.goals:defaultGoals))}
  ${goalPicker()}
  ${edit?strictControl():''}
  ${box('prompt',t('Инструкции преподавателю','Tutor prompt'),edit?C.prompt:'Teach through conversation. Give brief corrections and real-life examples.',4500)}</details>
- <small>${t('У каждого курса своя история и программа.','Each course has its own history and programme.')}</small>`,saveLabel(),async d=>{
+ <small>${edit?t('Цели, инструкции и строгость относятся к открытой программе и сохраняются в её файле.','Goals, instructions and correction level belong to the open programme and are saved in its file.'):
+  t('У каждого ученика свои уроки и программы.','Each learner has lessons and programmes of their own.')}</small>`,saveLabel(),async d=>{
  const selected=(key)=>d[key]==='__other'?(d[key+'Custom']||'').trim():d[key]
  const baseLanguage=selected('base'),language=edit?C.language:selected('target')
- if(!baseLanguage||!language||!newLang&&!d.name?.trim()||baseLanguage.toLowerCase()===language.toLowerCase())return notice(t('Укажите разные языки и заполните имя.','Enter a name and choose two different languages.'))
- const learner=edit||newLang?C.learnerId:null
- if(!edit&&learner&&S.courses.some(c=>c.learnerId===learner&&c.language.toLowerCase()===language.toLowerCase()))return notice(t('Этот курс уже существует. Выберите его в списке.','This course already exists. Select it from the list.'))
+ if(!baseLanguage||!language||!d.name?.trim()||baseLanguage.toLowerCase()===language.toLowerCase())return notice(t('Укажите разные языки и заполните имя.','Enter a name and choose two different languages.'))
  if(edit){
  renameLearner(d.name)
- const zero=d.level==='zero'
- if(!zero&&basicsOn())C.basics.done=dateKey()
- Object.assign(C,{level:zero?'A1':d.level,baseLanguage,prompt:d.prompt,goals:d.goals,strictness:Number(d.strictness)})
- if(zero&&!basicsOn())await addBasics(C)
+ Object.assign(C,{baseLanguage,prompt:d.prompt,goals:d.goals,strictness:Number(d.strictness)})
  await save();close();draw()
  }else{
  const c=course((d.name||C.name).trim(),language,languageLocale(language)||'und',d.level==='zero'?'A1':d.level,d.prompt,baseLanguage)
  if(d.level==='zero')await addBasics(c)
- if(newLang)c.learnerId=C.learnerId
  c.goals=d.goals
  await addStarterLessons(c)
  S.courses.push(c);await switchTo(c)
@@ -1621,8 +1602,9 @@ function profileEdit(mode){
   if(select)select.onchange=()=>{custom.hidden=custom.disabled=select.value!=='__other';if(!custom.disabled)custom.focus()}
  }
 }
-function folderPicker(){
- const name=t('Выбор папки','Choose a folder')
+// Without a job it chooses the folder for Word and Excel. A job has its own words and does its own saving.
+function folderPicker(job={}){
+ const name=job.title||t('Выбор папки','Choose a folder')
  modal(name,`<section id="folderPicker">
  <div class="row tight">
  ${iconBtn('dir-root','FolderOpen',t('Мои папки и диски','Places and drives'))}
@@ -1634,7 +1616,7 @@ function folderPicker(){
  <small id="dirPreview" class="break"></small>
  <div class="row tight">
  ${B('close',t('Отмена','Cancel'),'','white')}
- <button id="dirUse" type="button" class="primary fill" disabled>${t('Сохранять здесь','Save here')}</button>
+ <button id="dirUse" type="button" class="primary fill" disabled>${job.button||t('Сохранять здесь','Save here')}</button>
  </div></section>`)
  const panel=$('#folderPicker'),form=dialog.querySelector('form'),msg=$('#modalMsg')
  const path=$('#dirPath'),list=$('#dirList'),use=$('#dirUse'),preview=$('#dirPreview')
@@ -1651,10 +1633,10 @@ function folderPicker(){
   $('#dirGo').disabled=waiting||!path.value.trim()
   list.inert=waiting
   panel.setAttribute('aria-busy',String(waiting))
-  preview.textContent=saving?t('Создаю документы Word и Excel…','Creating Word and Excel documents…'):
-   waiting?t('Открываю папку…','Opening folder…'):selected?t('Документы будут в ','Files will go in ')+current.destination:
+  preview.textContent=saving?job.busy||t('Создаю документы Word и Excel…','Creating Word and Excel documents…'):
+   waiting?t('Открываю папку…','Opening folder…'):selected?job.chosen?job.chosen(current):t('Документы будут в ','Files will go in ')+current.destination:
    path.value.trim()?t('Нажмите «Открыть», чтобы проверить путь.','Select Open to check the path.'):
-   t('В выбранной папке появится папка English Academy.','An English Academy folder will be created here.')
+   job.hint||t('В выбранной папке появится папка English Academy.','An English Academy folder will be created here.')
  }
  function locationButton(target,label){
   const el=document.createElement('button')
@@ -1701,9 +1683,12 @@ function folderPicker(){
   dialog.addEventListener('cancel',prevent)
   try{
    await queue
-   info=await api('folder',{path:current.path})
-   footer()
-   if(active())storage(true)
+   if(job.save)await job.save(current.path)
+   else{
+    info=await api('folder',{path:current.path})
+    footer()
+    if(active())storage(true)
+   }
   }catch(err){
    if(active())msg.textContent=message(err.message)
   }finally{
@@ -1712,7 +1697,7 @@ function folderPicker(){
    saving=false;waiting=false;if(active())update()
   }
  }
- browse(info.folder||'')
+ browse(job.from??(info.folder||''))
 }
 function storage(justSaved=false){
  modal(t('Документы Office','Office documents'),`<p class="break">${h(info.folder||t('Папка не выбрана. Пока используется память приложения.','No folder selected. Using app memory.'))}</p>
@@ -1770,7 +1755,7 @@ async function handle(act){
  if(k==='late')return showLate()
  if(k==='late-open')return openLate(+v)
  if(k==='content-audit')return showLessonAudit(L)
- if(k==='programme-file')return programmeFile()
+ if(k.startsWith('shelf-'))return shelfAction(k,v)
  if(k.startsWith('letters'))return handleLetters(k,v)
  if(k.startsWith('basics'))return handleBasics(k,v)
  if(k.startsWith('content-'))return handleContent(k,v)
@@ -1779,7 +1764,6 @@ async function handle(act){
   const row=$('.programmeRow[aria-current]')
   row?.scrollIntoView({block:'center'});row?.focus({preventScroll:true});return
  }
- if(k==='programme'){C.programme=v;draw();if(!bookView())scrollTo(0,0);return save()}
  if(k==='lesson-history')return showHistory()
  if(k==='lesson-about')return aboutLesson()
  if(k==='practice-at'){
@@ -1825,7 +1809,7 @@ async function handle(act){
  if(k.startsWith('call-'))return callControl(k)
  if(k.startsWith('web-'))return webHandle(k,v)
  if(busy&&!['close','pause','endvoice','mute','home','course','words','progress','speaking'].includes(k))return notice(message('WAIT'))
- if(k==='pick')return v?pickCourse(v,w):pickDialog()
+ if(k==='pick')return chooseProgramme(C.language,'',v==='language')
  if(k==='view'||k==='accent'){
   if(k==='accent'){S.accent=v;paintLook();return save()}
   S.view=v
@@ -1837,14 +1821,8 @@ async function handle(act){
  }
  if(['settings','provider','profiles','difficulty','storage','word','folder','edit'].includes(k)&&L||
   ['hint','translate'].includes(k)&&voice?.kind!=='duplex'){stopVoice();stopSound()}
- if(k==='course'&&bookView()){ // its courses are chosen on the contents page
-  await go(k)
-  const picker=$('.coursePicker')
-  if(picker){picker.open=true;picker.querySelector('summary').focus()}
-  return
- }
  if(['home','course','words','progress','speaking'].includes(k))return go(k)
- if(['edit','newuser','newlang'].includes(k))return profileEdit(k)
+ if(['edit','newuser'].includes(k))return profileEdit(k)
  if(['start','mainLesson'].includes(k)&&dialog.open)close()
  if(['start','past','talk'].includes(k))return start(C.lessons.find(l=>l.id===v),k==='talk')
  switch(k){
@@ -1896,7 +1874,7 @@ async function handle(act){
  if(confirm(t('Создать отдельную копию курса? ','Restore as a separate copy? ')+c.name+' · '+c.language+' · '+c.lessons.length)){
  c.id=id();c.learnerId=id();S.courses.push(c);migrateProfiles(S);await switchTo(c)
  }break}
- case 'plan':if(!v){courseMenu();break}
+ case 'plan':if(!v){await chooseProgramme();break}
  case 'topic':await generate(k==='topic',v);break
  case 'free':{
  if(!webMode()&&!cfg()&&!readyLive()&&!(S.mode==='api'&&S.voice==='live'&&info.keys.OpenAI))return connectPrompt()
@@ -2175,7 +2153,7 @@ function planSettings(renew=false){
  ${!connected&&L&&!L.done&&!L.pending&&!paused?B('plan-practice',t('Практика без ИИ и оценки','Practise without AI or grading'),'Mic','outline'):''}
  ${mascotPick()}
  ${strictControl()}
- ${B('edit',t('Имя, уровень и цели','Name, level and goals'),'UserRound','white')}
+ ${B('edit',t('Имя и цели','Name and goals'),'UserRound','white')}
  ${B('storage',t('Папка Word и Excel','Word and Excel folder'),'FolderOpen','white')}
  <details><summary>${t('Другие способы подключения','Other connections')}</summary>
  ${B('web-api',t('Отдельный платный API','Separate paid API'),'Settings','smallbtn')}
@@ -2270,7 +2248,7 @@ function webSettings(){
  modal(t('Настройки','Settings'),`${strictControl()}<label>${t('Ваш аккаунт','Your account')}<select name="provider">${providers.map(p=>`<option value="${p}" ${S.provider===p?'selected':''}>${webSites[p][0]}${p==='OpenAI'?' · Plus':''}</option>`).join('')}</select></label>
  <p>${t('Войдите в свой аккаунт на сайте преподавателя. Мы подготовим текст урока, а вы вставите его в чат. Голос включается на самом сайте, если он доступен.','Sign in on the tutor website. We prepare the lesson for you to paste into the chat. Start Voice there if available.')}</p>
  ${mascotPick()}
- ${B('edit',t('Имя, уровень и цели','Name, level and goals'),'UserRound','white')}
+ ${B('edit',t('Имя и цели','Name and goals'),'UserRound','white')}
  ${B('storage',t('Папка Word и Excel','Word and Excel folder'),'FolderOpen','white')}
  ${B('plan-enable',t('Разговор внутри урока','Talk in the lesson'),'Mic','outline')}
  <details><summary>${t('Дополнительно','Advanced')}</summary>

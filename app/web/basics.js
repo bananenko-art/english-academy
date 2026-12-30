@@ -462,10 +462,10 @@ function basicsBoard(){
 }
 
 // Choosing the language and six topics. A topic that has begun stays.
-function basicsSetup(topicsOnly=false){
+function basicsSetup(topicsOnly=false,wanted=''){
  const b=topicsOnly?C.basics:null,used=key=>!!b&&Object.keys(b.words).some(id=>id.startsWith(key+'-'))
  const chosen=b?b.topics.slice(3):basicUsual,base=C.baseLanguage||'Russian'
- const target=C.level==='A1'&&!C.basics?C.language:languageChoices.map(x=>x[0]).find(name=>name!==base&&!S.courses.some(c=>c.learnerId===C.learnerId&&c.language===name))||''
+ const target=wanted||(C.level==='A1'&&!C.basics?C.language:languageChoices.map(x=>x[0]).find(name=>name!==base&&!S.courses.some(c=>c.learnerId===C.learnerId&&c.language===name))||'')
  modal(topicsOnly?t('Темы','Topics'):t('Курс с нуля','Course from zero'),`${topicsOnly?'':`<p>${t('Для языка, которого вы совсем не знаете. 50 сессий по 15 минут: слушаете, повторяете вслух и отвечаете. В конце вы готовы начать A1.','For a language you do not know at all. 50 sessions of 15 minutes: you listen, repeat aloud and answer. At the end you are ready to start A1.')}</p>
  <div class="languageFields">${languageSelect('target',t('Какой язык изучать?','Language to study'),target)}</div>`}
  <h3>${t('Выберите шесть тем','Choose six topics')}</h3><div class="topicGrid">${Object.keys(basicTopics).filter(key=>!basicFixed.includes(key)).map(key=>
@@ -482,8 +482,7 @@ function basicsSetup(topicsOnly=false){
   const language=d.target==='__other'?(d.targetCustom||'').trim():d.target
   if(!language||language.toLowerCase()===base.toLowerCase())return notice(t('Выберите язык, который вы хотите изучать.','Choose the language you want to study.'))
   let c=S.courses.find(c=>c.learnerId===C.learnerId&&c.language.toLowerCase()===language.toLowerCase())
-  if(c?.basics)return notice(basicsOn(c)?t('Этот курс уже начат.','This course has already begun.'):t('Этот курс уже пройден. Вернуться к нему можно в настройках курса: уровень «С нуля».','You have finished this course. To return to it, choose the level “From zero” in the course settings.'))
-  if(c&&c.level!=='A1'&&!confirm(c.language+' · '+c.level+'. '+t('Уровень этого курса станет «С нуля». Уроки и ответы сохранятся. Продолжить?','This course will change to “From zero”. Lessons and answers are kept. Continue?')))return
+  if(c?.basics)return notice(t('Этот курс уже есть. Выберите его в окне программы: уровень «С нуля».','You have this course already. Choose it in the programme window, level From zero.'))
   if(!c){
    c=course(C.name,language,languageLocale(language)||'und','A1',C.prompt,base)
    Object.assign(c,{learnerId:C.learnerId,goals:C.goals})
@@ -547,7 +546,7 @@ async function endBasics(){
 }
 function leaveBasics(){
  modal(t('Перейти на A1','Move to A1'),`<p>${t('Вы сами говорите фраз: ','Phrases you can say yourself: ')}<b>${basicSaid()} ${t('из','of')} ${basicOrder().length}</b>. ${t('Для уверенного начала советуем 80%.','For a confident start we suggest 80%.')}</p>
- <p>${t('Изученные фразы перейдут в словарь. Вернуться сюда можно в настройках курса: уровень «С нуля».','The phrases you have met move to your vocabulary. To return, choose the level “From zero” in the course settings.')}</p>`,t('Перейти на A1','Move to A1'),endBasics)
+ <p>${t('Изученные фразы перейдут в словарь. Вернуться сюда можно в выборе программы: уровень «С нуля».','The phrases you have met move to your vocabulary. To return, open the programme chooser and pick From zero.')}</p>`,t('Перейти на A1','Move to A1'),endBasics)
 }
 // A conversation that stays within the known phrases. It uses the voice chosen in the settings.
 async function talkBasics(){

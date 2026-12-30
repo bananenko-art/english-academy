@@ -91,22 +91,37 @@ async function newTrainer(){
  }
 }
 const trainerCount=l=>t('Ответов','Replies')+' · '+l.turns+' / 3'
-function trainerAdvance(v){
- const l=v.lesson,last=l.chat.at(-1)
- if(last?.role!=='me'||/^(pause|stop|пауза|повтори|repeat|slower)[.!?]?$/i.test(last.text.trim()))return
- l.turns=Math.min(l.turns+1,3)
- l.index=Math.min(2,l.turns)
+// The learner's last reply while the tutor has not taken it up. A nod takes nothing up.
+function trainerPending(l){
+ const last=l.chat.filter(m=>m.role==='me'||m.role==='teacher'&&!(m.live&&isNod(m.text))).at(-1)
+ return last?.role==='me'?last.text:''
+}
+// Real words: neither a command to the app nor a sound of thinking.
+const isAnswer=text=>!/^\s*(pause|stop|пауза|повтори|repeat|slower)[.!?]?\s*$/i.test(text)&&
+ plainWords(text).some(word=>!/^(m+|h+m+|mhm|u+h+|u+m+|o+h+|a+h+|er+)$/.test(word))
+function trainerAdvance(v,turns){
+ const l=v.lesson
+ l.turns=turns
+ l.index=Math.min(2,turns)
  l.question=l.tasks[l.index].ask
- if(l.turns===3)v.trainerClosing=true
  const board=$('.trainerBoard')
  if(board)board.outerHTML=trainerBoard(l)
+}
+// A transcript cannot tell where an answer ends. The tutor does: it asks the next question or closes the scene.
+// Only the closing words end the call by themselves, never the counter.
+function trainerHeard(v,line,delta){
+ const l=v.lesson
+ if(/practice complete[.!"”'’»]*\s*$/i.test(line.text)){v.trainerClosing=true;trainerAdvance(v,3);return}
+ if(!/[?？؟]/.test(delta)||plainWords(line.text).length<3)return
+ if(isAnswer(v.answer)&&l.turns<2)trainerAdvance(v,l.turns+1)
+ v.answer=''
 }
 function trainerBoard(l){
  const task=l.tasks[l.index]
  return `<aside class="card trainerBoard">
  <div class="spread wrap"><span class="pill">${t('Ситуация','Scenario')}</span><b class="green">${trainerCount(l)}</b></div>
  <p class="trainerGoal">${h(l.goal)}</p>
- ${!l.done?`<b class="trainerCue">${h(l.chat.filter(m=>m.role==='teacher').at(-1)?.text||l.question)}</b>`:''}
+ ${!l.done?`<b class="trainerCue">${h(l.chat.filter(m=>m.role==='teacher'&&!(m.live&&isNod(m.text))).at(-1)?.text||l.question)}</b>`:''}
  ${!l.done&&l.turns<3?`<h3>${t('Идеи для ответа','Ideas for your answer')}</h3>
  <div class="trainerIdeas">${task.ideas.map((x,i)=>`<div><b>${i+1}</b>${h(x)}</div>`).join('')}</div>
  <small>${t('Выберите идею или предложите свою. Составьте фразу сами.','Pick an idea or use your own. Build your own sentence.')}</small>`:''}
@@ -171,7 +186,7 @@ async function trainerReview(){
 async function finishTrainer(){
  const l=L
  if(l?.kind!=='trainer'||l.done||busy)return
- if(l.chat.at(-1)?.role==='me')l.turns=Math.min(3,l.turns+1)
+ if(isAnswer(trainerPending(l)))l.turns=Math.min(3,l.turns+1)
  l.done=true;l.finished=dateKey();paused=true;resumeCall=''
  stopVoice();stopSound();clearDraft(l)
  draw();scrollTo(0,0)

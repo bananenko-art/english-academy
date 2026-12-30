@@ -686,6 +686,10 @@ class AcademyTest(unittest.TestCase):
             self.assertIn(f'{level}/5',policy)
             self.assertIn(policy,live.config(self.c,self.l)['instructions'])
             self.assertIn(policy,tutor.prompt('live',self.c,self.l,{}))
+            # A model phrase is practised aloud at every strictness, and only in voice.
+            for voiced in (live.config(self.c,self.l)['instructions'],tutor.prompt('live',self.c,self.l,{})):
+                self.assertIn(tutor.REPEAT,voiced)
+            self.assertNotIn(tutor.REPEAT,tutor.prompt('grade',self.c,self.l,{}))
             for action in ('grade','live_review','live_help'):
                 prompt=tutor.prompt(action,self.c,self.l,{})
                 self.assertIn('Never infer pronunciation',prompt)
@@ -891,7 +895,7 @@ class AcademyTest(unittest.TestCase):
         self.assertIn(visit['button'],visit['closing'])
         self.c['lessons']=[]
         academy.route('save',dict(state=self.state,rev=2))
-        self.assertEqual(academy.route('welcome',dict(cid=self.c['id']))['button'],'New course')
+        self.assertEqual(academy.route('welcome',dict(cid=self.c['id']))['button'],'Choose a programme')
 
     def test_live_personas(self):
         catalogue=academy.route('state',{})['voiceOptions']

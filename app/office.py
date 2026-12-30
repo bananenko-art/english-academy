@@ -33,6 +33,7 @@ NAMES=(('Отчёты','Reports'),('Разговорный тренажёр','Co
        ('Разговорный тренажёр/Журнал.xlsx','Conversation practice/Journal.xlsx'),('Вопросы учителю.docx','Questions to the tutor.docx'),
        ('Программа обучения.xlsx','Study programme.xlsx'),('Мой словарь.xlsx','My vocabulary.xlsx'),('Мои ошибки.xlsx','My mistakes.xlsx'),
        ('Мой прогресс.xlsx','My progress.xlsx'),('Профиль ученика.docx','Learner profile.docx'))
+PROGRAMME_FOLDERS=('Программы','Programmes')  # in the folder of the app, one file for each programme
 SKILLS={'Разговор':'Conversation','Грамматика':'Grammar','Аудирование':'Listening','Устная речь':'Speaking','Чтение и письмо':'Reading and writing','Контроль':'Challenge'}
 
 def in_russian(c,ui):
@@ -61,6 +62,40 @@ def rename(root,c,ui):
         # The folder of the journal has its new name already.
         source=new/after.split('/')[0]/before.split('/')[1] if '/' in before else new/before
         if source.exists() and not (new/after).exists(): patiently(lambda:source.rename(new/after))
+
+def programme_folder(root,russian):
+    """The folder with a file for each programme, shared by all courses. It takes its new name after a change of language."""
+    base=Path(root).resolve()/'English Academy'
+    new,old=(base/name for name in PROGRAMME_FOLDERS[::1 if russian else -1])
+    if native_path(old).is_dir() and not native_path(new).exists(): patiently(lambda:native_path(old).rename(native_path(new)))
+    return new
+
+def fuller(path,lessons):
+    """A file with more lessons than this computer has, brought in from another one. It is not replaced."""
+    try:
+        with open(native_path(path),'rb') as f: found=programmes.summary(programmes.read_file(f.read(programmes.LIMIT)))
+        return bool(found) and len(found['lessons'])>lessons
+    except (OSError,Problem,ValueError): return False
+
+class Ready:
+    """A document that is finished already."""
+    def __init__(self,data): self.data=data
+    def save(self,stream): stream.write(self.data)
+
+def programme_name(data,c,key,russian):
+    return f"{label(programmes.title(data,russian))} · {(c['id'] if key=='own' else key)[:8]}.docx"
+
+def programme_copy(home,c,key,members,job,ui):
+    """One programme as a document in a folder of the learner's choice, to take it elsewhere. Returns where it is."""
+    russian=in_russian(c,ui)
+    data=programmes.pack(c,members,key,job)
+    path=Path(home)/programme_name(data,c,key,russian)
+    count,stem,n=sum(l['kind']=='course' for l in data['lessons']),path.stem,1
+    while fuller(path,count):  # a copy with more lessons stays
+        n+=1
+        path=path.with_name(f'{stem} ({n}).docx')
+    write(path,Ready(programmes.word_file(data,'ru' if russian else 'en',programmes.title(data,russian))))
+    return path
 
 def patiently(action):
     """Dropbox, OneDrive and virus scanners hold a fresh file for a moment. Only a file that stays locked is a problem."""
@@ -182,7 +217,9 @@ def trainer_document(c,l,t):
             doc.add_paragraph(safe(e['original'])+' → '+safe(e['better'])+'\n'+safe(e['why']))
     return doc
 
-def export(root,c,usage,cache,ui='ru'):
+def export(root,c,usage,cache,ui='ru',drafts=None,shared=None):
+    """drafts: the programmes of this course that are still being written, by their id.
+    shared: whether the folder of the programmes has its Russian name. Without it this course decides."""
     russian=in_russian(c,ui)
     def t(ru,en): return ru if russian else en
     def own(item,key): return (item.get(key+'EN') if not russian else '') or item.get(key,'')
@@ -229,6 +266,21 @@ def export(root,c,usage,cache,ui='ru'):
         {'course':t('Курс','Course'),'extra':t('Практика','Practice'),'practice':t('Короткий урок','Short lesson'),'free':t('Диалог','Conversation')}[l['kind']],course_status(l,t),l['index']+1,round(l['seconds']/60,1),
         str(sum(1 for item in l.get('practice',{}).get('items',{}).values() if item.get('ok'))) + t(' из ',' of ')+str(len(l['exercises'])) if l.get('exercises') else '—',
         l['homework'],t('Да','Yes') if l.get('hw') else '—'] for i,l in enumerate(lessons)],programmes.pack(c,idents) if idents else None)
+    groups=programmes.groups(c)
+    try: home=programme_folder(root,russian if shared is None else shared)
+    except OSError as exc: raise failure([PROGRAMME_FOLDERS[0]],isinstance(exc,PermissionError)) from exc
+    for key,members in groups.items():
+        data=programmes.pack(c,members,key,(drafts or {}).get(key))
+        tag=(c['id'] if key=='own' else key)[:8]
+        new,old=(home/programme_name(data,c,key,language) for language in (russian,not russian))
+        if native_path(old).is_file() and not native_path(new).exists():
+            try: patiently(lambda:native_path(old).rename(native_path(new)))
+            except OSError: pass  # it is written under the old name below
+        found=sorted(native_path(home).glob(f'* · {tag}.docx'))  # a name the learner gave it is kept
+        path=new if native_path(new).exists() or not found else home/found[0].name
+        count=sum(l['kind']=='course' for l in data['lessons'])
+        if found and cache.get(path)!=hashlib.sha256(repr(data).encode()).digest() and fuller(path,count): continue
+        save(path,data,lambda:Ready(programmes.word_file(data,'ru' if russian else 'en',programmes.title(data,russian))))
     table('Мой словарь',t('Словарь','Vocabulary'),t(['Слово или выражение','Перевод','Пример','Повторить на уроке','Удачных повторений подряд'],
         ['Word or phrase','Meaning','Example','Review in lesson','Right answers in a row']),
         [35,38,62,24,25],[[w['term'],w['meaning'],w['example'],w['due'],w['hits']] for w in c['words']])

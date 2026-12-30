@@ -653,6 +653,8 @@ function migrateProfiles(s){
   c.syllabusVersion=1
   changed=true
  }
+ // The level belongs to the programme: a lesson without one keeps the level it was studied at.
+ for(const c of s.courses)for(const l of c.lessons)if(!l.level&&c.level&&['course','extra'].includes(l.kind)){l.level=l.sample?'B1':c.level;changed=true}
  return changed
 }
 

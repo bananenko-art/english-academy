@@ -5,6 +5,7 @@ import time
 
 import claude_code
 import content_engine as engine
+import programmes
 from providers import Problem
 import writers
 
@@ -233,6 +234,39 @@ def publish(app, rev, state, course, job, known):
     return dict(rev=rev, state=state, lessonIds=[job['slots'][n-1]['id'] for n in added])
 
 
+def adopt(app, state, course, draft, settings):
+    """A programme from a file goes on where it stopped: its plan and the sections that are not lessons yet."""
+    try:
+        slots, rows, parts = draft['slots'], draft['rows'], draft['parts']
+        engine.require(isinstance(slots, list) and 0 < len(slots) <= 20 and len(parts) == len(slots) and len(rows) in (0, len(slots))
+                       and all(engine.clean(slot['id']) for slot in slots) and draft['length'] in engine.LENGTHS, 'damaged draft')
+        brief = {**engine.brief_for(course), 'level': draft['level']}
+        for key, name, most in (('goals', 'goals', 800), ('preferences', 'prompt', 600)):
+            if settings.get(name):
+                brief[key] = engine.clean(settings[name])[:most]
+        kept = {key: draft[key] for key in programmes.PORTABLE if key in draft and key != 'slots'}
+        job = engine.make_job(brief, slots, **kept)
+        job.update(cid=course['id'], custom=False, replace='', state='draft', attempts=[], prompts=[], extra=0, failures={}, rejected={},
+                   weak=engine.weak_points(course), mistakes=engine.mistakes_of(course), **connection(app, state))
+        old = next(iter(read_jobs(app, 'cid=? AND id=?', course['id'], str(job['id']))), None)
+        present = {lesson['id'] for lesson in course['lessons']}
+        here = {n for n, slot in enumerate(slots, 1) if slot['id'] in present}
+        job['published'] = sorted(here | set(added_lessons(old) if old else ()))
+        if 'practice' in job:
+            job['practised'] = sorted({*job.get('practised', ()), *(old.get('practised', ()) if old else ())})
+        if old and old['state'] != 'dropped' and len(added_lessons(old)) >= len(job['published']):
+            return view(old)
+        if len(job['published']) == len(slots) and len(job.get('practised', ())) == len(job.get('practice', {})):
+            job['state'] = 'published'
+        for n in range(1, len(slots)+1):
+            if engine.lesson_ready(job, n):
+                engine.assemble(job, n)
+        view(job)
+    except (Problem, KeyError, TypeError, AttributeError, ValueError, IndexError, RecursionError) as exc:
+        raise Problem('PROGRAMME') from exc
+    return save(app, job)
+
+
 def show_rules():
     try:
         os.startfile(engine.DIRECTORY)
@@ -265,6 +299,8 @@ def route(app, action, data):
             return [engine.pick(view(job), 'id', 'topic', 'custom', 'replace', 'mode', 'state', 'created', 'titles', 'count', 'done', 'total',
                                 'length', 'stage', 'level', 'added', 'ready', 'upto', 'resting', 'written', 'single')
                     for job in read_jobs(app, "cid=? AND state NOT IN ('published','dropped')", cid)[:12]]
+        if action == 'adopt':
+            return adopt(app, state, course, data.get('draft'), data.get('settings') or {})
         if action == 'dates':  # programmes made before the lessons carried their date
             return {job['id']: job['created'] for job in read_jobs(app, 'cid=?', cid)}
         if action == 'audit':

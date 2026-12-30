@@ -26,7 +26,7 @@ def guide(course,ui):
     lesson=target(course)
     count=sum(l['kind']=='course' for l in course['lessons'])
     if not lesson:
-        button=tr('Новый курс','New course')
+        button=tr('Выбрать программу','Choose a programme')
     elif lesson['started']:
         button=tr('Продолжить урок','Resume lesson')
     elif any(l['kind']=='course' and l['done'] for l in course['lessons']):

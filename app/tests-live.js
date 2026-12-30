@@ -487,6 +487,39 @@ async function run(){
   enabled=true
   await p.reload()
   await p.waitForSelector('.hero')
+  // The tutor nods while the learner thinks, and both transcripts arrive in pieces. A nod is no answer.
+  await click('trainer-new')
+  await p.waitForFunction(()=>L?.kind==='trainer'&&voice?.ready)
+  const hear=pieces=>p.evaluate(pieces=>{for(const [who,delta,start_ms,end_ms] of pieces)emitTeacher({type:'session.'+(who==='me'?'input':'output')+'_transcript.delta',delta,start_ms,end_ms})},pieces)
+  const silence=ms=>p.evaluate(ms=>{teacherPC.getSenders().forEach(x=>{if(x.track)x.track.enabled=false});voice.phase='listen';voice.lastSpeech=performance.now()-ms;tickLive(voice)},ms)
+  const opening=await p.evaluate(()=>L.question),next=', the key drop fits. What would you like me to confirm in writing?'
+  await hear([['tutor',opening,0,1500],['me','I think I’ll use a key drop',3000,4200],['tutor','Mm-hmm.',4400,4700],
+   ['me',' as I’m going to arrive at the airport at eleven',5600,7400],['tutor','That makes sense',7600,8200],['me',', so',8500,8700],
+   ['tutor',' for',8800,9000],['me',' it is the only option',9100,9900],['tutor','Right',10800,11000],['me',' ',11100,11150],['tutor',next,11200,14000]])
+  await p.waitForFunction(()=>L.chat.at(-1)?.text.endsWith('writing?'))
+  assert.deepEqual(await p.evaluate(()=>L.chat.map(m=>[m.role,m.text.trim()])),[['teacher',opening],
+   ['me','I think I’ll use a key drop as I’m going to arrive at the airport at eleven, so it is the only option'],
+   ['teacher','Mm-hmm.'],['teacher','That makes sense for'],['teacher','Right'+next]])
+  assert.equal(await p.evaluate(()=>L.turns),1)
+  assert.equal(await p.locator('.trainerCue').innerText(),'Right'+next)
+  await silence(8000)
+  assert.ok(await p.evaluate(()=>voice?.ready&&!L.done))
+  // A thinking sound and a repeated question are no new answer. A quick short reply still ends the question.
+  await hear([['me','Um.',16000,16300],['tutor','Take your time. What should I write down for you?',16600,18000]])
+  await p.waitForFunction(()=>L.chat.at(-1)?.text.startsWith('Take your time'))
+  assert.equal(await p.evaluate(()=>L.turns),1)
+  await hear([['me','The time.',20000,20600],['tutor','I will. Is there anything else you need?',21600,23000],['me','No.',23100,23400],['tutor','Great, ',23500,23700]])
+  await p.waitForFunction(()=>L.chat.at(-1)?.text==='Great, ')
+  assert.equal(await p.evaluate(()=>L.turns),2)
+  // Only the closing words end the call, and the tutor gets time to finish them.
+  await hear([['tutor','have a good flight. Practice complete.',23701,26000]])
+  await p.waitForFunction(()=>L.turns===3)
+  await silence(3000)
+  assert.ok(await p.evaluate(()=>!!voice&&!L.done))
+  await silence(6000)
+  await p.waitForFunction(()=>L.done&&L.summary&&voice===null)
+  await p.evaluate(()=>Promise.all([closingLive,queue]))
+  await click('home')
   const sent=text=>p.evaluate(text=>commands.filter(x=>x.content?.includes(text)).length,text)
   const waitSent=text=>p.waitForFunction(text=>commands.some(x=>x.content?.includes(text)),text)
   const quiet=()=>p.evaluate(()=>{teacherPC.getSenders().forEach(x=>{if(x.track)x.track.enabled=false});voice.phase='listen';voice.lastSpeech=performance.now()-5000})
