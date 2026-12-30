@@ -82,8 +82,13 @@ class Ready:
     def __init__(self,data): self.data=data
     def save(self,stream): stream.write(self.data)
 
+def tag_of(c,key):
+    """What tells the files of programmes with the same name apart."""
+    if key in programmes.BUILT_IN: return f"{c['id'][:8]}-{key}"
+    return (c['id'] if key=='own' else key)[:8]
+
 def programme_name(data,c,key,russian):
-    return f"{label(programmes.title(data,russian))} · {(c['id'] if key=='own' else key)[:8]}.docx"
+    return f"{label(programmes.title(data,russian))} · {tag_of(c,key)}.docx"
 
 def programme_copy(home,c,key,members,job,ui):
     """One programme as a document in a folder of the learner's choice, to take it elsewhere. Returns where it is."""
@@ -271,7 +276,7 @@ def export(root,c,usage,cache,ui='ru',drafts=None,shared=None):
     except OSError as exc: raise failure([PROGRAMME_FOLDERS[0]],isinstance(exc,PermissionError)) from exc
     for key,members in groups.items():
         data=programmes.pack(c,members,key,(drafts or {}).get(key))
-        tag=(c['id'] if key=='own' else key)[:8]
+        tag=tag_of(c,key)
         new,old=(home/programme_name(data,c,key,language) for language in (russian,not russian))
         if native_path(old).is_file() and not native_path(new).exists():
             try: patiently(lambda:native_path(old).rename(native_path(new)))

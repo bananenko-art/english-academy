@@ -690,7 +690,7 @@ dialog:has(#shelf){width:min(700px,94vw)}
 #shelf p{margin:0;color:var(--muted)}
 #shelf .shelfRow{border:1px solid var(--line);border-radius:14px;padding:9px 12px;gap:10px 12px;flex-wrap:wrap}
 #shelf .shelfRow.on{border-color:var(--teal);background:var(--wash)}
-#shelf .shelfRow .fill{min-width:200px}
+#shelf .shelfRow .fill{min-width:290px}
 .shelfActions{margin:0 0 0 auto;gap:6px;justify-content:flex-end}
 .shelfFile{color:var(--muted)}
 .shelfFolder{border-top:1px solid var(--line);padding-top:12px;align-items:center;gap:8px}

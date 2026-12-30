@@ -24,6 +24,7 @@ PORTABLE = ('id', 'slots', 'rows', 'parts', 'taught', 'waiting', 'topic', 'lengt
             'planned', 'check_plan', 'review', 'reviewed', 'repairs', 'findings', 'catalogue', 'sources', 'upto', 'created')
 LENGTH_NAMES = {'full': ('Полный курс', 'Full course'), 'recap': ('Краткий обзор', 'Level recap'), 'topic': ('Курс по теме', 'Thematic course')}
 STEP_NAMES = (('Основа', 'Foundation'), ('Укрепление', 'Strengthening'), ('Расширение', 'Expansion'))
+BUILT_IN = {'ready': ('Готовые уроки', 'Ready-made lessons'), 'start': ('Первые шаги', 'First steps')}  # they come with the app
 IDENT = re.compile('[a-f0-9-]{32,36}')
 LIMIT = 40_000_000
 BOOK, BOOK_LINKS, TYPES = 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml'
@@ -48,11 +49,12 @@ def key_of(lesson):
     return (lesson.get('programme') or {}).get('id') or ('ready' if lesson.get('unit') else 'start' if lesson.get('zeroStart') else 'own')
 
 
-def groups(course):
-    """The programmes that get a file of their own: key and the ids of their lessons. Ready-made lessons come with the app."""
+def groups(course, built_in=False):
+    """The programmes of a course: key and the ids of their lessons. The lessons that come with the app get no file by themselves,
+    they are in it (built_in) when the learner asks for a copy."""
     found = {}
     for lesson in course['lessons']:
-        if lesson['kind'] == 'course' and key_of(lesson) not in ('ready', 'start'):
+        if lesson['kind'] == 'course' and (built_in or key_of(lesson) not in BUILT_IN):
             found.setdefault(key_of(lesson), set()).add(lesson['id'])
     owner = {ident: key for key, idents in found.items() for ident in idents}
     for lesson in course['lessons']:  # short lessons stay with the lesson they follow
@@ -104,7 +106,7 @@ def title(data, russian=True):
     own = data.get('programme') or {}
     kind = own.get('length')
     name = clean(own.get('topic'))[:40] if kind == 'topic' else ''
-    name = name or LENGTH_NAMES.get(kind, ('Программа', 'Programme'))[0 if russian else 1]
+    name = name or (BUILT_IN.get(own.get('id')) or LENGTH_NAMES.get(kind, ('Программа', 'Programme')))[0 if russian else 1]
     step = own.get('stage')
     if step in (2, 3):
         name += ' · ' + STEP_NAMES[step-1][0 if russian else 1]

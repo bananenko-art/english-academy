@@ -1014,6 +1014,25 @@ class MoveTests(JobCase):
         # Loaded again, nothing is new and nothing is doubled.
         again = load()
         self.assertEqual((again['here']['cid'], again['here']['key'], again['here']['exact']), (self.cid, self.job, True))
+        # A copy for a USB stick, in a folder the learner chooses. Saving again replaces it.
+        stick = Path(academy.ROOT)/'stick'
+        stick.mkdir()
+        save = lambda key=self.job: Path(academy.route('programme/save', dict(cid=self.cid, key=key, path=str(stick)))['file'])
+        copy = save()
+        self.assertEqual((copy.parent.samefile(stick), save(), len(list(stick.iterdir()))), (True, copy, 1))
+        self.assertEqual(len(programmes.summary(programmes.read_file(copy.read_bytes()))['lessons']), 6)
+        with self.assertRaisesRegex(providers.Problem, '^PROGRAMME$'):
+            save('nothing')
+        # The lessons that come with the app have no file by themselves, a copy is made when asked for.
+        ready = original_state()['courses'][0]['lessons'][:3]
+        self.study(lambda mine: mine['lessons'].extend(ready))
+        kept = save('ready')
+        self.assertEqual((kept.name.split(' · ')[1], kept.name.endswith('-ready.docx'), 'ready' in programmes.groups(academy.current()[1]['courses'][0])), ('Готовые уроки', True, False))
+        loaded = academy.route('programme/load', dict(cid=self.cid, file=base64.b64encode(kept.read_bytes()).decode()))
+        self.assertEqual([lesson['title'] for lesson in loaded['lessons']], [lesson['title'] for lesson in ready])
+        # A document with more lessons than this computer has is not replaced.
+        self.study(lambda mine: mine.update(lessons=mine['lessons'][:2]))
+        self.assertEqual((save().name, len(list(stick.iterdir()))), (copy.stem+' (2).docx', 3))
 
 
 class PracticeTests(JobCase):

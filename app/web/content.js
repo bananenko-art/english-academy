@@ -580,8 +580,12 @@ function recordFor(language,level,from={}){
 }
 const enroll=c=>{if(!S.courses.includes(c))S.courses.push(c)}
 
+// The ready-made and the starter lessons come with the app and have ids of their own on every computer.
+const builtInNames={ready:['Готовые уроки','Ready-made lessons'],start:['Первые шаги','First steps']}
+
 // How many lessons of a file are not here yet. A programme that is here as a copy with ids of its own counts as here.
 function newIn(file){
+ if(builtInNames[file.id])return learns(file.language)?.lessons.some(l=>!l.programme&&(file.id==='ready'?l.sample:l.zeroStart))?0:file.lessons.length
  const lessons=learnerCourses().flatMap(c=>c.lessons),here=new Set(lessons.map(l=>l.id))
  return lessons.some(l=>file.id&&l.programme?.origin===file.id)?0:file.lessons.filter(x=>!here.has(x)).length
 }
@@ -615,15 +619,14 @@ function shelfRows(){
   const at=shelf.files.findIndex(file=>file.id===x.key),file=shelf.files[at],missing=file?newIn(file):0
   const resume=x.job&&!builds.has(x.key)?B('shelf-resume:'+x.key,t('Дописать уроки','Write more lessons'),'','smallbtn'):''
   const add=missing?B('shelf-file:'+at,t(`Добавить из файла: ${missing}`,`Add from the file: ${missing}`),'','smallbtn'):''
-  // The ready-made and the starter lessons come with the app, there is nothing to take elsewhere.
-  const keep=x.key==='ready'||x.key==='start'?'':B('shelf-save:'+x.key,t('Сохранить файл','Save file'),'','smallbtn',`aria-label="${t('Сохранить файл','Save file')} · ${h(x.title)}"`)
+  const keep=B('shelf-save:'+x.key,t('Сохранить файл','Save file'),'','smallbtn',`aria-label="${t('Сохранить файл','Save file')} · ${h(x.title)}"`)
   rows.push(shelfRow(x.job?'PencilLine':doneIn(x)===x.total?'Check':'BookOpen',x.title,h(courseFacts(x))+' · '+courseState(x),file?t('Файл: ','File: ')+file.file:'',
    resume+add+keep+openButton('shelf-open:'+x.key,x.title,x.key===open),x.key===open))
  }
  const ready=builtIn(c,language,level)
  if(ready)rows.push(shelfRow('BookOpen',ready[1],h(ready[2]),'',openButton(ready[0],ready[1])))
  for(const [file,n] of newFiles(language,level)){
-  const name=programmeLabel({length:file.length,topic:file.topic,stage:file.stage})
+  const name=builtInNames[file.id]?t(...builtInNames[file.id]):programmeLabel({length:file.length,topic:file.topic,stage:file.stage})
   const ready=file.lessons.length,size=file.total?[lessonsWord(file.total),ready<file.total?t(`готово ${ready} из ${file.total}`,`${ready} of ${file.total} ready`):'']:[]
   rows.push(shelfRow('FolderOpen',name,h([...size,t('Файл из папки программ','A file in the programmes folder')].filter(Boolean).join(' · ')),file.file,openButton('shelf-file:'+n,name)))
  }
@@ -716,6 +719,10 @@ async function shelfAction(act,value){
  }
 }
 
+// A lesson that nothing has been done in yet.
+const untouched=l=>!(l.done||l.started||l.index||l.seconds||l.chat.length||l.draft||l.writing||l.hw||[l.practice?.items,l.activityWork,l.stageWork].some(x=>Object.keys(x||{}).length))
+const rewritten=l=>!!l.contentVersion&&!/^(builtin|starter)/.test(l.contentRevision||'')
+
 // A programme from a file: one that was chosen, or one of the programmes folder. It opens in the course of its language, which is
 // added if the learner has none. What is here already is not added again, a newer file adds what is missing.
 async function loadProgramme(from){
@@ -736,18 +743,20 @@ async function loadProgramme(from){
  const added=!into
  into||=recordFor(data.language,level,data)
  into.of??=openCourse(courses(into,[]),into)?.key
- // The ready-made lessons come with the app. The ones that are here already are not added again.
- const have=new Set(into.lessons.map(l=>l.id)),units=new Map(into.lessons.filter(l=>l.unit&&!l.programme).map(l=>[l.unit,l.id]))
- const twins=data.lessons.filter(l=>l.unit&&!l.programme&&units.has(l.unit))
- let text=JSON.stringify(data.here&&!data.here.exact?[]:data.lessons.filter(l=>!twins.includes(l)&&!have.has(l.id)))
- for(const l of twins)text=text.replaceAll(l.id,units.get(l.unit))
- const fresh=JSON.parse(text)
+ // The lessons that come with the app are not added again. A version the tutor has written takes the place of one not touched yet.
+ const have=new Set(into.lessons.map(l=>l.id))
+ const mine=l=>l.programme?null:into.lessons.find(x=>!x.programme&&(l.unit?x.unit===l.unit:!!(l.zeroStart&&x.zeroStart)&&x.title===l.title))
+ const twins=data.lessons.map(l=>[l,mine(l)]).filter(([,x])=>x)
+ let text=JSON.stringify(data.here&&!data.here.exact?[]:data.lessons.filter(l=>!twins.some(([a])=>a===l)&&!have.has(l.id)))
+ for(const [l,x] of twins)text=text.replaceAll(l.id,x.id)
+ const fresh=JSON.parse(text),better=twins.filter(([l,x])=>rewritten(l)&&!rewritten(x)&&untouched(x))
+ for(const [l,x] of better)into.lessons[into.lessons.indexOf(x)]={...l,id:x.id,level:l.level||x.level}
  for(const l of fresh)l.level??=l.sample?'B1':level
  into.lessons.push(...fresh)
  const newest=main.findLast(l=>l.programme)||main[0]
  const key=data.here?.key||(newest?courseKey(newest):data.draft?.id)
  if(!data.here&&Object.keys(data.settings).length){
-  if(added)Object.assign(into,data.settings,{of:key})
+  if(added||into.of===key)Object.assign(into,data.settings,{of:key})
   else(into.kept??={})[key]={...Object.fromEntries(programmeSettings.map(x=>[x,into[x]])),...data.settings}
  }
  if(added)into.level=level
@@ -758,7 +767,7 @@ async function loadProgramme(from){
   catch(err){fail(err)}
  }
  await openProgramme(into,key,'course')
- notice([languageLabel(into.language)+' · '+into.level,fresh.length?t('Добавлено уроков: ','Lessons added: ')+fresh.length:data.here?t('Эта программа у вас уже есть','You already have this programme'):t('Программа добавлена','Programme added'),
+ notice([languageLabel(into.language)+' · '+into.level,fresh.length?t('Добавлено уроков: ','Lessons added: ')+fresh.length:better.length?t('Обновлено уроков: ','Lessons updated: ')+better.length:data.here||twins.length?t('Эта программа у вас уже есть','You already have this programme'):t('Программа добавлена','Programme added'),
   data.baseLanguage!==(into.baseLanguage||'Russian')?t('Объяснения в уроках — ','Explanations in the lessons: ')+data.baseLanguage:''].filter(Boolean).join('. ')+'.')
 }
 
